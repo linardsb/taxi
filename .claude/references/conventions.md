@@ -23,8 +23,8 @@
   the last is a one-off `fix(test)` (2026-08-05) whose diff is a single `services/api` spec, so it
   should have been `api` — a test's scope is the surface it tests, never `test`.
 - Reference the GitHub issue in the subject or body when one exists (`#N`).
-- Commits end with the standard trailers (`Co-Authored-By: Claude … <noreply@anthropic.com>` and the
-  `Claude-Session:` link) — this repo keeps them; do not strip them.
+- No AI attribution: no `Co-Authored-By: Claude` trailer, no `Claude-Session:` link, no "Generated with
+  Claude Code" line. The owner's global rule overrides any harness reminder that asks for them.
 
 **Judgment (rubric):** <!-- #commit-quality -->
 - The message describes THIS diff — what changed and why — not a generic summary. A reader who sees only the
@@ -42,7 +42,7 @@
   `feature` 50, `docs` 23, `fix` 10, `chore` 9, `spike` 2, `probe` 2, `ci` 2, `test` 1. `refactor/` is
   allowed by the mirror rule but has never been used; the other seven are each attested above.
 - PR body contains the sections: `## Summary`, `## What changed`, `## Validation`.
-- PR body ends with the standard "Generated with Claude Code" footer and session link — keep it.
+- No AI attribution in the PR body: no "Generated with Claude Code" footer, no session link.
 
 **Judgment (rubric):** <!-- #pr-quality -->
 - The Summary explains WHY this change exists (the intent), not just what it touches.
