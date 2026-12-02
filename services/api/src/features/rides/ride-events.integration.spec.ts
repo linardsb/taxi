@@ -1,4 +1,11 @@
-import { drivers, rideEvents, rideOffers, rides, vehicles } from '@taxi/db';
+import {
+  drivers,
+  rideEvents,
+  rideOffers,
+  rides,
+  users,
+  vehicles,
+} from '@taxi/db';
 import {
   ALLOWED_TRANSITIONS,
   authSessionSchema,
@@ -159,6 +166,15 @@ describe('ride events (integration, #316)', () => {
 
   async function rider(n: number) {
     const session = await signIn(p(n), 'rider');
+    // Card-only since #317: settle needs an enrolled card. No enrolment API
+    // exists before #321, so the refs are written directly, as payments.integration does.
+    await ctx.db
+      .update(users)
+      .set({
+        paymentCustomerRef: `cus_test_${n}`,
+        paymentInstrumentRef: `pm_test_${n}`,
+      })
+      .where(eq(users.id, session.user.id));
     return { id: session.user.id, auth: `Bearer ${session.accessToken}` };
   }
 
@@ -170,7 +186,7 @@ describe('ride events (integration, #316)', () => {
       .send({
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
       })
       .expect(201);
     const { ride } = rideCreatedSchema.parse(res.body);
@@ -368,7 +384,7 @@ describe('ride events (integration, #316)', () => {
         callerPhone: p(60),
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
       })
       .expect(201);
     const { ride } = rideCreatedSchema.parse(res.body);
@@ -404,7 +420,7 @@ describe('ride events (integration, #316)', () => {
     });
   });
 
-  it('records the driver steps, completion and cash settlement by the driver (expected)', async () => {
+  it('records the driver steps, completion and card settlement by the driver (expected)', async () => {
     const d = await onlineDriver(2, near(CENTRE_PICKUP.location, 0.001, 0));
     const r = await rider(55);
     const ride = await bookAndAccept(r.auth, d.auth);

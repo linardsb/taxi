@@ -19,7 +19,7 @@ const request = (over: Partial<RideRequest> = {}): RideRequest =>
     riderId: RIDER_ID,
     pickup: { location: { lat: 56.9512, lng: 24.1136 }, address: 'Brīvības 1' },
     destination: { location: { lat: 56.9236, lng: 23.9711 }, address: 'RIX' },
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
     ...over,
   });
 
@@ -152,11 +152,10 @@ describe('toCandidates', () => {
     expect(found.map((c) => c.driverId)).toEqual([id(3)]);
   });
 
-  it('keeps a driver carrying cash-ride debt inside the limit (expected)', () => {
-    // THE REASON THIS PARAMETER EXISTS. Every cash ride debits commission
-    // (#12), so a working cash-only driver is permanently negative. At the old
-    // `< 0` rule this driver — 33 ordinary €10 cash rides in — was invisible to
-    // dispatch forever.
+  it('keeps a driver who owes commission inside the limit (expected)', () => {
+    // THE REASON THIS PARAMETER EXISTS. A driver can owe commission between
+    // settlements (#12), so a balance below zero is normal. At the old `< 0`
+    // rule a driver owing €49.99 was invisible to dispatch.
     const found = toCandidates(
       [nearby(1, 100)],
       [attrs(1, { balanceCents: -4_999 })],

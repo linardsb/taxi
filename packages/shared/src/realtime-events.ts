@@ -128,7 +128,7 @@ export type RideStatusEvent = z.infer<typeof rideStatusEventSchema>;
  * `ride:offer dropped` and returns, `route-notification.ts` yields
  * `offer: null`, and a driver on the new binary receives no work at all with a
  * console warning as the only trace. Do **not** "fix" that with
- * `.default('cash')`: inventing a payment method the rider did not choose is
+ * a `.default(...)`: inventing a payment method the rider did not choose is
  * worse than dropping the card, because the driver acts on it.
  */
 export const rideOfferEventSchema = rideOfferSchema.extend({

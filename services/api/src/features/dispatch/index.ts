@@ -53,9 +53,9 @@
  *   under-estimates on a river city with four bridges. A `MapsProvider.route`
  *   call per candidate per cascade round would be a paid Routes call straight
  *   through the <€100/mo guardrail.
- * - BALANCE ELIGIBILITY IS A DEBT LIMIT, NOT ZERO. A driver carries commission
- *   owed between settlements and every cash ride debits it (#12), so blocking
- *   at the first cent would strand a cash-only driver after one fare. The
+ * - BALANCE ELIGIBILITY IS A DEBT LIMIT, NOT ZERO. The limit only applies
+ *   to debt carried from pre-#317 rides; on card-only every settlement
+ *   nets the driver up, so a balance only rises (#325 decides its future). The
  *   threshold is `platform_config.driver_debt_limit_cents`, carried to the
  *   strategies on `DispatchContext` and applied by `toCandidates`
  *   (`strategies/candidate-filter.ts`) — never a literal. The pilot's seed sets

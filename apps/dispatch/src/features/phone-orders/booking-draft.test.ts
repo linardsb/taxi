@@ -115,6 +115,15 @@ describe('booking draft', () => {
     expect(restored?.announceArrival).toBe(false);
   });
 
+  it('restores a draft persisted before #317, ignoring its payment method (edge)', () => {
+    // The previous build saved `paymentMethod`; the schema no longer has the
+    // field. A non-strict object strips it, so the order is not lost.
+    const old = { ...bookableDraft(), paymentMethod: 'cash' };
+    const restored = deserializeDraft(JSON.stringify(old), NOW);
+    expect(restored?.phone).toBe('+37129999000');
+    expect(restored).not.toHaveProperty('paymentMethod');
+  });
+
   it('round-trips a ticked pickup option through storage (expected)', () => {
     const draft = { ...bookableDraft(), pickupPin: true };
     const restored = deserializeDraft(serializeDraft(draft), NOW);

@@ -18,6 +18,11 @@ export type PaymentMethodType = (typeof PAYMENT_METHOD_TYPES)[number];
 /**
  * What a rider may BOOK — and switch to, until the lock (#70).
  *
+ * Card is the only bookable method since #317 (architecture K5). `cash`
+ * stays in `PAYMENT_METHOD_TYPES` only as a dead pgEnum value (dropping an
+ * enum value means rebuilding the type); the database refuses it on every
+ * new write through `rides_payment_method_not_cash_ck`.
+ *
  * `balance` and `corporate` are deliberately absent: both are
  * `PAYMENT_METHOD_TYPES` values with no settlement flow, so a booked
  * `balance` ride would complete and then answer 409
@@ -28,7 +33,7 @@ export type PaymentMethodType = (typeof PAYMENT_METHOD_TYPES)[number];
  * tuple `z.enum()` needs — the `DRIVER_PRESENCE_STATUSES` precedent.
  * Widen this list when a method's settlement flow actually lands.
  */
-export const BOOKABLE_PAYMENT_METHODS = ['cash', 'card'] as const;
+export const BOOKABLE_PAYMENT_METHODS = ['card'] as const;
 export type BookablePaymentMethod = (typeof BOOKABLE_PAYMENT_METHODS)[number];
 
 export const DISPATCH_MODES = ['auto_match', 'geozone_queue'] as const;

@@ -73,7 +73,7 @@ describe('customers (#19)', () => {
         callerPhone: caller,
         pickup: PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
       });
     createdRides.push((booked.body as { ride: { id: string } }).ride.id);
     // The rider's own name, set as `PUT /riders/me/display-name` would (#269).

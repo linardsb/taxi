@@ -13,11 +13,14 @@
  *
  * - NO CARD RAIL IN PRODUCTION until the SIA exists (#13). With no
  *   `STRIPE_SECRET_KEY`, production binds `CardPaymentsDisabledProvider`: every
- *   card charge answers `provider_error` / `card_payments_disabled`, so `settle`
- *   on a card ride is a 502 and the ride stays `completed` — and because the
- *   method locks at acceptance, it cannot be re-settled as cash. The lever is at
- *   BOOKING (do not offer card while the pilot is cash-only), which is the rider
- *   app's (#16/#17) and the console's to enforce, not this slice's.
+ *   card charge answers `provider_error` / `card_payments_disabled`. Card is
+ *   the only bookable method since #317, but no rider has a card enrolled yet
+ *   (next bullet), so until #321 `settle` stops first at 409
+ *   `payment_instrument_missing` in `chargeIfNeeded` and never reaches this
+ *   provider. Once a card is enrolled, the provider refuses and `settle` is a
+ *   502. Either way every completed ride stays `completed` with a
+ *   `payment.settlement.*` log line, instead of pretending to charge. Settlement refuses any other method with 409
+ *   `payment_method_unsupported` before any write.
  * - NO RIDER CARD ENROLLMENT. `users.payment_customer_ref` /
  *   `payment_instrument_ref` are filled by #17; a card ride for a rider missing
  *   either answers 409 `payment_instrument_missing` rather than inventing a
@@ -60,7 +63,10 @@
  *   `settle` is only safe inside the bound `settlement.policy.ts` states. And
  *   unsettled money is one query:
  *     SELECT id, order_id, driver_id, payment_method, total_cents, updated_at
- *     FROM rides WHERE status = 'completed' ORDER BY updated_at;
+ *     FROM rides WHERE status = 'completed' AND payment_method = 'card'
+ *     ORDER BY updated_at;
+ *   (`= 'card'` mirrors settlement's allowlist: a ride on any other method,
+ *   possible only before #317, stays `completed` by design and is not stuck.)
  *   The real fix is #15 calling `settle` right after `complete` and retrying.
  *   MOST EXITS THAT NEVER REACH THE PROVIDER STILL LOG NOTHING — #70
  *   tabulates them (no count here: the table is the one place worth keeping

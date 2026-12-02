@@ -27,7 +27,7 @@ const request = (over: Partial<RideRequest> = {}): RideRequest =>
       location: { lat: 56.9512, lng: 24.1136 },
       address: 'Centrs',
     },
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
     ...over,
   });
 

@@ -66,7 +66,7 @@ export function useBookRide(
             body: {
               pickup: draft.pickup,
               destination: draft.dropoff,
-              paymentMethod: draft.paymentMethod,
+              paymentMethod: 'card',
               options: { pickupPin, announceArrival },
             },
             headers: { [IDEMPOTENCY_KEY_HEADER]: draft.idempotencyKey },

@@ -1,4 +1,11 @@
-import { RIDE_CATEGORIES } from '@taxi/shared';
+import {
+  CANCELLED_STATUSES,
+  RIDE_CATEGORIES,
+  RIDE_STATUSES,
+  type RideStatus,
+} from '@taxi/shared';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
@@ -10,6 +17,7 @@ import {
   rideTariffs,
   users,
 } from '../src/schema';
+import { MIGRATIONS_DIR } from '../src/migrate';
 import { RIGA_CITY_ID } from '../src/seed/riga';
 import { closeTestDb, getTestDb } from './helpers';
 
@@ -128,7 +136,7 @@ describe('schema constraints', () => {
         status: 'requested',
         riderId: rider!.id,
         request: {},
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         category: 'standard',
       })
       .returning();
@@ -212,5 +220,209 @@ describe('schema constraints', () => {
     expect(String((err as Error).cause)).toMatch(
       /invalid input value for enum ride_status/,
     );
+  });
+
+  it('rejects a new cash ride — rides_payment_method_not_cash_ck (failure)', async () => {
+    const db = getTestDb();
+    const err: unknown = await db
+      .execute(
+        sql`INSERT INTO rides (order_id, status, rider_id, request, payment_method, category)
+            VALUES (gen_random_uuid(), 'requested', gen_random_uuid(), '{}', 'cash', 'standard')`,
+      )
+      .then(() => null)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(String((err as Error).cause)).toMatch(
+      /rides_payment_method_not_cash_ck/,
+    );
+  });
+
+  it('refuses switching an existing ride to cash (failure)', async () => {
+    const db = getTestDb();
+    const [rider] = await db
+      .insert(users)
+      .values({ phone: '+37120000011', role: 'rider' })
+      .returning();
+    const [ride] = await db
+      .insert(rides)
+      .values({
+        orderId: '10000000-0000-4000-8000-000000000011',
+        status: 'requested',
+        riderId: rider!.id,
+        request: {},
+        paymentMethod: 'card',
+        category: 'standard',
+      })
+      .returning();
+    const err: unknown = await db
+      .execute(
+        sql`UPDATE rides SET payment_method = 'cash' WHERE id = ${ride!.id}`,
+      )
+      .then(() => null)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(String((err as Error).cause)).toMatch(
+      /rides_payment_method_not_cash_ck/,
+    );
+  });
+
+  it('the cash CHECK is NOT VALID, so old rows are neither scanned nor rewritten (edge)', async () => {
+    const db = getTestDb();
+    const result = await db.execute<{ convalidated: boolean }>(
+      sql`SELECT convalidated FROM pg_constraint
+          WHERE conname = 'rides_payment_method_not_cash_ck'`,
+    );
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]!.convalidated).toBe(false);
+  });
+
+  describe('migration 0019 in-flight guard', () => {
+    // Replays every statement of 0019 in file order, as the migrator does, in a
+    // transaction that always rolls back — the dropped constraint never commits.
+    const file = readdirSync(MIGRATIONS_DIR).find((f) => f.startsWith('0019_'));
+    const statements = readFileSync(
+      path.join(MIGRATIONS_DIR, file ?? ''),
+      'utf8',
+    )
+      .split('--> statement-breakpoint')
+      .map((s) => s.trim())
+      .filter((s) => s.length > 0);
+
+    async function replay(
+      phone: string,
+      orderId: string,
+      status: RideStatus,
+      stmts: readonly string[] = statements,
+    ): Promise<{ err: unknown; rideId: string; sentinel: Error }> {
+      const db = getTestDb();
+      const sentinel = new Error('rolled back on purpose');
+      let rideId = '';
+      const err = await db
+        .transaction(async (tx) => {
+          const [rider] = await tx
+            .insert(users)
+            .values({ phone, role: 'rider' })
+            .returning();
+          await tx.execute(
+            sql`ALTER TABLE rides DROP CONSTRAINT rides_payment_method_not_cash_ck`,
+          );
+          const [ride] = await tx
+            .insert(rides)
+            .values({
+              orderId,
+              status,
+              riderId: rider!.id,
+              request: {},
+              paymentMethod: 'cash',
+              category: 'standard',
+            })
+            .returning({ id: rides.id });
+          rideId = ride!.id;
+          for (const stmt of stmts) await tx.execute(sql.raw(stmt));
+          throw sentinel; // never commit the dropped constraint
+        })
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+      return { err, rideId, sentinel };
+    }
+
+    it('0019 refuses to migrate with a cash ride in flight (failure)', async () => {
+      expect(file).toBeDefined();
+      expect(statements).toHaveLength(2);
+      const { err, rideId, sentinel } = await replay(
+        '+37120000012',
+        '10000000-0000-4000-8000-000000000012',
+        'requested',
+      );
+      expect(err).not.toBe(sentinel);
+      expect(String((err as Error).cause)).toMatch(
+        new RegExp(`cash_rides_in_flight: ${rideId}`),
+      );
+    });
+
+    it('0019 passes with only a completed cash ride, which NOT VALID accepts (edge)', async () => {
+      const { err, sentinel } = await replay(
+        '+37120000013',
+        '10000000-0000-4000-8000-000000000013',
+        'completed',
+      );
+      expect(err).toBe(sentinel);
+    });
+
+    // Derived, never listed: a status added to the state machine lands in one of
+    // the two sets below and the length assertion forces a review of the guard.
+    const settledOrCancelled: readonly RideStatus[] = [
+      'completed',
+      'settled',
+      ...CANCELLED_STATUSES,
+    ];
+    const inFlight = RIDE_STATUSES.filter(
+      (st) => !settledOrCancelled.includes(st),
+    );
+    const notInFlight = RIDE_STATUSES.filter((st) =>
+      settledOrCancelled.includes(st),
+    );
+
+    // Header comment lines sit inside statements[0] after the split; drop them.
+    const stripLeadingComments = (stmt: string): string =>
+      stmt
+        .split('\n')
+        .filter((line, i, all) => {
+          const leading = all.slice(0, i).every((l) => /^\s*(--.*)?$/.test(l));
+          return !(leading && /^\s*(--.*)?$/.test(line));
+        })
+        .join('\n');
+
+    it('0019 runs the ALTER first and the DO guard second (edge)', () => {
+      expect(
+        stripLeadingComments(statements[0]!).startsWith('ALTER TABLE'),
+      ).toBe(true);
+      expect(stripLeadingComments(statements[1]!).startsWith('DO $$')).toBe(
+        true,
+      );
+    });
+
+    it('the derived status sets are 8 in flight and 6 passing — a new status needs a review (edge)', () => {
+      expect(inFlight).toHaveLength(8);
+      expect(notInFlight).toHaveLength(6);
+    });
+
+    it.each(inFlight.map((st, i) => [st, i] as const))(
+      '0019 refuses to migrate with a cash ride in status %s (failure)',
+      async (status, i) => {
+        const { err, rideId, sentinel } = await replay(
+          `+3712000010${i}`,
+          `10000000-0000-4000-8000-0000000001${i}0`,
+          status,
+        );
+        expect(err).not.toBe(sentinel);
+        expect(String((err as Error).cause)).toMatch(
+          new RegExp(`cash_rides_in_flight: ${rideId}`),
+        );
+      },
+    );
+
+    it.each(notInFlight.map((st, i) => [st, i] as const))(
+      '0019 passes with a cash ride in status %s (edge)',
+      async (status, i) => {
+        const { err, sentinel } = await replay(
+          `+3712000020${i}`,
+          `10000000-0000-4000-8000-0000000002${i}0`,
+          status,
+        );
+        expect(err).toBe(sentinel);
+      },
+    );
+
+    it('leaves the constraint in place after the replays (edge)', async () => {
+      const db = getTestDb();
+      const result = await db.execute<{ n: number }>(
+        sql`SELECT count(*)::int AS n FROM pg_constraint
+            WHERE conname = 'rides_payment_method_not_cash_ck'`,
+      );
+      expect(result.rows[0]!.n).toBe(1);
+    });
   });
 });

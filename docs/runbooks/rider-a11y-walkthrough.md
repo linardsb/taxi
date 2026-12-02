@@ -108,12 +108,11 @@ Each step names the gesture, what should be spoken, and the pass condition.
 
 ### 5 — Payment
 
-- **Gesture:** swipe to the payment options.
-- **Expect to hear:** "Skaidrā naudā, radio poga, atzīmēts" and
-  "Ar karti, radio poga, nav atzīmēts".
-- **Do:** activate "Ar karti".
-- **Pass:** the selection is spoken as a state change, and **the price does not
-  change** — cash and card are one identical fare.
+- **Gesture:** swipe to the payment line.
+- **Expect to hear:** "Apmaksa: ar karti", as one node (card is the only
+  method since #317).
+- **Pass:** the line is read once, as one stop, and nothing on it can be
+  activated.
 
 ### 6 — Book
 

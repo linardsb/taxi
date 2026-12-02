@@ -30,7 +30,7 @@ const ride = (over: Partial<DriverRide> = {}): DriverRide =>
     status: 'accepted',
     riderId: '99999999-8888-4777-8666-555555555555',
     driverId: 'd0000000-0000-4000-8000-000000000001',
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
     request: {
       riderId: '99999999-8888-4777-8666-555555555555',
       pickup: {
@@ -38,8 +38,6 @@ const ride = (over: Partial<DriverRide> = {}): DriverRide =>
         address: 'Brīvības iela 1',
       },
       destination: { location: { lat: 56.97, lng: 24.18 }, address: 'Teika' },
-      // The immutable snapshot says card; the OPERATIVE method says cash. The
-      // pill must read the operative one.
       paymentMethod: 'card',
     },
     quote: {
@@ -86,11 +84,11 @@ describe('ActiveRideScreen (#15)', () => {
     mockState = initialActiveRide;
   });
 
-  it('shows the OPERATIVE payment method in the pill, never the request snapshot (expected)', async () => {
+  it('shows the card payment method in the pill (expected — #317)', async () => {
     mockState = showing('accepted');
     await render(<ActiveRideScreen />);
     expect(screen.getByTestId('ride-payment')).toHaveTextContent(
-      t('driver.ride.payment', { method: t('driver.offer.payment_cash') }),
+      t('driver.ride.payment', { method: t('driver.offer.payment_card') }),
     );
     expect(screen.getByTestId('ride-fare')).toHaveTextContent(/€12\.40/);
     expect(screen.getByTestId('nav-maps')).toBeTruthy();

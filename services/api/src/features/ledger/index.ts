@@ -3,9 +3,10 @@
  *
  * ONE LEDGER, AND IT IS THE SOURCE OF TRUTH. Every settlement writes a balanced
  * six-entry set sharing one `transaction_id`: the fare, the commission, and the
- * collection (who physically took the passenger's money). Card and cash differ
- * in exactly one pair, so a reconciliation read never has to know how the ride
- * was paid, and every party's account is a BALANCE rather than a spend log.
+ * collection (who took the passenger's money: the platform, through Stripe).
+ * Every ride posts the same shape, so a reconciliation read never has to
+ * special-case one, and every party's account is a BALANCE rather than a
+ * spend log.
  *
  * NOTHING OUTSIDE THIS SLICE MAY INSERT `ledger_entries` OR MOVE
  * `drivers.balance_cents` AS MONEY. `LedgerRepository` is exported for the
@@ -34,7 +35,7 @@
  * - THE PLATFORM ACCOUNT IS A CONTRA ACCOUNT. Its aggregate balance is
  *   `-(all party claims)` by construction and reconciles against nothing; read
  *   it BY ENTRY TYPE (`commission` is revenue, `payout` is money sent). The
- *   platform's cash on hand lives at Stripe and at the bank, not here.
+ *   platform's money on hand lives at Stripe and at the bank, not here.
  */
 export { LedgerModule } from './ledger.module';
 export { LEDGER_DAY_TIMEZONE } from './ledger.policy';

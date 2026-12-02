@@ -34,7 +34,7 @@ const request = () =>
     riderId: '5a5a5a5a-1111-4222-8333-444444444444',
     pickup: { location: { lat: 56.9512, lng: 24.1136 }, address: 'Brīvības 1' },
     destination: { location: { lat: 56.9236, lng: 23.9711 }, address: 'RIX' },
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
   });
 
 /** The ride's stored trip (#260) — the override's offer must carry it. */

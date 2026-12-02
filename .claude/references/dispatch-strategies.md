@@ -5,7 +5,7 @@
 ## auto_match (default)
 Bolt-style offer cascade: rank candidates by ETA from Redis GEO radius query, filter by category + options (childSeat via vehicle, femaleDriver via profile) + debt-limit check, offer to the best candidate with an expiry, on decline/timeout re-offer to the next (ride returns `offered → requested` in the machine).
 
-**The debt check is a LIMIT, not a positive balance** (#12). A driver is dropped only at `balanceCents < -driverDebtLimitCents` (`platform_config.driver_debt_limit_cents`, €50 seeded), never at zero: a cash-only driver is permanently negative by design, so a hard zero would strand them after their first ride. The limit travels on `DispatchContext` — **strategies never read config themselves**.
+**The debt check is a LIMIT, not a positive balance** (#12). A driver is dropped only at `balanceCents < -driverDebtLimitCents` (`platform_config.driver_debt_limit_cents`, €50 seeded), never at zero: commission owed between settlements nets against earnings, so a hard zero would strand a driver over one fare. On card-only (#317) a balance only rises, so the limit does not trip until #325. The limit travels on `DispatchContext` — **strategies never read config themselves**.
 
 **One live card per driver, platform-wide** (#61): a candidate already holding a pending unexpired offer on any ride is skipped this round — a skip is a wait, not a ban.
 

@@ -189,7 +189,7 @@ describe('arrival-announce protocol (integration, #259)', () => {
       .send({
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         options: { announceArrival },
       })
       .expect(201);
@@ -454,7 +454,7 @@ describe('arrival-announce protocol (integration, #259)', () => {
         callerName: 'Anna',
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         options: { announceArrival: true },
       })
       .expect(201);

@@ -51,7 +51,7 @@ describe('GET /drivers/me/earnings/today (integration, #14)', () => {
         riderId,
         driverId,
         request: {},
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         category: 'standard',
       })
       .returning({ id: rides.id });

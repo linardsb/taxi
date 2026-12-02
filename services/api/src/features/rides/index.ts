@@ -6,7 +6,7 @@
  * - THE RIDE ENDS AT `completed` *IN THIS SLICE*. `completed → settled` now
  *   exists, but it belongs to `features/payments` (#12) — it charges, posts the
  *   ledger entries that give `settled` its meaning, and moves the driver's
- *   balance. This slice still performs no payment capture, no cash netting and
+ *   balance. This slice still performs no payment capture, no commission netting and
  *   no balance movement, and must NOT import payments: the dependency runs
  *   `PaymentsModule → RidesModule` only, which is why the transition writer and
  *   the repository are exported below.

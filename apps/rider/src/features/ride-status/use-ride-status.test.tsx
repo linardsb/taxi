@@ -60,7 +60,7 @@ const rideAt = (
   status,
   riderId: mockSession.user.id,
   driverId: null,
-  paymentMethod: 'cash',
+  paymentMethod: 'card',
   request: { options: { announceArrival } },
   quote: null,
   createdAt: '2026-09-02T00:00:00.000Z',

@@ -12,7 +12,7 @@ import { rides } from './rides';
 
 /**
  * One ledger, double-entry-ish (skeleton §5.3): rides/commissions/top-ups in a
- * single place; cash rides debit driver commission owed. Shape-level only —
+ * single place; commission owed is debited from the driver. Shape-level only —
  * #12 owns posting logic.
  */
 export const ledgerAccounts = pgTable(

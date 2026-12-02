@@ -192,20 +192,6 @@ describe('SettlementService.settle', () => {
     expect(paymentRefs).toEqual(['pi_test_1']);
   });
 
-  it('never calls the provider for a cash ride but still posts the ledger (expected)', async () => {
-    // The whole reason the cash/card branch lives ABOVE the seam: the driver
-    // already took the money at the kerb, so there is nothing to charge.
-    const { service, payments, posted, paymentRefs } = build(
-      settlable({ paymentMethod: 'cash' }),
-    );
-
-    await settle(service);
-
-    expect(payments.calls).toEqual([]);
-    expect(posted).toHaveLength(1);
-    expect(paymentRefs).toEqual([]); // nothing to reference
-  });
-
   it('answers 201 for an already-settled ride without charging or posting (edge)', async () => {
     const { service, payments, posted, transactionsOpened } = build(
       settlable({ status: 'settled' }),
@@ -248,8 +234,8 @@ describe('SettlementService.settle', () => {
     expect(posted).toHaveLength(1);
   });
 
-  it.each(['balance', 'corporate'] as PaymentMethodType[])(
-    'refuses %s with 409 payment_method_unsupported, provider untouched (edge)',
+  it.each(['cash', 'balance', 'corporate'] as PaymentMethodType[])(
+    'refuses %s (cash is a pre-#317 row) with 409 payment_method_unsupported, provider untouched (edge)',
     async (paymentMethod) => {
       const { service, payments, posted, transactionsOpened } = build(
         settlable({ paymentMethod }),
@@ -404,13 +390,14 @@ describe('SettlementService.settle', () => {
     );
   });
 
-  it('logs write_failed with a null providerRef when a CASH write rolls back (edge)', async () => {
+  it('logs write_failed with a null providerRef when a zero-amount card write rolls back (edge)', async () => {
     // The line still fires where no money is stranded, and the null ref is
-    // itself the signal that nothing is: a cash rollback costs nothing, so
-    // reconciliation can skip it without opening Stripe.
-    const { service, payments } = build(settlable({ paymentMethod: 'cash' }), {
-      postThrows: new Error('deadlock detected'),
-    });
+    // itself the signal that nothing is: a zero-amount ride is never charged,
+    // so reconciliation can skip it without opening Stripe.
+    const { service, payments } = build(
+      settlable({ totalCents: 0, commissionCents: 0, driverNetCents: 0 }),
+      { postThrows: new Error('deadlock detected') },
+    );
     const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation();
 
     await expect(settle(service)).rejects.toThrow('deadlock detected');
@@ -420,7 +407,7 @@ describe('SettlementService.settle', () => {
       expect.objectContaining({
         event: 'payment.settlement.write_failed',
         rideId: RIDE_ID,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         providerRef: null,
       }),
     );

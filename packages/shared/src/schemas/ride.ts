@@ -120,7 +120,8 @@ export type RideRequest = z.infer<typeof rideRequestSchema>;
  * `rideRequestSchema` and get an identical, fully-defaulted `RideRequest`.
  *
  * `paymentMethod` is narrowed to `BOOKABLE_PAYMENT_METHODS`: the wire refuses
- * what settlement cannot finish (#70). `.extend()` keeps this a plain
+ * what settlement cannot finish (#70), and since #317 that is everything but
+ * card. `.extend()` keeps this a plain
  * `ZodObject`, and since the subset is contained in `PAYMENT_METHOD_TYPES`,
  * the server's re-parse of `{ ...body, riderId }` through the full
  * `rideRequestSchema` (`rides.service.ts`) still yields an identical,
@@ -144,8 +145,8 @@ export type RideRequestBody = z.infer<typeof rideRequestBodySchema>;
  * NO `paymentMethod`. The fare does not depend on it, and requiring one would
  * make the rider choose how to pay before seeing what it costs — the exact
  * inversion the upfront-quote criterion forbids. `docs/research/rider-ux-
- * evidence.md` §7: cash and card show ONE identical price, and diverging prices
- * are what creates distrust.
+ * evidence.md` §7: one price whatever the method, because diverging prices are
+ * what creates distrust.
  *
  * DO NOT ADD `vehicleCount` OR `scheduledFor` HERE — and this is the coupling
  * the next field added to this list has to answer to. The preview path calls
@@ -407,12 +408,13 @@ export function assertRideSplitConsistent(ride: Ride): void {
  * The `PATCH /rides/:rideId/payment-method` body (#11).
  *
  * Lives here rather than beside the controller — unlike #10's local
- * `forceAssignBodySchema` — because it has a named cross-surface consumer
- * today: #17's rider app is the only thing that ever sends it.
+ * `forceAssignBodySchema` — because it had a named cross-surface consumer
+ * when written (#17's rider app). No client sends it since #317; kept for the
+ * status-based lock.
  *
- * Narrowed to `BOOKABLE_PAYMENT_METHODS` because this route is the booking
- * restriction's side door: booking `cash` and then switching to `balance`
- * before the lock would recreate the exact unsettleable ride #70 closes.
+ * Narrowed to `BOOKABLE_PAYMENT_METHODS` so this route can never write a
+ * method settlement cannot finish (#70). Since #317 it can only write `card`;
+ * it stays because the lock it enforces is status-based.
  */
 export const ridePaymentMethodUpdateSchema = z.object({
   paymentMethod: z.enum(BOOKABLE_PAYMENT_METHODS),

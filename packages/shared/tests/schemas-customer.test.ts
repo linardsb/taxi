@@ -22,7 +22,7 @@ const booking = (over: Record<string, unknown> = {}) => ({
   callerPhone: '+37129999000',
   pickup: PICKUP,
   destination: DESTINATION,
-  paymentMethod: 'cash',
+  paymentMethod: 'card',
   ...over,
 });
 
@@ -42,6 +42,13 @@ describe('dispatcherBookingBodySchema', () => {
       announceArrival: false,
     });
     expect(parsed.dispatcherNote).toBeNull();
+  });
+
+  it('refuses a cash phone order (failure — #317)', () => {
+    expect(
+      dispatcherBookingBodySchema.safeParse(booking({ paymentMethod: 'cash' }))
+        .success,
+    ).toBe(false);
   });
 
   it('strips a riderId smuggled into the body (failure)', () => {

@@ -97,7 +97,7 @@ const wire = (): RideOfferEvent => {
     },
     split: splitFare(1240, { pct: 15, source: 'platform_base' }),
     trip: null,
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
   };
 };
 
@@ -224,7 +224,7 @@ describe('PushRegistrar tap routing (#15)', () => {
 
     expect(router.navigate).toHaveBeenCalledWith('/offer');
     expect(screen.getByTestId('offer-payment')).toHaveTextContent(
-      formatMessage('lv', 'driver.offer.payment_cash'),
+      formatMessage('lv', 'driver.offer.payment_card'),
     );
     // `splitFare(1240, 15%)` nets 1054 cents and keeps 85 — `pctLabel(85)`.
     expect(screen.getByTestId('offer-keep')).toHaveTextContent(

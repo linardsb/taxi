@@ -1,4 +1,4 @@
-import { drivers, rideOffers, rides } from '@taxi/db';
+import { drivers, rideOffers, rides, users } from '@taxi/db';
 import {
   authSessionSchema,
   dispatchBoardEventSchema,
@@ -161,6 +161,15 @@ describe('pickup PIN (integration, #258)', () => {
 
   async function rider(n: number) {
     const session = await signIn(p(n), 'rider');
+    // Card-only since #317: settle needs an enrolled card. No enrolment API
+    // exists before #321, so the refs are written directly, as payments.integration does.
+    await ctx.db
+      .update(users)
+      .set({
+        paymentCustomerRef: `cus_test_${n}`,
+        paymentInstrumentRef: `pm_test_${n}`,
+      })
+      .where(eq(users.id, session.user.id));
     return {
       id: session.user.id,
       auth: `Bearer ${session.accessToken}`,
@@ -186,7 +195,7 @@ describe('pickup PIN (integration, #258)', () => {
       .send({
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         options,
       })
       .expect(201);
@@ -209,7 +218,7 @@ describe('pickup PIN (integration, #258)', () => {
         callerPhone,
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         options,
       })
       .expect(201);

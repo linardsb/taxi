@@ -17,7 +17,7 @@ const ride = {
   status: 'arrived',
   riderId: uuid,
   driverId: otherUuid,
-  paymentMethod: 'cash',
+  paymentMethod: 'card',
   request: {
     riderId: uuid,
     pickup: {
@@ -28,7 +28,7 @@ const ride = {
       location: { lat: 56.9236, lng: 23.9711 },
       address: 'Lidosta RIX',
     },
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
   },
   quote: null,
   createdAt: '2026-08-03T10:00:00.000Z',

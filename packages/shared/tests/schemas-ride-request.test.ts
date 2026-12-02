@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { BOOKABLE_PAYMENT_METHODS } from '../src/enums';
 import {
   pickupPinSchema,
   rideOptionsSchema,
@@ -22,7 +23,7 @@ describe('rideRequestSchema', () => {
       location: { lat: 56.9236, lng: 23.9711 },
       address: 'Lidosta RIX',
     },
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
   };
 
   it('parses a minimal request with defaults (expected)', () => {
@@ -79,7 +80,7 @@ describe('rideRequestBodySchema', () => {
       location: { lat: 56.9236, lng: 23.9711 },
       address: 'Lidosta RIX',
     },
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
   };
 
   it('applies every default without a riderId (expected)', () => {
@@ -93,6 +94,13 @@ describe('rideRequestBodySchema', () => {
       announceArrival: false,
     });
     expect(parsed.vehicleCount).toBe(1);
+  });
+
+  it('refuses a cash booking — card is the only bookable method (failure — #317)', () => {
+    expect(
+      rideRequestBodySchema.safeParse({ ...body, paymentMethod: 'cash' })
+        .success,
+    ).toBe(false);
   });
 
   it('re-parses into a full RideRequest once the server adds its own riderId (edge)', () => {
@@ -135,7 +143,20 @@ describe('rideRequestBodySchema', () => {
   });
 });
 
+describe('BOOKABLE_PAYMENT_METHODS', () => {
+  it('is card only (expected — #317)', () => {
+    expect(BOOKABLE_PAYMENT_METHODS).toEqual(['card']);
+  });
+});
+
 describe('ridePaymentMethodUpdateSchema', () => {
+  it('refuses a switch to cash (failure — #317)', () => {
+    expect(
+      ridePaymentMethodUpdateSchema.safeParse({ paymentMethod: 'cash' })
+        .success,
+    ).toBe(false);
+  });
+
   it('accepts a switch to card (expected)', () => {
     expect(
       ridePaymentMethodUpdateSchema.parse({ paymentMethod: 'card' })

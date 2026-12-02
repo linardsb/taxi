@@ -16,7 +16,8 @@ Unsettled money is one query (from the payments barrel):
 
 ```sql
 SELECT id, order_id, driver_id, payment_method, total_cents, updated_at
-FROM rides WHERE status = 'completed' ORDER BY updated_at;
+FROM rides WHERE status = 'completed' AND payment_method = 'card'
+ORDER BY updated_at;
 ```
 
 Any row older than a few minutes is stuck — nothing retries automatically
@@ -31,17 +32,18 @@ Search `payment.settlement.*` events for the rideId. Three shapes:
 | `payment.settlement.write_failed` | **The charge succeeded and the database write rolled back.** The event carries `rideId` and `providerRef` (the `pi_…` id) together — this is the one log line that ties the ride to the PaymentIntent, because the rollback set `rides.payment_provider_ref` back to NULL. | § 3 |
 | `payment.stripe.charge_failed`, `reason: declined` | The rider must act (card refused, or SCA). Not recoverable from our side; the 402 told the driver the truth. | stop |
 | `payment.stripe.charge_failed`, `reason: provider_error` | Transient. **Careful: a NULL `providerRef` here does NOT mean no charge landed** — a connection cut after Stripe took the money surfaces as `StripeConnectionError` with no response body, so there is no intent id to log. Treat it like `write_failed`. | § 3 |
-| nothing at all | One of the refusal exits that never reaches the provider — #70 tabulates them (`payment_instrument_missing` and `payment_method_unsupported` are the two that bite). No money moved; fix the cause, then settle. | § 3, cash column |
+| nothing at all | One of the refusal exits that never reaches the provider — #70 tabulates them (`payment_instrument_missing` and `payment_method_unsupported` are the two that bite). No money moved; fix the cause, then settle. A pre-#317 cash ride answers 409 `payment_method_unsupported` forever: it is a protected record and stays `completed`. | § 3 |
 
 ## 3 · Pick the recovery path
 
-Two questions decide everything: **card or cash**, and **is the FIRST charge
-attempt less than ~24 hours old**.
+Every ride booked since #317 is card; pre-#317 cash rows are left out of
+the query in § 1 because settle refuses them by design. One question decides everything: **is the
+FIRST charge attempt less than ~24 hours old**.
 
-|  | cash ride | card ride, **< ~24 h** | card ride, **> ~24 h** |
-|---|---|---|---|
-| action | re-POST settle, any time | re-POST settle | **STOP — dashboard first (§ 4)** |
-| why it is safe | `settle` never calls the provider on cash; the retry is pure database work | the key `settle:<rideId>` replays the original PaymentIntent — Stripe returns the SAME intent, the rider cannot be charged twice | it is NOT safe — that is the point |
+|  | card ride, **< ~24 h** | card ride, **> ~24 h** |
+|---|---|---|
+| action | re-POST settle | **STOP — dashboard first (§ 4)** |
+| why it is safe | the key `settle:<rideId>` replays the original PaymentIntent — Stripe returns the SAME intent, the rider cannot be charged twice | it is NOT safe — that is the point |
 
 Re-POST means: `POST /rides/:rideId/settle` with a `dispatcher` or `admin`
 token (the route accepts both precisely so a stuck ride is recoverable by

@@ -24,7 +24,7 @@ import {
 } from '@/features/places';
 import { NameRow } from '@/features/profile';
 import { isBookable } from './booking-draft';
-import { PaymentChips } from './payment-chips';
+import { PaymentLine } from './payment-line';
 import {
   useAnnounceArrivalPreference,
   usePickupPinPreference,
@@ -222,13 +222,7 @@ export function BookingScreen() {
         ) : null}
         {error ? <Banner tone="danger" text={t(error)} /> : null}
 
-        <Text style={styles.sectionTitle}>{t('rider.book.payment_label')}</Text>
-        <PaymentChips
-          value={draft.paymentMethod}
-          onChange={(paymentMethod) =>
-            dispatch({ type: 'setPaymentMethod', paymentMethod })
-          }
-        />
+        <PaymentLine />
 
         <PreferenceSwitch
           label={t('rider.book.pickup_pin')}

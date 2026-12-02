@@ -179,7 +179,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
       .send({
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
       })
       .expect(201);
     const { ride } = rideCreatedSchema.parse(res.body);
@@ -296,7 +296,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
       const body = rideSchema.parse(res.body);
       expect(body.driverId).toBe(d.id);
       expect(body.status).toBe('arriving');
-      expect(body.paymentMethod).toBe('cash');
+      expect(body.paymentMethod).toBe('card');
 
       await http
         .post(`/rides/${ride.id}/arrived`)
@@ -465,7 +465,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
         callerPhone,
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         dispatcherNote,
       })
       .expect(201);

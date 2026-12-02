@@ -92,12 +92,7 @@ export class SettlementService {
     // transaction — see `settlementMethodOf`.
     const method = this.settlementMethodOf(ride);
 
-    const charge = await this.chargeIfNeeded(
-      ride,
-      method,
-      driverId,
-      split.totalCents,
-    );
+    const charge = await this.chargeIfNeeded(ride, driverId, split.totalCents);
 
     const result = await this.db
       .transaction(async (tx) => {
@@ -148,9 +143,9 @@ export class SettlementService {
         // `charge_failed` carries a null ref, so nothing says a charge may
         // already have landed.
         //
-        // FIRES ON EVERY WRITE FAILURE, not only the money-losing shape — cash
-        // and zero-amount rides reach here with no charge behind them. `charge`
-        // is null on those, which is the signal that nothing is stranded.
+        // FIRES ON EVERY WRITE FAILURE, not only the money-losing shape —
+        // zero-amount rides reach here with no charge behind them. `charge` is
+        // null on those, which is the signal that nothing is stranded.
         this.logWriteFailed(ride, driverId, split.totalCents, charge, error);
         throw error;
       });
@@ -229,7 +224,8 @@ export class SettlementService {
   }
 
   /**
-   * The two methods this ticket settles, narrowed ONCE and ABOVE THE CHARGE.
+   * Card is the only method this flow settles (#317), narrowed ONCE and ABOVE
+   * THE CHARGE.
    *
    * Deliberately not a ternary at the ledger call: that one sits INSIDE the
    * transaction, after money has already moved, so failing closed there would
@@ -237,58 +233,37 @@ export class SettlementService {
    * database rolled back. Refusing here costs nothing, because nothing has
    * happened yet.
    *
-   * The `never` arm is the point. A `balance` ride reaching the ledger as `card`
-   * would post `card_settlement` entries asserting Stripe collected money it never
-   * touched — and the set would still sum to zero, so every invariant test would
-   * pass. Adding a value to `PAYMENT_METHOD_TYPES` now stops compiling until
-   * someone decides how it settles.
+   * An allowlist, so every other `PAYMENT_METHOD_TYPES` value — a pre-#317
+   * row, `balance`, `corporate`, or one not yet invented — is refused before
+   * money moves. A `balance` ride reaching the ledger as `card` would post
+   * `card_settlement` entries asserting Stripe collected money it never
+   * touched, and the set would still sum to zero, so every invariant test
+   * would pass.
    *
    * A method rather than a free function since #70, so the refusal can log
    * `payment.settlement.refused` before it throws.
    *
-   * Deliberately `'cash' | 'card'` inline, not `BookablePaymentMethod`, though
-   * the sets coincide today: "settleable" is what this flow implements, not
-   * what the wire accepts — widening the bookable set must not silently widen
-   * the charge path in `chargeIfNeeded`.
+   * Deliberately `'card'` inline, not `BookablePaymentMethod`, though the sets
+   * coincide today: "settleable" is what this flow implements, not what the
+   * wire accepts — widening the bookable set must not silently widen the
+   * charge path in `chargeIfNeeded`.
    */
-  private settlementMethodOf(ride: SettlableRide): 'cash' | 'card' {
-    const method = ride.paymentMethod;
-    switch (method) {
-      case 'cash':
-      case 'card':
-        return method;
-      case 'balance':
-      case 'corporate':
-        // Both are post-MVP. The ledger SHAPE accommodates them (a rider account
-        // already exists as an owner type, and both would simply omit the
-        // collection pair) — the settlement flow does not.
-        this.logRefused(ride, 'payment_method_unsupported');
-        throw new ConflictException('payment_method_unsupported');
-      default: {
-        // Unreachable while the union is closed; fails closed anyway rather than
-        // letting an unmapped method post entries.
-        const unmapped: never = method;
-        this.logRefused(ride, 'payment_method_unsupported');
-        throw new ConflictException(
-          `payment_method_unsupported: ${String(unmapped)}`,
-        );
-      }
-    }
+  private settlementMethodOf(ride: SettlableRide): 'card' {
+    if (ride.paymentMethod === 'card') return 'card';
+    this.logRefused(ride, 'payment_method_unsupported');
+    throw new ConflictException('payment_method_unsupported');
   }
 
   /**
-   * Card rides charge; cash rides do not — the whole reason the branch lives
-   * ABOVE the seam. Returns the successful charge, or `null` when none was
-   * needed. Every failure throws, so nothing is written.
+   * Card rides charge unless the amount is zero. Returns the successful
+   * charge, or `null` when none was needed. Every failure throws, so nothing
+   * is written.
    */
   private async chargeIfNeeded(
     ride: SettlableRide,
-    method: 'cash' | 'card',
     driverId: string,
     totalCents: number,
   ): Promise<{ providerRef: string } | null> {
-    if (method === 'cash') return null;
-
     // Stripe rejects zero-amount intents, and there is nothing to collect.
     if (totalCents === 0) return null;
 
@@ -382,9 +357,9 @@ export class SettlementService {
    * without `providerRef` here it cannot tell "never charged" from "charged,
    * then rolled back" without opening the Stripe dashboard.
    *
-   * `providerRef` is null wherever no charge happened — a cash ride, and also a
-   * ZERO-AMOUNT card ride, which `chargeIfNeeded` short-circuits before reaching
-   * the provider. The same rollback costs nothing on either. The line still
+   * `providerRef` is null wherever no charge happened: a ZERO-AMOUNT ride,
+   * which `chargeIfNeeded` short-circuits before reaching the provider. The
+   * same rollback costs nothing there. The line still
    * fires: a settlement that failed to write is worth seeing either way, and a
    * null ref is itself the signal that no money is stranded.
    */

@@ -246,7 +246,7 @@ describe('admin drivers (#20, integration)', () => {
         riderId,
         driverId: d.id,
         request: {},
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         category: 'standard',
       })
       .returning({ id: rides.id });
@@ -441,7 +441,7 @@ describe('admin drivers (#20, integration)', () => {
       .send({
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
       })
       .expect(201);
     const { ride } = rideCreatedSchema.parse(booked.body);

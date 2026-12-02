@@ -60,17 +60,16 @@ export class RideQuoteService {
     // `PricingService.quote()` takes a full `RideRequest`, which the preview
     // body deliberately does not carry: `riderId` comes from the JWT (the same
     // rule that keeps it off `rideRequestBodySchema`), and `paymentMethod` is
-    // FIXED at 'cash'.
+    // FIXED at 'card', the only bookable method (#317).
     //
-    // Fixed, not defaulted, and the difference matters: `UpfrontFixedStrategy`
-    // does not read it, and `docs/research/rider-ux-evidence.md` §7 requires
-    // cash and card to show ONE identical price — diverging prices are what
-    // creates distrust. A future strategy that DOES read `paymentMethod` must
-    // fail review here rather than silently pricing every preview as cash.
+    // Fixed, not defaulted: `UpfrontFixedStrategy` does not read it, and
+    // `docs/research/rider-ux-evidence.md` §7 requires one price whatever the
+    // method. A future strategy that DOES read `paymentMethod` must fail
+    // review here.
     const request = rideRequestSchema.parse({
       ...body,
       riderId,
-      paymentMethod: 'cash',
+      paymentMethod: 'card',
     });
 
     let quote;

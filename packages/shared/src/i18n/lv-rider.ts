@@ -49,8 +49,8 @@ export const lvRider = {
   'rider.book.quote_breakdown':
     'Pamatlikme {base}, attālums {distance}, laiks {time}',
   'rider.book.payment_label': 'Apmaksa',
-  'rider.book.payment_cash': 'Skaidrā naudā',
   'rider.book.payment_card': 'Ar karti',
+  'rider.book.payment_a11y': 'Apmaksa: ar karti',
   'rider.book.pickup_pin': 'PIN kods iekāpšanai',
   'rider.book.pickup_pin_hint': 'Šoferis ievadīs jūsu PIN pirms brauciena.',
   'rider.book.announce_arrival': 'Šoferis pieteiksies balsī',
