@@ -268,7 +268,9 @@ export const envSchema = z
      * dev and test, and `CardPaymentsDisabledProvider` in production (#13):
      * until #321 there is no card rail in production, and a provider that
      * REFUSES is the honest shape of that, where the stub's silent success is
-     * not.
+     * not. Settlement reaches that provider only for a rider with a card
+     * enrolled; before #17 enrols one, it stops earlier at 409
+     * `payment_instrument_missing`.
      *
      * `.optional().transform().refine()` IN THAT ORDER: the refine runs on the
      * transformed value, so the empty string is already `undefined` by the time

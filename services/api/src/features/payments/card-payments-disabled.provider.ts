@@ -9,9 +9,11 @@ import type { PaymentChargeResult, PaymentsProvider } from '@taxi/shared';
  * is test-mode-only by schema and stays absent in production until the legal
  * entity does. `paymentsProviderFactory` used to throw at boot without one,
  * which blocked every deploy. Until #321 there is no card rail in production.
- * Settlement reaches this provider and it refuses, so a completed ride stays
- * `completed` with a `payment.settlement.*` log line, instead of pretending to
- * charge.
+ * While no rider has a card enrolled (#17), settlement never reaches this
+ * provider: `chargeIfNeeded` stops first with 409 `payment_instrument_missing`.
+ * Once a card is enrolled, settlement reaches this provider and it refuses.
+ * Either way a completed ride stays `completed` with a `payment.settlement.*`
+ * log line, instead of pretending to charge.
  *
  * STRICTLY SAFER THAN `StubPaymentsProvider`, which is what the old throw
  * guarded against: the stub reports SUCCESS, so a card ride would be marked

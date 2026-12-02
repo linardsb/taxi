@@ -21,7 +21,8 @@ export interface LedgerEntryDraft {
 export interface SettlementInput {
   /**
    * Card is the only method settlement takes (#317). Every other method is
-   * refused at the route with 409 `payment_method_unsupported`, so it cannot
+   * refused by `SettlementService.settlementMethodOf` with 409
+   * `payment_method_unsupported` before any charge or write, so it cannot
    * reach here — see `collectionPair` below for how `balance` and `corporate`
    * would land.
    */
@@ -111,8 +112,8 @@ export function buildSettlementEntries(
 
     // 3. The collection. A `balance` ride would add NO pair here (the platform
     //    already holds the rider's money) and a `corporate` one likewise, leaving
-    //    the rider legitimately negative until the invoice is paid — both are a
-    //    case in this switch and nothing else.
+    //    the rider legitimately negative until the invoice is paid. Either one
+    //    lands as a branch in `collectionPair`, which today handles card only.
     ...collectionPair(input),
   ];
 

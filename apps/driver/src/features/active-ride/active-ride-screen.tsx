@@ -47,8 +47,9 @@ function navTarget(ride: Ride) {
 
 /**
  * The ride from acceptance to the receipt (#15). One primary 56 px button —
- * whichever step `ride.status` allows — the payment method as a pill (the
- * OPERATIVE `ride.paymentMethod`, never the request snapshot), a one-time
+ * whichever step `ride.status` allows — the payment method as a pill (a
+ * constant card label from `paymentMethodLabel`, card being the only method
+ * since #317), a one-time
  * warning when it changed between the card and acceptance, nav hand-off to
  * Google Maps / Waze, and the ended views: released / cancelled → banner +
  * home; completed → the receipt + done.

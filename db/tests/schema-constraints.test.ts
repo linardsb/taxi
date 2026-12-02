@@ -1,4 +1,9 @@
-import { RIDE_CATEGORIES } from '@taxi/shared';
+import {
+  CANCELLED_STATUSES,
+  RIDE_CATEGORIES,
+  RIDE_STATUSES,
+  type RideStatus,
+} from '@taxi/shared';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { eq, sql } from 'drizzle-orm';
@@ -286,7 +291,8 @@ describe('schema constraints', () => {
     async function replay(
       phone: string,
       orderId: string,
-      status: 'requested' | 'completed',
+      status: RideStatus,
+      stmts: readonly string[] = statements,
     ): Promise<{ err: unknown; rideId: string; sentinel: Error }> {
       const db = getTestDb();
       const sentinel = new Error('rolled back on purpose');
@@ -312,7 +318,7 @@ describe('schema constraints', () => {
             })
             .returning({ id: rides.id });
           rideId = ride!.id;
-          for (const stmt of statements) await tx.execute(sql.raw(stmt));
+          for (const stmt of stmts) await tx.execute(sql.raw(stmt));
           throw sentinel; // never commit the dropped constraint
         })
         .then(
@@ -344,6 +350,71 @@ describe('schema constraints', () => {
       );
       expect(err).toBe(sentinel);
     });
+
+    // Derived, never listed: a status added to the state machine lands in one of
+    // the two sets below and the length assertion forces a review of the guard.
+    const settledOrCancelled: readonly RideStatus[] = [
+      'completed',
+      'settled',
+      ...CANCELLED_STATUSES,
+    ];
+    const inFlight = RIDE_STATUSES.filter(
+      (st) => !settledOrCancelled.includes(st),
+    );
+    const notInFlight = RIDE_STATUSES.filter((st) =>
+      settledOrCancelled.includes(st),
+    );
+
+    // Header comment lines sit inside statements[0] after the split; drop them.
+    const stripLeadingComments = (stmt: string): string =>
+      stmt
+        .split('\n')
+        .filter((line, i, all) => {
+          const leading = all.slice(0, i).every((l) => /^\s*(--.*)?$/.test(l));
+          return !(leading && /^\s*(--.*)?$/.test(line));
+        })
+        .join('\n');
+
+    it('0019 runs the ALTER first and the DO guard second (edge)', () => {
+      expect(
+        stripLeadingComments(statements[0]!).startsWith('ALTER TABLE'),
+      ).toBe(true);
+      expect(stripLeadingComments(statements[1]!).startsWith('DO $$')).toBe(
+        true,
+      );
+    });
+
+    it('the derived status sets are 8 in flight and 6 passing — a new status needs a review (edge)', () => {
+      expect(inFlight).toHaveLength(8);
+      expect(notInFlight).toHaveLength(6);
+    });
+
+    it.each(inFlight.map((st, i) => [st, i] as const))(
+      '0019 refuses to migrate with a cash ride in status %s (failure)',
+      async (status, i) => {
+        const { err, rideId, sentinel } = await replay(
+          `+3712000010${i}`,
+          `10000000-0000-4000-8000-0000000001${i}0`,
+          status,
+        );
+        expect(err).not.toBe(sentinel);
+        expect(String((err as Error).cause)).toMatch(
+          new RegExp(`cash_rides_in_flight: ${rideId}`),
+        );
+      },
+    );
+
+    it.each(notInFlight.map((st, i) => [st, i] as const))(
+      '0019 passes with a cash ride in status %s (edge)',
+      async (status, i) => {
+        const { err, sentinel } = await replay(
+          `+3712000020${i}`,
+          `10000000-0000-4000-8000-0000000002${i}0`,
+          status,
+        );
+        expect(err).toBe(sentinel);
+      },
+    );
 
     it('leaves the constraint in place after the replays (edge)', async () => {
       const db = getTestDb();

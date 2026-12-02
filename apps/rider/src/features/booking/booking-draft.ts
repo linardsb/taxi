@@ -109,7 +109,7 @@ export function bookingDraftReducer(
           };
     case 'quoteRetry':
       // Only out of `failed`, so a stray tap cannot cancel a quote in flight or
-      // discard a good one. The key is NOT rotated — see rule 3.
+      // discard a good one. The key is NOT rotated — see rule 2.
       return state.quoteState !== 'failed'
         ? state
         : { ...state, quoteState: 'idle', quoteErrorCode: null };

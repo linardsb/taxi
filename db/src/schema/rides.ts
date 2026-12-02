@@ -70,7 +70,8 @@ export const rides = pgTable(
     driverNetCents: integer('driver_net_cents'),
     /**
      * The charge that settled this ride (Stripe PaymentIntent id in test mode)
-     * — NULL for anything unsettled and for a zero-amount ride. The reconciliation handle:
+     * — NULL for anything unsettled, for a zero-amount ride, and for a cash
+     * ride settled before #317 (no charge was made). The reconciliation handle:
      * spike #5 requires every money movement to carry a platform-visible
      * provider reference. One column, not a `ride_payments` table: a ride has
      * at most one charge here (no refunds, no partial captures, and the derived
@@ -140,8 +141,9 @@ export const rides = pgTable(
     uniqueIndex('rides_tracking_token_idx').on(t.trackingToken),
     // #317 (architecture K5): card only. NOT VALID in migration 0019, so rows
     // written before it are neither scanned nor rewritten (35.² (5)); enforced on
-    // every INSERT and UPDATE from then on. 0019 first refuses to run while a
-    // cash ride is still in flight — see its header.
+    // every INSERT and UPDATE from then on. 0019 adds this CHECK first, then its
+    // guard refuses to commit while a cash ride is still in flight, which rolls
+    // the CHECK back with it — see its header.
     check(
       'rides_payment_method_not_cash_ck',
       sql`${t.paymentMethod} <> 'cash'`,

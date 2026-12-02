@@ -13,12 +13,13 @@
  *
  * - NO CARD RAIL IN PRODUCTION until the SIA exists (#13). With no
  *   `STRIPE_SECRET_KEY`, production binds `CardPaymentsDisabledProvider`: every
- *   card charge answers `provider_error` / `card_payments_disabled`, so `settle`
- *   on a card ride is a 502 and the ride stays `completed`. Card is the only
- *   bookable method since #317, so until #321 lands the card rail, settlement
- *   reaches this provider and it refuses, and every completed ride stays
- *   `completed` with a `payment.settlement.*` log line, instead of pretending
- *   to charge. Settlement refuses any other method with 409
+ *   card charge answers `provider_error` / `card_payments_disabled`. Card is
+ *   the only bookable method since #317, but no rider has a card enrolled yet
+ *   (next bullet), so until #321 `settle` stops first at 409
+ *   `payment_instrument_missing` in `chargeIfNeeded` and never reaches this
+ *   provider. Once a card is enrolled, the provider refuses and `settle` is a
+ *   502. Either way every completed ride stays `completed` with a
+ *   `payment.settlement.*` log line, instead of pretending to charge. Settlement refuses any other method with 409
  *   `payment_method_unsupported` before any write.
  * - NO RIDER CARD ENROLLMENT. `users.payment_customer_ref` /
  *   `payment_instrument_ref` are filled by #17; a card ride for a rider missing

@@ -7,8 +7,9 @@
 -- 2. Guard: refuse to migrate while a cash ride is in flight. After the CHECK,
 --    any UPDATE of a cash row fails, so an in-flight one could never change
 --    status again and would abort every DispatchSweeper pass that reaches it.
---    The error names the rides: finish or cancel them in the console, then
---    deploy again. `completed` is excluded: only settlement writes a completed
+--    The error names the rides: let the driver finish each one, or cancel it
+--    through the API (runbook §5.1, "Migration 0019"), then deploy again.
+--    `completed` is excluded: only settlement writes a completed
 --    row, and it refuses non-card before any UPDATE.
 ALTER TABLE "rides" ADD CONSTRAINT "rides_payment_method_not_cash_ck" CHECK ("rides"."payment_method" <> 'cash') NOT VALID;
 --> statement-breakpoint

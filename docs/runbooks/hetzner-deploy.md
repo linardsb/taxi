@@ -380,9 +380,74 @@ CHECK. No SQL is run on the box by hand:
 
 1. Back up (§6) and note the time.
 2. Deploy (above).
-3. If the deploy fails with `cash_rides_in_flight: <ride ids>`, open each named
-   ride in the dispatch console and cancel it (or wait for it to finish), then
-   deploy again. The guard is the check; nobody queries the live database.
+3. If the deploy fails with `cash_rides_in_flight: <ride ids>`, the whole
+   migration has rolled back and the previous API is still running. Each named
+   ride must leave the guarded set: its driver finishes it in the driver app,
+   or you cancel it through the API (block below), then deploy again. The
+   dispatch console is not deployed (§9), so it cannot do this. The guard is
+   the check; nobody queries the live database.
+
+   **Finish or cancel.** All eight guarded statuses (`scheduled`, `requested`,
+   `offered`, `queued`, `accepted`, `arriving`, `arrived`, `in_progress`) have
+   an edge to `cancelled_by_dispatcher` in `ALLOWED_TRANSITIONS`
+   (`packages/shared/src/ride-state-machine.ts`), so a dispatcher or admin
+   token can cancel any of them. For `arrived` and `in_progress` (driver at
+   the pickup, or passenger aboard) let the driver finish instead: `completed`
+   is outside the guard, so a finished ride unblocks the deploy without a
+   cancel. Cancel the rest.
+
+   ```
+   LIVE CHANGE
+   Site / system:   api.<domain>, the running api container (the previous image)
+   Target folder:   none; one API call per ride id the deploy log names
+   Files written:   none
+   Files never touched: .env, compose.prod.yml, Caddyfile
+   Backup first:    the step-1 backup (note its time)
+   Rollback:        none. A cancel cannot be undone: `cancelled_by_*` has no
+                    outgoing edge in the state machine, and the rider and driver
+                    are notified at once. Restoring the step-1 backup is not an
+                    undo: it discards every write made since.
+   Check after:     each cancel answers {"ok":true}; deploy again and the log has
+                    no `cash_rides_in_flight` line
+   ```
+
+   a. Sign in. **Warning before you run it:** a phone the box does not know
+      gets a new `rider` row on verify, which is a live write that stays on
+      the box (`users.phone` is unique, so that number is then taken). Use
+      only the phone of an existing `dispatcher` or `admin` user. The
+      token carries the role stored on that row (an OTP sign-in never changes
+      a staff row's role); `role` in the request is required by the schema and
+      ignored for an existing user.
+
+      ```bash
+      curl -sS --fail-with-body -X POST https://api.<domain>/auth/otp/request \
+        -H 'content-type: application/json' -d '{"phone":"+371…","role":"rider"}'
+      curl -sS --fail-with-body -X POST https://api.<domain>/auth/otp/verify \
+        -H 'content-type: application/json' -d '{"phone":"+371…","code":"<6 digits>"}'
+      ```
+
+      Read `user.role` in the second answer. Unless it is `dispatcher` or
+      `admin`, stop: creating a staff row is a database write this step does
+      not cover. Otherwise copy `accessToken`.
+
+   b. Per ride id, `POST /rides/:rideId/cancel` (`ride-lifecycle.controller.ts`,
+      roles rider, driver, dispatcher, admin):
+
+      ```bash
+      curl -sS --fail-with-body -X POST https://api.<domain>/rides/<rideId>/cancel \
+        -H "authorization: Bearer <accessToken>" -H 'content-type: application/json' \
+        -d '{"reasonCode":"dispatcher_other","reasonText":"Ride cancelled by Sakta Cab"}'
+      ```
+
+      A dispatcher or admin cancel needs a `dispatcher_*` reason code (422
+      `cancel_reason_required` without one); `dispatcher_other` needs
+      `reasonText`, which is stored for good in `ride_events` and sent to the
+      rider, so keep it neutral. An admin token lands as
+      `cancelled_by_dispatcher`. 409 `ride_not_cancellable` means the ride has
+      already left the guarded set; move to the next id.
+
+   c. Deploy again. The previous API still accepts bookings from the old rider
+      app, so the redeploy may name new ride ids; repeat this step for them.
 
 The `Caddyfile` is bind-mounted and Caddy reads it at start only; `up` does
 not recreate a service because a mounted file's *content* changed. The
@@ -1006,15 +1071,16 @@ On the box: `POST /rides/quote` with a rider token, then
 `dc logs api | grep -A4 route_fetched` — `distanceMeters` is the road figure.
 
 And one that must **not** be a boot failure: with `STRIPE_SECRET_KEY` empty,
-the API boots and a card settlement answers **502 `payment_provider_error`**,
-never 201 — see §9.
+the API boots and a card settlement answers **409 `payment_instrument_missing`**
+while no rider has a card enrolled (#17), and **502 `payment_provider_error`**
+once one has — never 201. See §9.
 
 ## 9 · Known-broken and accepted for this deploy
 
 | What | Why | Until |
 |---|---|---|
 | `/t/:token` links 404 | The dispatch app is not deployed; `PUBLIC_TRACKING_BASE_URL` had to be a real hostname because the schema refuses localhost | #18/#19 |
-| **No ride can settle** | Card-only since #317 and no card rail until #321: settle answers 409 `payment_instrument_missing` (no enrolled card) or the provider refuses. Rides stay `completed`, nothing is charged, and they settle once #321 lands. | #321 |
+| **No ride can settle** | Card-only since #317 and no card rail until #321: settle answers 409 `payment_instrument_missing` before reaching the provider, because no rider has a card enrolled (#17); once one has, `CardPaymentsDisabledProvider` refuses and settle answers 502 `payment_provider_error`. Rides stay `completed`, nothing is charged, and they settle once #321 lands. | #321 |
 | SMS reaches verified numbers only | Twilio trial | #137 |
 | Direct-to-IP requests bypass Cloudflare | §2.3 | before the pilot opens |
 | No uptime monitoring, no alerting | Uptime Kuma / GlitchTip are the intended €0 answers (architecture amendment) and are not installed here | when someone other than Linards needs to know it is down |
