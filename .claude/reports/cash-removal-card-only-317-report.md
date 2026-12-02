@@ -15,7 +15,7 @@ Shipped source (builder: main session):
 - D5 → `apps/dispatch/src/features/phone-orders/{booking-draft,use-booking-form}.ts`, `booking-form.tsx` (UPDATE)
 - E1 → `services/api/CLAUDE.md`, `apps/rider/CLAUDE.md`, `.claude/references/dispatch-strategies.md`, `docs/runbooks/{hetzner-deploy,rider-a11y-walkthrough,settlement-recovery}.md` (UPDATE)
 
-Tests (two separate test agents; neither edited shipped source): A4, B4, C5, D2, D4, D6.
+Tests (two separate test agents). Neither edited shipped source: `git diff --stat 282ed4b eb5dbef | grep -vE '\.(spec|test)\.tsx?|/tests?/'` lists only the summary line, no file (`observed`): A4, B4, C5, D2, D4, D6.
 
 ## Tests added
 - shared: `BOOKABLE_PAYMENT_METHODS is card only` (expected); `rideRequestBodySchema` / `ridePaymentMethodUpdateSchema` / `dispatcherBookingBodySchema` refuse cash (failure ×3).
@@ -46,7 +46,7 @@ AC grep (`observed`): `grep -rlE '\bcash\b' packages/shared/src services/api/src
 - **Seam comment (A3).** `payments-provider.ts`: the plan's replacement sentence opened with "That is why", which pointed at nothing once the kerb sentence was gone. Reworded to "The payment-method check lives ABOVE this seam, in settlement, which refuses anything but card before calling it (#317)."
 - **R6 note placement.** It went only into `services/api/CLAUDE.md`. A first draft also put it in `payments/index.ts`, but there it broke the AC grep, so that copy was removed.
 - **Extra doc fix.** `hetzner-deploy.md`'s `STRIPE_SECRET_KEY` row said "Cash-only pilot". It is not in E1's list, but it became false, so it was reworded.
-- **Debt-limit row target.** In the §9 known-broken row, the "Until" column now reads `#321`, not "the SIA + a Stripe key".
+- **"No ride can settle" row's Until column.** In the §9 known-broken table it now reads `#321`, not "the SIA + a Stripe key".
 - **Test agents' choices:**
   - `ride-pickup-pin.integration.spec.ts` and `ride-events.integration.spec.ts` now enrol their riders directly. Their settle calls hit 409 `payment_instrument_missing` (R1) once rides are card. The plan did not list these files.
   - Driver payment-changed announcement tests use `'balance'` as the differing method, since a cash/card difference no longer exists.
