@@ -94,7 +94,6 @@ export interface BookingForm {
   setPhone: (phone: string) => void;
   setCallerName: (name: string) => void;
   setNote: (note: string) => void;
-  setPaymentMethod: (method: 'cash' | 'card') => void;
   setPickupPin: (on: boolean) => void;
   setAnnounceArrival: (on: boolean) => void;
   setAddressTextFor: (field: AddressField, text: string) => void;
@@ -229,11 +228,6 @@ export function useBookingForm(offline: boolean): BookingForm {
     (value: string) => setDraft((current) => ({ ...current, note: value })),
     [],
   );
-  const setPaymentMethod = useCallback(
-    (method: 'cash' | 'card') =>
-      setDraft((current) => ({ ...current, paymentMethod: method })),
-    [],
-  );
   const setPickupPin = useCallback(
     (on: boolean) => setDraft((current) => ({ ...current, pickupPin: on })),
     [],
@@ -330,7 +324,7 @@ export function useBookingForm(offline: boolean): BookingForm {
           pickupPin: draft.pickupPin,
           announceArrival: draft.announceArrival,
         },
-        paymentMethod: draft.paymentMethod,
+        paymentMethod: 'card',
         vehicleCount: 1,
       };
       const { rideId } = await book(body, draft.idempotencyKey);
@@ -380,7 +374,6 @@ export function useBookingForm(offline: boolean): BookingForm {
     setPhone,
     setCallerName,
     setNote,
-    setPaymentMethod,
     setPickupPin,
     setAnnounceArrival,
     setAddressTextFor,

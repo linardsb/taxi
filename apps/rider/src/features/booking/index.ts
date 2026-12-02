@@ -1,7 +1,7 @@
 export { bookingDraftReducer, initialDraft, isBookable } from './booking-draft';
 export type { BookingAction, BookingDraft, QuoteState } from './booking-draft';
 export { BookingScreen } from './booking-screen';
-export { PaymentChips } from './payment-chips';
+export { PaymentLine } from './payment-line';
 export { QuoteCard } from './quote-card';
 export { useBookingDraft } from './use-booking-draft';
 export type { BookingDraftApi } from './use-booking-draft';

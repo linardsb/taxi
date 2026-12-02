@@ -243,7 +243,7 @@ compose hostnames, so the database password lives in one place.
 | `SMS_PROVIDER` | `twilio` | **Required in production** (#137), in the same sense `PUSH_PROVIDER` is: `stub` — the schema default, and what an omitted line means — delivers nothing and logs OTP codes in full, so the factory refuses it at boot. The only thing that selects a provider: naming `twilio`, `bulkgate` or `budgetsms` binds that vendor and makes its whole credential group **required at boot**, and **a funded credential group does NOT bind on its own.** Selection, never failover — exactly one provider binds and there is no fallback to a second vendor. `auto` was retired: it meant "the `TWILIO_*` trio decides", which silently preferred Twilio over a candidate account somebody had just funded. To change vendors, §5.4. |
 | `BULKGATE_APPLICATION_ID`, `BULKGATE_APPLICATION_TOKEN`, `BULKGATE_SENDER_ID_VALUE` | omit | #137 bake-off candidate. **All three or none, in every environment.** Only reached with `SMS_PROVIDER=bulkgate`. Sender is `gText`/alphanumeric (`SaktaCab`) — never an E.164 number. |
 | `BUDGETSMS_USERNAME`, `BUDGETSMS_USERID`, `BUDGETSMS_HANDLE`, `BUDGETSMS_FROM` | omit | #137 bake-off candidate. **FOUR keys, not three — all or none.** `BUDGETSMS_HANDLE` is the API secret and `BUDGETSMS_USERID` is the numeric account id, not the username. The endpoint is GET-only, so the secret and every message body travel in the URL — row 16 of `docs/research/sms-bakeoff-scorecard.md`, and a decision to record before binding this in production. |
-| `STRIPE_SECRET_KEY` | **leave empty** | Cash-only pilot: no SIA, no key. Empty binds `CardPaymentsDisabledProvider`, which **refuses** every card charge (§9). A `sk_live_…` is refused at boot in every environment. |
+| `STRIPE_SECRET_KEY` | **leave empty** | No SIA, no key (the card rail lands in #321). Empty binds `CardPaymentsDisabledProvider`, which **refuses** every card charge (§9). A `sk_live_…` is refused at boot in every environment. |
 | `STRIPE_WEBHOOK_SECRET` | empty | Unused (no webhooks). |
 
 A template to copy:
@@ -359,6 +359,30 @@ box — `ssh` in and read `docker compose … logs api`).
 Migrations are **forward-only**: the runner applies what `db/migrations` holds
 and nothing undoes one. A migration that fails leaves the previous API running
 (the `up` never happens) — fix forward.
+
+#### Migration 0019 (#317) — the card-only CHECK
+
+```
+LIVE CHANGE
+Site / system:   Hetzner box, compose stack (api + Postgres)
+Target folder:   none — no files are written; the deploy workflow applies 0019
+Files written:   none
+Files never touched: .env, compose.prod.yml, Caddyfile
+Backup first:    BACKUP_RCLONE_REMOTE=r2crypt: scripts/backup-db.sh (note the time)
+Rollback:        none needed if 0019 refuses: the whole migration rolls back and the previous API keeps running (forward-only migrations, above)
+Check after:     api /health green; the deploy log has no `cash_rides_in_flight` line
+```
+
+0019 adds `rides_payment_method_not_cash_ck` as `NOT VALID` (existing rows are
+not scanned or rewritten), then refuses to finish while any cash ride is still
+in flight, because such a ride could never change status again under the
+CHECK. No SQL is run on the box by hand:
+
+1. Back up (§6) and note the time.
+2. Deploy (above).
+3. If the deploy fails with `cash_rides_in_flight: <ride ids>`, open each named
+   ride in the dispatch console and cancel it (or wait for it to finish), then
+   deploy again. The guard is the check; nobody queries the live database.
 
 The `Caddyfile` is bind-mounted and Caddy reads it at start only; `up` does
 not recreate a service because a mounted file's *content* changed. The
@@ -990,7 +1014,7 @@ never 201 — see §9.
 | What | Why | Until |
 |---|---|---|
 | `/t/:token` links 404 | The dispatch app is not deployed; `PUBLIC_TRACKING_BASE_URL` had to be a real hostname because the schema refuses localhost | #18/#19 |
-| **Card rides cannot settle** | Cash-only pilot: `CardPaymentsDisabledProvider` answers every charge with `provider_error` / `card_payments_disabled`, so `POST /rides/:id/settle` on a card ride is a 502 and the ride stays `completed`. The payment method locks at acceptance, so it cannot be re-settled as cash. **Do not offer card at booking while the pilot is cash-only** — that is the rider app's and the console's to enforce (payments barrel, KNOWN GAPS). | the SIA + a Stripe key |
+| **No ride can settle** | Card-only since #317 and no card rail until #321: settle answers 409 `payment_instrument_missing` (no enrolled card) or the provider refuses. Rides stay `completed`, nothing is charged, and they settle once #321 lands. | #321 |
 | SMS reaches verified numbers only | Twilio trial | #137 |
 | Direct-to-IP requests bypass Cloudflare | §2.3 | before the pilot opens |
 | No uptime monitoring, no alerting | Uptime Kuma / GlitchTip are the intended €0 answers (architecture amendment) and are not installed here | when someone other than Linards needs to know it is down |

@@ -3,10 +3,8 @@
  * test mode while spike #5's payout rails (SEPA batch now, Connect post-SIA)
  * stay free to arrive behind a different implementation.
  *
- * CASH NEEDS NO PROVIDER CALL AT ALL — the driver already took the passenger's
- * money at the kerb. That is why the cash/card branch lives ABOVE this seam, in
- * the settlement service, rather than inside an implementation that would have
- * to model "do nothing" as a charge.
+ * The payment-method check lives ABOVE this seam, in settlement, which refuses
+ * anything but card before calling it (#317).
  */
 
 /**

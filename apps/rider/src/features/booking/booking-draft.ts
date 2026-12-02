@@ -1,8 +1,4 @@
-import type {
-  AddressPoint,
-  BookablePaymentMethod,
-  FareQuote,
-} from '@taxi/shared';
+import type { AddressPoint, FareQuote } from '@taxi/shared';
 
 export type QuoteState = 'idle' | 'loading' | 'ready' | 'failed';
 
@@ -11,7 +7,6 @@ export interface BookingDraft {
   dropoff: AddressPoint | null;
   /** The provider place id behind `dropoff`, kept so a save is a free re-resolve. */
   dropoffPlaceId: string | null;
-  paymentMethod: BookablePaymentMethod;
   quote: FareQuote | null;
   quoteState: QuoteState;
   quoteErrorCode: string | null;
@@ -30,7 +25,6 @@ export type BookingAction =
   /** The device's fix — applied only while the rider has chosen nothing. */
   | { type: 'setPickupIfEmpty'; point: AddressPoint }
   | { type: 'setDropoff'; point: AddressPoint | null; placeId: string | null }
-  | { type: 'setPaymentMethod'; paymentMethod: BookablePaymentMethod }
   | { type: 'quoteRequested' }
   | { type: 'quoteArrived'; quote: FareQuote; requestId: number }
   | { type: 'quoteFailed'; code: string; requestId: number }
@@ -41,7 +35,6 @@ export function initialDraft(idempotencyKey: string): BookingDraft {
     pickup: null,
     dropoff: null,
     dropoffPlaceId: null,
-    paymentMethod: 'cash',
     quote: null,
     quoteState: 'idle',
     quoteErrorCode: null,
@@ -64,13 +57,7 @@ export function initialDraft(idempotencyKey: string): BookingDraft {
  *    second-guess it." A stale key here books the wrong ride, silently, and
  *    nothing downstream can catch it.
  *
- * 2. Changing `paymentMethod` does NEITHER. The fare is identical for cash and
- *    card (`docs/research/rider-ux-evidence.md` §7 — diverging prices are what
- *    creates distrust), so there is nothing to re-quote; and the key covers the
- *    booking ATTEMPT, not the payment choice, so minting a new one would turn a
- *    retry into a second car.
- *
- * 3. `quoteRetry` RE-OPENS an attempt without ending it. Rule 1 is about the
+ * 2. `quoteRetry` RE-OPENS an attempt without ending it. Rule 1 is about the
  *    corridor changing; a failed quote changes nothing, so the key is preserved
  *    and only `quoteState` goes back to `idle` for `useQuote` to fire again.
  *    Routing a retry through `setPickup` would satisfy the letter of rule 1 and
@@ -98,8 +85,6 @@ export function bookingDraftReducer(
         { ...state, dropoff: action.point, dropoffPlaceId: action.placeId },
         newKey,
       );
-    case 'setPaymentMethod':
-      return { ...state, paymentMethod: action.paymentMethod };
     case 'quoteRequested':
       return {
         ...state,

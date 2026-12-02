@@ -161,10 +161,9 @@ export async function seedRiga(db: Db): Promise<void> {
   // config, not constants (launch decision 2026-08-03; the limit 2026-08-07).
   // Guarantees stay NULL until a pilot needs them.
   //
-  // 5000 is €50 IN CENTS: at 15% that is ~€333 of cash fares (~33 rides at a €10
-  // fare) before dispatch stops offering to a driver — comfortably more than a
-  // day, less than an unbounded credit line, and re-openable in #20 without a
-  // deploy. Both values are re-asserted in the conflict set so a re-seed
+  // 5000 is €50 IN CENTS of commission a driver may owe before dispatch stops
+  // offering to them — comfortably more than a day, less than an unbounded
+  // credit line, and re-openable in #20 without a deploy. Both values are re-asserted in the conflict set so a re-seed
   // corrects a hand-edited row.
   // dispatchPhone is the number the tracking page's call button dials (#63).
   // PLACEHOLDER until the pilot has a real dispatch line — deliberately NOT in

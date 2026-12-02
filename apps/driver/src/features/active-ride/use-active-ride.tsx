@@ -175,7 +175,7 @@ export function ActiveRideProvider({ children }: { children: ReactNode }) {
         const t = tRef.current;
         AccessibilityInfo.announceForAccessibility(
           effect.method
-            ? t(effect.key, { method: paymentMethodLabel(effect.method, t) })
+            ? t(effect.key, { method: paymentMethodLabel(t) })
             : effect.reason !== undefined
               ? t(effect.key, { reason: effect.reason ?? '' }).trim()
               : t(effect.key),

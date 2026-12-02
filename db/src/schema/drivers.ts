@@ -30,7 +30,7 @@ export const drivers = pgTable('drivers', {
   /** Owned-fleet extension point (decided 2026-07-06) — no fleets table yet, so no FK. */
   fleetId: uuid('fleet_id'),
   rating: doublePrecision('rating'),
-  /** Signed — cash-ride commission nets against card earnings (skeleton §5.3). */
+  /** Signed: commission owed between settlements nets against earnings (skeleton §5.3). */
   balanceCents: integer('balance_cents').notNull().default(0),
   /** Per-driver override, e.g. the S6-7 0%-pilot; null = platform base (`resolveCommissionPct`). */
   commissionPctOverride: doublePrecision('commission_pct_override'),

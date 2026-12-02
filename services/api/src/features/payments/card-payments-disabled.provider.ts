@@ -2,15 +2,16 @@ import { Injectable } from '@nestjs/common';
 import type { PaymentChargeResult, PaymentsProvider } from '@taxi/shared';
 
 /**
- * The cash-only pilot's card provider (#13): refuses every charge, moves no
+ * Production's card provider until #321 (#13): refuses every charge, moves no
  * money, and NEVER reports success.
  *
  * WHY IT EXISTS. There is no SIA, so there is no Stripe key — `STRIPE_SECRET_KEY`
  * is test-mode-only by schema and stays absent in production until the legal
  * entity does. `paymentsProviderFactory` used to throw at boot without one,
- * which blocked every deploy, including a cash-only one that never needs a
- * card charge. Cash rides never reach this seam at all (`chargeIfNeeded`
- * returns above it), so binding a refusing provider costs the pilot nothing.
+ * which blocked every deploy. Until #321 there is no card rail in production.
+ * Settlement reaches this provider and it refuses, so a completed ride stays
+ * `completed` with a `payment.settlement.*` log line, instead of pretending to
+ * charge.
  *
  * STRICTLY SAFER THAN `StubPaymentsProvider`, which is what the old throw
  * guarded against: the stub reports SUCCESS, so a card ride would be marked

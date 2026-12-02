@@ -5,7 +5,6 @@ import {
   radius,
   spacing,
   type FareSplit,
-  type PaymentMethodType,
 } from '@taxi/shared';
 import { StyleSheet, Text, View } from 'react-native';
 import { useT } from '@/features/i18n';
@@ -16,22 +15,12 @@ export function pctLabel(pct: number): string {
 }
 
 /**
- * `cash` is the one method a driver handles differently; every other member
- * of `PAYMENT_METHOD_TYPES` (`card`, and the not-yet-bookable `balance` /
- * `corporate`) settles without the driver touching money, so it reads «card».
- * The offer card reads the same two keys through this one function
- * (`offers → active-ride`), so a method that ever needs its own label changes
- * here and both surfaces follow.
+ * Every ride is card since #317. Both surfaces (the offer card and the active
+ * ride, `offers → active-ride`) read this one function, so a method that ever
+ * needs its own label changes here.
  */
-export function paymentMethodLabel(
-  method: PaymentMethodType,
-  t: ReturnType<typeof useT>,
-): string {
-  return t(
-    method === 'cash'
-      ? 'driver.offer.payment_cash'
-      : 'driver.offer.payment_card',
-  );
+export function paymentMethodLabel(t: ReturnType<typeof useT>): string {
+  return t('driver.offer.payment_card');
 }
 
 /**
@@ -41,13 +30,7 @@ export function paymentMethodLabel(
  * active-ride slice because the completed screen shows it first; the
  * earnings screen imports it from here (`earnings → active-ride`, never back).
  */
-export function Receipt({
-  split,
-  paymentMethod,
-}: {
-  split: FareSplit;
-  paymentMethod: PaymentMethodType;
-}) {
+export function Receipt({ split }: { split: FareSplit }) {
   const t = useT();
   return (
     <View style={styles.card} accessibilityRole="summary" testID="receipt">
@@ -69,7 +52,7 @@ export function Receipt({
       </Text>
       <Text style={styles.method} testID="receipt-method">
         {t('driver.ride.payment', {
-          method: paymentMethodLabel(paymentMethod, t),
+          method: paymentMethodLabel(t),
         })}
       </Text>
     </View>

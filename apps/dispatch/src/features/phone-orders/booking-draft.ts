@@ -2,7 +2,6 @@ import {
   addressPointSchema,
   phoneSchema,
   type AddressPoint,
-  type BookablePaymentMethod,
   type MessageKey,
 } from '@taxi/shared';
 import { z } from 'zod';
@@ -57,7 +56,6 @@ export interface BookingDraft {
   pickup: DraftAddress;
   destination: DraftAddress;
   note: string;
-  paymentMethod: BookablePaymentMethod;
   /**
    * The caller's pickup opt-ins (#275): `options.pickupPin` and
    * `options.announceArrival` on the booking. Per trip — never prefilled, and
@@ -84,9 +82,6 @@ export function emptyDraft(idempotencyKey: string): BookingDraft {
     pickup: emptyAddress(),
     destination: emptyAddress(),
     note: '',
-    // Cash by default: the phone channel's caller has no app and therefore no
-    // enrolled card, so `card` on a phone order is unsettleable at the kerb.
-    paymentMethod: 'cash',
     pickupPin: false,
     announceArrival: false,
     prefilledFrom: null,
@@ -212,7 +207,9 @@ const draftSchema = z.object({
   pickup: draftAddressSchema,
   destination: draftAddressSchema,
   note: z.string(),
-  paymentMethod: z.enum(['cash', 'card']),
+  // No `paymentMethod` since #317: card is the only method. Non-strict on
+  // purpose — a draft persisted before #317 still carries the key, and
+  // `z.object` strips it rather than dropping a half-taken order.
   // Defaulted, not required: a draft persisted by the build before #275 lacks
   // both, and a required field would drop it — losing a half-taken order on
   // the first load after deploy.

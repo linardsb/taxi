@@ -266,8 +266,9 @@ export const envSchema = z
      * confirms a live platform account needs a legal entity we do not have.
      * Absent (or empty, as in `.env.example`) binds `StubPaymentsProvider` in
      * dev and test, and `CardPaymentsDisabledProvider` in production (#13):
-     * the cash-only pilot has no card rail, and a provider that REFUSES is the
-     * honest shape of that, where the stub's silent success is not.
+     * until #321 there is no card rail in production, and a provider that
+     * REFUSES is the honest shape of that, where the stub's silent success is
+     * not.
      *
      * `.optional().transform().refine()` IN THAT ORDER: the refine runs on the
      * transformed value, so the empty string is already `undefined` by the time

@@ -25,10 +25,10 @@ export const platformConfigSchema = z.object({
    * rides. A POSITIVE magnitude of allowed debt: a driver is blocked when
    * `balanceCents < -driverDebtLimitCents`.
    *
-   * Load-bearing, not a nicety. Cash rides debit commission (skeleton §5.3), so
-   * at zero grace one €10 cash ride (−150) makes a driver invisible to dispatch
-   * until they settle. Pilot value 5000 (€50 ≈ 33 cash rides at a €10 fare) —
-   * seeded in #6's seed, edited by #20, never a literal.
+   * Load-bearing, not a nicety. A driver can owe commission between
+   * settlements (skeleton §5.3), so a zero limit would block them at the first
+   * cent. Pilot value 5000 (€50), seeded in #6's seed, edited by #20, never a
+   * literal.
    *
    * No zod default, for `commissionPct`'s reason: every caller must read a real
    * row.
