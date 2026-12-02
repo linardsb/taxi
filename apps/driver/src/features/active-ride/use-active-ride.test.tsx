@@ -73,7 +73,7 @@ const ride = (over: Partial<DriverRide> = {}): DriverRide =>
     status: 'accepted',
     riderId: '99999999-8888-4777-8666-555555555555',
     driverId: ME,
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
     request: {
       riderId: '99999999-8888-4777-8666-555555555555',
       pickup: {
@@ -81,7 +81,7 @@ const ride = (over: Partial<DriverRide> = {}): DriverRide =>
         address: 'Brīvības iela 1',
       },
       destination: { location: { lat: 56.97, lng: 24.18 }, address: 'Teika' },
-      paymentMethod: 'cash',
+      paymentMethod: 'card',
     },
     quote: {
       model: 'upfront_fixed',
@@ -162,7 +162,7 @@ describe('ActiveRideProvider (#15)', () => {
       expect.objectContaining({ schema: expect.anything() }),
     );
     expect(screen.getByTestId('ride-payment')).toHaveTextContent(
-      t('driver.ride.payment', { method: t('driver.offer.payment_cash') }),
+      t('driver.ride.payment', { method: t('driver.offer.payment_card') }),
     );
     expect(screen.getByTestId('ride-step')).toHaveTextContent(
       t('driver.ride.step_arriving'),
@@ -335,7 +335,7 @@ describe('ActiveRideProvider (#15)', () => {
       apiAnswers(() => ride({ paymentMethod: 'card' }));
       await mount();
 
-      await act(async () => ctx!.open(RIDE_ID, 'cash'));
+      await act(async () => ctx!.open(RIDE_ID, 'balance'));
 
       await screen.findByTestId('payment-changed');
       expect(announce).toHaveBeenCalledTimes(1);

@@ -24,7 +24,7 @@ const wire = {
     breakdown: { baseCents: 300, distanceCents: 640, timeCents: 300 },
   },
   split: splitFare(1240, { pct: 15, source: 'platform_base' }),
-  paymentMethod: 'cash',
+  paymentMethod: 'card',
 };
 
 /** The envelope as the api builds it — F7 removed `expiresAt` from the wire. */
@@ -44,7 +44,7 @@ describe('routeNotification (#15)', () => {
     expect(route.offerId).toBe(OFFER_ID);
     expect(route.rideId).toBe(RIDE_ID);
     expect(route.offer?.id).toBe(OFFER_ID);
-    expect(route.offer?.paymentMethod).toBe('cash');
+    expect(route.offer?.paymentMethod).toBe('card');
     // Still the WIRE shape: dates are strings until `rideOfferSchema.parse`.
     expect(typeof route.offer?.expiresAt).toBe('string');
   });

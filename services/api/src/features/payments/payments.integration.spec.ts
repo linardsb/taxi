@@ -320,38 +320,18 @@ describe('payments + ledger (integration)', () => {
   });
 
   /**
-   * (edge) AC #2 — a cash ride nets commission against the driver's balance,
-   * and past the limit dispatch stops offering — while force-assign still reaches.
+   * (edge) AC #2 — past the limit dispatch stops offering, while force-assign
+   * still reaches the driver.
    */
-  it('nets cash commission and blocks the driver past the debt limit (AC #2)', async () => {
+  it('blocks the driver past the debt limit, while force-assign still reaches them (edge, #12 AC #2)', async () => {
     const d = await onlineDriver(2, near(CENTRE_PICKUP.location, 0.001, 0));
     const r = await rider(51);
-    const ride = await completedRide(r.auth, d, 'cash');
-    const settledRow = await rideRow(ride.id);
-    const balanceBefore = (await driverRow(d.id)).balanceCents;
-
-    await http
-      .post(`/rides/${ride.id}/settle`)
-      .set('authorization', d.auth)
-      .expect(201);
-
-    // ZERO provider calls: the driver already took the money at the kerb.
-    expect(ctx.payments.calls).toHaveLength(0);
-    expect((await rideRow(ride.id)).paymentProviderRef).toBeNull();
-
-    const entries = await ledger.findByRide(ride.id);
-    expect(entries).toHaveLength(6);
-    expect(sumOf(entries)).toBe(0);
-    expect(sumOf(entries.filter((e) => e.ownerType === 'rider'))).toBe(0);
-    // The netting: all that is left between driver and platform is what is owed.
-    const balanceAfter = (await driverRow(d.id)).balanceCents;
-    expect(balanceAfter - balanceBefore).toBe(-settledRow.commissionCents!);
 
     // ── the block ──
-    // Reaching €50 of debt through the API would take ~33 more cash rides; the
-    // netting that produces the negative balance is asserted directly above, and
-    // what is under test HERE is the filter reading the config limit. Set at the
-    // boundary and one cent past it, since the two outcomes differ by that cent.
+    // Reaching €50 of debt through the API would take many rides; what is under
+    // test HERE is the filter reading the config limit, so the balance is
+    // written directly. Set at the boundary and one cent past it, since the two
+    // outcomes differ by that cent.
     const second = await onlineDriver(
       3,
       near(CENTRE_PICKUP.location, 0.002, 0),
@@ -361,7 +341,7 @@ describe('payments + ledger (integration)', () => {
       .update(drivers)
       .set({ balanceCents: -DEBT_LIMIT })
       .where(eq(drivers.userId, d.id));
-    const atLimit = await book(r.auth, 'cash');
+    const atLimit = await book(r.auth, 'card');
     await offerTo(atLimit);
     // EXACTLY at the limit is still eligible: the block is `< -limit`.
     expect((await pendingOffer(atLimit.id))?.driverId).toBe(d.id);
@@ -370,14 +350,14 @@ describe('payments + ledger (integration)', () => {
       .update(drivers)
       .set({ balanceCents: -DEBT_LIMIT - 1 })
       .where(eq(drivers.userId, d.id));
-    const overLimit = await book(r.auth, 'cash');
+    const overLimit = await book(r.auth, 'card');
     await offerTo(overLimit);
     // One cent past it, the nearer driver is skipped and the second one gets it.
     expect((await pendingOffer(overLimit.id))?.driverId).toBe(second.id);
 
     // ── but the override still reaches them (S9-2) ──
     const dina = await staff(90);
-    const forced = await book(r.auth, 'cash');
+    const forced = await book(r.auth, 'card');
     await http
       .post(`/dispatch/rides/${forced.id}/assign`)
       .set('authorization', dina.auth)
@@ -576,15 +556,16 @@ describe('payments + ledger (integration)', () => {
       // deleting EITHER `'dispatcher'` or `'admin'` from the decorator left the
       // whole suite green while breaking the recovery path `index.ts`
       // advertises — no type connects a `@Roles` argument to
-      // `SETTLEMENT_ACTORS`, as the controller's own docblock says. Cash, so
-      // the role path is what is under test and the payments fake stays out.
+      // `SETTLEMENT_ACTORS`, as the controller's own docblock says. The rider
+      // is enrolled, so the fake records one charge; the role path is what is
+      // under test.
       const actor = await staff(staffN, role);
       const d = await onlineDriver(
         driverN,
         near(CENTRE_PICKUP.location, 0.001, 0),
       );
       const r = await rider(riderN);
-      const ride = await completedRide(r.auth, d, 'cash');
+      const ride = await completedRide(r.auth, d, 'card');
 
       await http
         .post(`/rides/${ride.id}/settle`)

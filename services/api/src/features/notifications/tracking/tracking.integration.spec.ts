@@ -47,7 +47,7 @@ const DESTINATION = {
 const BODY: RideRequestBody = {
   pickup: CENTRE_PICKUP,
   destination: DESTINATION,
-  paymentMethod: 'cash',
+  paymentMethod: 'card',
 } as RideRequestBody;
 
 const PHOTO_URL = 'https://cdn.example.test/drivers/janis.jpg';

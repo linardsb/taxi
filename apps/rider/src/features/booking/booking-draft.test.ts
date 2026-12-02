@@ -97,33 +97,6 @@ describe('bookingDraftReducer', () => {
     expect(after.idempotencyKey).not.toBe(before.idempotencyKey);
   });
 
-  it('changing the payment method keeps BOTH the quote and the key (edge)', () => {
-    const newKey = keys();
-    const before = run(
-      [
-        { type: 'setPickup', point: point('Brīvības 1') },
-        { type: 'setDropoff', point: point('Lidosta RIX'), placeId: null },
-        { type: 'quoteRequested' },
-        { type: 'quoteArrived', quote: QUOTE, requestId: 1 },
-      ],
-      newKey,
-    );
-
-    const after = bookingDraftReducer(
-      before,
-      { type: 'setPaymentMethod', paymentMethod: 'card' },
-      newKey,
-    );
-
-    // Cash and card are ONE identical price (evidence §7), so there is nothing
-    // to re-quote; and the key covers the ATTEMPT, so rotating it here would
-    // turn a retry into a second car.
-    expect(after.quote).toEqual(QUOTE);
-    expect(after.quoteState).toBe('ready');
-    expect(after.idempotencyKey).toBe(before.idempotencyKey);
-    expect(after.paymentMethod).toBe('card');
-  });
-
   it('drops a late response from a superseded request (failure — the stale-quote race)', () => {
     const newKey = keys();
     const draft = run(

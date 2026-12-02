@@ -72,12 +72,9 @@ const build = () => {
   };
 };
 
-const input = (
-  paymentMethod: 'cash' | 'card',
-  totalCents = 1_000,
-): PostRideSettlementInput => ({
+const input = (totalCents = 1_000): PostRideSettlementInput => ({
   rideId: RIDE_ID,
-  paymentMethod,
+  paymentMethod: 'card',
   riderId: RIDER_ID,
   driverId: DRIVER_ID,
   split: splitFare(totalCents, { pct: 15, source: 'platform_base' }),
@@ -87,7 +84,7 @@ describe('LedgerService.postRideSettlement', () => {
   it('inserts six entries under one transaction id and credits the driver (expected)', async () => {
     const { service, repository } = build();
 
-    const posted = await service.postRideSettlement(TX, input('card'));
+    const posted = await service.postRideSettlement(TX, input());
 
     expect(repository.inserts).toHaveLength(1);
     const insert = repository.inserts[0]!;
@@ -106,24 +103,12 @@ describe('LedgerService.postRideSettlement', () => {
     expect(posted.balanceDeltaCents).toBe(850);
   });
 
-  it('debits the commission on a cash ride instead of crediting the net (edge)', async () => {
-    const { service, repository } = build();
-
-    const posted = await service.postRideSettlement(TX, input('cash'));
-
-    expect(repository.inserts[0]!.rows).toHaveLength(6);
-    expect(posted.balanceDeltaCents).toBe(-150);
-    expect(repository.deltas).toEqual([
-      { driverId: DRIVER_ID, deltaCents: -150 },
-    ]);
-  });
-
   it('resolves accounts platform → rider → driver, each exactly once (edge)', async () => {
     // The order is FIXED so two concurrent settlements take the same row locks
     // in the same sequence: they block, they do not deadlock.
     const { service, repository } = build();
 
-    await service.postRideSettlement(TX, input('card'));
+    await service.postRideSettlement(TX, input());
 
     expect(repository.resolved).toEqual([
       { ownerType: 'platform', ownerId: null },
@@ -138,7 +123,7 @@ describe('LedgerService.postRideSettlement', () => {
     const { service, repository } = build();
     repository.failAccountFor = new Error('connection terminated');
 
-    await expect(service.postRideSettlement(TX, input('card'))).rejects.toThrow(
+    await expect(service.postRideSettlement(TX, input())).rejects.toThrow(
       'connection terminated',
     );
 

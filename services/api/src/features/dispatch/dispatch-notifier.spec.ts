@@ -133,7 +133,7 @@ describe('DispatchNotifier.emitOffer (#15)', () => {
 
   it('builds the copy in the driver`s language (expected)', () => {
     const { notifier, sendPush } = build();
-    notifier.emitOffer(offer(), 'cash');
+    notifier.emitOffer(offer(), 'card');
     expect(messageOf(sendPush, 'ru').title).toBe(
       formatMessage('ru', 'push.offer_title'),
     );
@@ -145,7 +145,7 @@ describe('DispatchNotifier.emitOffer (#15)', () => {
 
     notifier.emitOffer(
       offer({ pickup: { location: { lat: 56.95, lng: 24.11 }, address } }),
-      'cash',
+      'card',
     );
 
     const { data } = messageOf(sendPush);
@@ -169,7 +169,7 @@ describe('DispatchNotifier.emitOffer (#15)', () => {
     const control = build();
     control.notifier.emitOffer(
       offer({ pickup: { location: { lat: 56.95, lng: 24.11 }, address: '' } }),
-      'cash',
+      'card',
     );
     const overhead = messageOf(control.sendPush).data!.offer!.length;
 
@@ -190,7 +190,7 @@ describe('DispatchNotifier.emitOffer (#15)', () => {
     const { notifier, sendPush } = build();
     notifier.emitOffer(
       offer({ pickup: { location: { lat: 56.95, lng: 24.11 }, address } }),
-      'cash',
+      'card',
     );
 
     const { data } = messageOf(sendPush);
@@ -208,7 +208,7 @@ describe('DispatchNotifier.emitOffer (#15)', () => {
       }),
     });
 
-    expect(() => notifier.emitOffer(offer(), 'cash')).not.toThrow();
+    expect(() => notifier.emitOffer(offer(), 'card')).not.toThrow();
     await flush();
 
     // The socket failure is logged; the push was still attempted — the two

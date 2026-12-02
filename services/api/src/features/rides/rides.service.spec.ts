@@ -35,7 +35,7 @@ const body = {
     location: { lat: 56.9236, lng: 23.9711 },
     address: 'Lidosta RIX',
   },
-  paymentMethod: 'cash',
+  paymentMethod: 'card',
 } as unknown as RideRequestBody;
 
 const quote: FareQuote = {

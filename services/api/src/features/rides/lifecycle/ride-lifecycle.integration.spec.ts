@@ -198,7 +198,7 @@ describe('ride lifecycle (integration)', () => {
       .send({
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
       })
       .expect(201);
     const { ride } = rideCreatedSchema.parse(res.body);
@@ -549,6 +549,14 @@ describe('ride lifecycle (integration)', () => {
 
     const ride = await book(r.auth);
 
+    // #317: cash is not a bookable method, so the PATCH refuses it at the wire.
+    await http
+      .patch(`/rides/${ride.id}/payment-method`)
+      .set('authorization', r.auth)
+      .send({ paymentMethod: 'cash' })
+      .expect(400);
+    expect((await rideRow(ride.id)).paymentMethod).toBe('card');
+
     await http
       .patch(`/rides/${ride.id}/payment-method`)
       .set('authorization', r.auth)
@@ -566,7 +574,7 @@ describe('ride lifecycle (integration)', () => {
     const res = await http
       .patch(`/rides/${ride.id}/payment-method`)
       .set('authorization', r.auth)
-      .send({ paymentMethod: 'cash' })
+      .send({ paymentMethod: 'card' })
       .expect(409);
     expect((res.body as { message: string }).message).toBe(
       'payment_method_locked',
@@ -577,7 +585,7 @@ describe('ride lifecycle (integration)', () => {
     expect(row.paymentMethod).toBe('card');
     // …and the immutable "what was asked" snapshot was never rewritten.
     expect((row.request as { paymentMethod: string }).paymentMethod).toBe(
-      'cash',
+      'card',
     );
   });
 

@@ -202,7 +202,7 @@ describe('rides (integration)', () => {
     const body = {
       pickup: TEIKA,
       destination: KENGARAGS,
-      paymentMethod: 'cash',
+      paymentMethod: 'card',
     };
     // DISTINCT keys, all three calls. Share one and the second request replays
     // without ever reaching PricingService — the delta below is still 1 and the
@@ -247,7 +247,7 @@ describe('rides (integration)', () => {
       .send({
         pickup: CENTRE,
         destination: RIX,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         scheduledFor: scheduledFor.toISOString(),
       })
       .expect(201);
@@ -274,7 +274,7 @@ describe('rides (integration)', () => {
       .send({
         pickup: CENTRE,
         destination: RIX,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         riderId: victim.id,
       })
       .expect(201);
@@ -286,7 +286,7 @@ describe('rides (integration)', () => {
 
   it('rejects multi-taxi orders, past pickups and malformed bodies (failure)', async () => {
     const r = await rider(6);
-    const base = { pickup: CENTRE, destination: RIX, paymentMethod: 'cash' };
+    const base = { pickup: CENTRE, destination: RIX, paymentMethod: 'card' };
 
     const codeOf = (res: { body: unknown }) =>
       (res.body as { message: string }).message;
@@ -315,9 +315,19 @@ describe('rides (integration)', () => {
       .post('/rides')
       .set('authorization', r.auth)
       .set(IDEMPOTENCY_KEY_HEADER, idem())
-      .send({ pickup: CENTRE, paymentMethod: 'cash' })
+      .send({ pickup: CENTRE, paymentMethod: 'card' })
       .expect(400);
     expect(codeOf(malformed)).toBe('validation_failed');
+
+    // #317: cash is no longer bookable. The shared zod schema refuses it, so
+    // no ride is created and no provider is reached.
+    const cash = await http
+      .post('/rides')
+      .set('authorization', r.auth)
+      .set(IDEMPOTENCY_KEY_HEADER, idem())
+      .send({ ...base, paymentMethod: 'cash' })
+      .expect(400);
+    expect(codeOf(cash)).toBe('validation_failed');
   });
 
   it('returns the same ride — and writes ONE row — for a repeated key (expected)', async () => {
@@ -326,7 +336,7 @@ describe('rides (integration)', () => {
     // rows, and #10's sweeper sent two cars to one kerb.
     const r = await rider(30);
     const key = idem();
-    const payload = { pickup: CENTRE, destination: RIX, paymentMethod: 'cash' };
+    const payload = { pickup: CENTRE, destination: RIX, paymentMethod: 'card' };
 
     const first = await http
       .post('/rides')
@@ -359,7 +369,7 @@ describe('rides (integration)', () => {
 
   it('rejects a booking with no idempotency key and with a non-uuid one (failure)', async () => {
     const r = await rider(31);
-    const payload = { pickup: CENTRE, destination: RIX, paymentMethod: 'cash' };
+    const payload = { pickup: CENTRE, destination: RIX, paymentMethod: 'card' };
 
     // Required, not optional: an optional header would leave "the request is
     // not idempotent" true for any client that omits it.
@@ -390,7 +400,7 @@ describe('rides (integration)', () => {
     const a = await rider(32);
     const b = await rider(33);
     const key = idem();
-    const payload = { pickup: CENTRE, destination: RIX, paymentMethod: 'cash' };
+    const payload = { pickup: CENTRE, destination: RIX, paymentMethod: 'card' };
 
     const first = await http
       .post('/rides')
@@ -414,7 +424,7 @@ describe('rides (integration)', () => {
   it('refuses a driver token and an anonymous request (failure)', async () => {
     // Global, fail-closed guards — not code this slice writes.
     const driverSession = await signIn(p(7), 'driver');
-    const body = { pickup: CENTRE, destination: RIX, paymentMethod: 'cash' };
+    const body = { pickup: CENTRE, destination: RIX, paymentMethod: 'card' };
 
     await http
       .post('/rides')
@@ -491,7 +501,7 @@ describe('rides (integration)', () => {
         .send({
           pickup: IMANTA,
           destination: MEZAPARKS,
-          paymentMethod: 'cash',
+          paymentMethod: 'card',
         })
         .expect(201);
 
@@ -524,7 +534,7 @@ describe('rides (integration)', () => {
         .post('/rides')
         .set('authorization', r.auth)
         .set(IDEMPOTENCY_KEY_HEADER, idem())
-        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'cash' })
+        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'card' })
         .expect(201);
     });
 
@@ -534,7 +544,7 @@ describe('rides (integration)', () => {
         .post('/rides')
         .set('authorization', r.auth)
         .set(IDEMPOTENCY_KEY_HEADER, idem())
-        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'cash' })
+        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'card' })
         .expect(201);
       const { ride } = rideCreatedSchema.parse(created.body);
 
@@ -561,7 +571,7 @@ describe('rides (integration)', () => {
         .post('/rides')
         .set('authorization', a.auth)
         .set(IDEMPOTENCY_KEY_HEADER, idem())
-        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'cash' })
+        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'card' })
         .expect(201);
       const { ride } = rideCreatedSchema.parse(created.body);
 
@@ -612,7 +622,7 @@ describe('rides (integration)', () => {
         .post('/rides')
         .set('authorization', r.auth)
         .set(IDEMPOTENCY_KEY_HEADER, idem())
-        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'cash' })
+        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'card' })
         .expect(201);
       return rideCreatedSchema.parse(res.body).ride;
     }
@@ -669,7 +679,7 @@ describe('rides (integration)', () => {
         .send({
           pickup: CENTRE,
           destination: RIX,
-          paymentMethod: 'cash',
+          paymentMethod: 'card',
           options: { announceArrival: true, pickupPin: true },
         })
         .expect(201);
@@ -712,7 +722,7 @@ describe('rides (integration)', () => {
         .post('/rides')
         .set('authorization', r.auth)
         .set(IDEMPOTENCY_KEY_HEADER, idem())
-        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'cash' })
+        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'card' })
         .expect(201);
       return rideCreatedSchema.parse(res.body).ride;
     }

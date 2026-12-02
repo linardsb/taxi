@@ -23,7 +23,7 @@ function ride(status: RideStatus): Ride {
     status,
     riderId: RIDER_ID,
     driverId: DRIVER_ID,
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
     request: {
       riderId: RIDER_ID,
       pickup: {
@@ -34,7 +34,7 @@ function ride(status: RideStatus): Ride {
         location: { lat: 56.9236, lng: 23.9711 },
         address: 'Lidosta RIX',
       },
-      paymentMethod: 'cash',
+      paymentMethod: 'card',
     },
     quote: null,
     createdAt: '2026-09-23T10:00:00.000Z',

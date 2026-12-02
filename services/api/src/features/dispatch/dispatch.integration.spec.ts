@@ -228,7 +228,7 @@ describe('dispatch (integration)', () => {
       .send({
         pickup,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         ...(options ? { options } : {}),
       })
       .expect(201);
@@ -1007,8 +1007,8 @@ describe('dispatch (integration)', () => {
     expect(typeof event.expiresAt).toBe('string');
     expect(new Date(event.expiresAt).getTime()).toBeGreaterThan(Date.now());
     expect(event.quote.totalCents).toBe(event.split.totalCents);
-    // The operative method rides on the wire (#15) — `bookRide` books cash.
-    expect(event.paymentMethod).toBe('cash');
+    // The operative method rides on the wire (#15) — `bookRide` books card.
+    expect(event.paymentMethod).toBe('card');
     // The ride's stored trip arrives on the card (#260).
     expect(event.trip).toEqual(await storedTrip(ride.id));
     expect(event.trip!.distanceMeters).toBeGreaterThan(0);
@@ -1083,7 +1083,7 @@ describe('dispatch (integration)', () => {
     const row = await pendingOffer(ride.id);
     expect(carried.id).toBe(row!.id);
     expect(carried.driverId).toBe(d.id);
-    expect(carried.paymentMethod).toBe('cash');
+    expect(carried.paymentMethod).toBe('card');
     // The push carries the trip too, so a killed app draws the same card (#260).
     expect(carried.trip).toEqual(await storedTrip(ride.id));
     expect(carried.trip!.distanceMeters).toBeGreaterThan(0);

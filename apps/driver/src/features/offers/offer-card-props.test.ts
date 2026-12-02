@@ -64,7 +64,7 @@ function pendingFor(
   });
   return {
     offer,
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
     receivedAtMs: 0,
     durationMs: 20_000,
     source: 'socket',
@@ -193,7 +193,7 @@ describe('offerCardProps (#15)', () => {
     expect(props!.youKeep).toBe(
       t('driver.offer.you_keep', { amount: '€10.54', pct: 85 }),
     );
-    expect(props!.payment).toBe(t('driver.offer.payment_cash'));
+    expect(props!.payment).toBe(t('driver.offer.payment_card'));
     expect(props!.countdown).toBe(t('driver.offer.countdown', { seconds: 18 }));
     // 0.009° of latitude ≈ 1.0 km (1° ≈ 111.2 km); one decimal.
     expect(props!.km).toBe(1);
@@ -204,8 +204,8 @@ describe('offerCardProps (#15)', () => {
     // `accessible`), so this label REPLACES the child text rather than adding
     // to it. Everything the sighted driver reads has to be in here, and the
     // accept instruction has to come last — a blind driver must not be told to
-    // tap before hearing whether the fare is cash.
-    expect(props!.a11yLabel).toContain(t('driver.offer.payment_cash'));
+    // tap before hearing how the fare is paid.
+    expect(props!.a11yLabel).toContain(t('driver.offer.payment_card'));
     expect(props!.a11yLabel).toContain('Brīvības iela 1');
     expect(props!.a11yLabel).toContain('Teika');
     expect(props!.a11yLabel).toContain('€12.40');
@@ -214,10 +214,10 @@ describe('offerCardProps (#15)', () => {
       new RegExp(`${t('driver.offer.a11y_accept')}$`),
     );
     // F22: the middle segments are label forms with no terminal punctuation,
-    // so each is terminated — without it «Skaidrā naudā Iekāpšana: …» runs on
+    // so each is terminated — without it «Ar karti Iekāpšana: …» runs on
     // and the payment method has no pause after it.
     expect(props!.a11yLabel).toContain(
-      `${t('driver.offer.payment_cash')}. ${t('driver.offer.pickup', {
+      `${t('driver.offer.payment_card')}. ${t('driver.offer.pickup', {
         address: 'Brīvības iela 1',
       })}.`,
     );
@@ -288,10 +288,13 @@ describe('offerCardProps (#15)', () => {
     expect(GLANCE_SPEED_MPS).toBeCloseTo(2.78, 2);
   });
 
-  it('maps every non-cash method to the card label and reads «card» in the payment pill (edge)', () => {
+  it('reads the card label in the payment pill whatever method the wire carries (edge — #317)', () => {
     const props = offerCardProps(
       shown(
-        pendingFor({ commissionPctOverride: null }, { paymentMethod: 'card' }),
+        pendingFor(
+          { commissionPctOverride: null },
+          { paymentMethod: 'balance' },
+        ),
       ),
       null,
       t,
