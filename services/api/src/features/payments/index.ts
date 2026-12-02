@@ -63,7 +63,10 @@
  *   `settle` is only safe inside the bound `settlement.policy.ts` states. And
  *   unsettled money is one query:
  *     SELECT id, order_id, driver_id, payment_method, total_cents, updated_at
- *     FROM rides WHERE status = 'completed' ORDER BY updated_at;
+ *     FROM rides WHERE status = 'completed' AND payment_method = 'card'
+ *     ORDER BY updated_at;
+ *   (`= 'card'` mirrors settlement's allowlist: a ride on any other method,
+ *   possible only before #317, stays `completed` by design and is not stuck.)
  *   The real fix is #15 calling `settle` right after `complete` and retrying.
  *   MOST EXITS THAT NEVER REACH THE PROVIDER STILL LOG NOTHING — #70
  *   tabulates them (no count here: the table is the one place worth keeping

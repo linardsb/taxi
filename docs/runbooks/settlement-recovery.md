@@ -16,7 +16,8 @@ Unsettled money is one query (from the payments barrel):
 
 ```sql
 SELECT id, order_id, driver_id, payment_method, total_cents, updated_at
-FROM rides WHERE status = 'completed' ORDER BY updated_at;
+FROM rides WHERE status = 'completed' AND payment_method = 'card'
+ORDER BY updated_at;
 ```
 
 Any row older than a few minutes is stuck — nothing retries automatically
@@ -35,7 +36,8 @@ Search `payment.settlement.*` events for the rideId. Three shapes:
 
 ## 3 · Pick the recovery path
 
-Every ride is card since #317. One question decides everything: **is the
+Every ride booked since #317 is card; pre-#317 cash rows are left out of
+the query in § 1 because settle refuses them by design. One question decides everything: **is the
 FIRST charge attempt less than ~24 hours old**.
 
 |  | card ride, **< ~24 h** | card ride, **> ~24 h** |

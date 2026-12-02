@@ -43,8 +43,8 @@ export function toCandidates(
     // matched to an unknown.
     if (request.options.femaleDriver && a.isFemale !== true) continue;
 
-    // A driver can carry commission owed between settlements (#12, skeleton
-    // §5.3), so the block is the LIMIT, not zero. The limit is `platform_config.driver_debt_limit_cents`
+    // The block is the LIMIT, not zero. It only applies to debt carried from
+    // pre-#317 rides; on card-only a balance only rises (#325). The limit is `platform_config.driver_debt_limit_cents`
     // (€50 for the pilot), carried on the DispatchContext; never a literal.
     if (a.balanceCents < -driverDebtLimitCents) continue;
 

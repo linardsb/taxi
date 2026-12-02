@@ -25,9 +25,9 @@ export const platformConfigSchema = z.object({
    * rides. A POSITIVE magnitude of allowed debt: a driver is blocked when
    * `balanceCents < -driverDebtLimitCents`.
    *
-   * Load-bearing, not a nicety. A driver can owe commission between
-   * settlements (skeleton §5.3), so a zero limit would block them at the first
-   * cent. Pilot value 5000 (€50), seeded in #6's seed, edited by #20, never a
+   * The limit only applies to debt carried from pre-#317 rides; on
+   * card-only every settlement nets the driver up, so a balance only rises
+   * (#325 decides the limit's future). Pilot value 5000 (€50), seeded in #6's seed, edited by #20, never a
    * literal.
    *
    * No zod default, for `commissionPct`'s reason: every caller must read a real

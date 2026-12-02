@@ -378,6 +378,12 @@ not scanned or rewritten), then refuses to finish while any cash ride is still
 in flight, because such a ride could never change status again under the
 CHECK. No SQL is run on the box by hand:
 
+0. Ship the rider build first, or accept 400s from old builds. A pre-#317
+   rider build books with `cash` by default (`booking-draft.ts:44` at
+   `0a7e41f`), which this API refuses with 400. A post-#317 build sends
+   `card`, which the pre-#317 API also accepts (`BOOKABLE_PAYMENT_METHODS`
+   was `['cash', 'card']` at `0a7e41f`, `observed` with `git show`), so
+   rider-first is safe.
 1. Back up (§6) and note the time.
 2. Deploy (above).
 3. If the deploy fails with `cash_rides_in_flight: <ride ids>`, the whole
@@ -1080,7 +1086,8 @@ once one has — never 201. See §9.
 | What | Why | Until |
 |---|---|---|
 | `/t/:token` links 404 | The dispatch app is not deployed; `PUBLIC_TRACKING_BASE_URL` had to be a real hostname because the schema refuses localhost | #18/#19 |
-| **No ride can settle** | Card-only since #317 and no card rail until #321: settle answers 409 `payment_instrument_missing` before reaching the provider, because no rider has a card enrolled (#17); once one has, `CardPaymentsDisabledProvider` refuses and settle answers 502 `payment_provider_error`. Rides stay `completed`, nothing is charged, and they settle once #321 lands. | #321 |
+| **No ride can settle** | Card-only since #317 and no card rail until #321: settle answers 409 `payment_instrument_missing` before reaching the provider, because no rider has a card enrolled (#17); once one has, `CardPaymentsDisabledProvider` refuses and settle answers 502 `payment_provider_error`. Rides stay `completed`, nothing is charged, and card rides settle once #321 lands; pre-#317 cash rides stay `completed` (settle refuses them with 409 `payment_method_unsupported`). | #321 |
+| Phone form promises an SMS pay link nothing sends | `console.payment_card_sms` ("Card — the caller pays by SMS link", LV/RU/EN) ships with #317; the link itself is #324. Harmless while the console is undeployed (row above). **Do not deploy the console before #324.** | #324 |
 | SMS reaches verified numbers only | Twilio trial | #137 |
 | Direct-to-IP requests bypass Cloudflare | §2.3 | before the pilot opens |
 | No uptime monitoring, no alerting | Uptime Kuma / GlitchTip are the intended €0 answers (architecture amendment) and are not installed here | when someone other than Linards needs to know it is down |
