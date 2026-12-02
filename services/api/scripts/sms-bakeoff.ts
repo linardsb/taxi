@@ -80,11 +80,14 @@
  * mid-round would arrive as an `ERR` row indistinguishable from a delivery
  * failure in row 8. (12 is the number any one vendor's throttle sees.)
  * Otherwise the ceiling is vendor credit. Three full rounds is what the
- * funding above assumes. A fourth costs another €1.65–€1.87, `derived` — 12
+ * funding above assumes. A fourth costs another €1.65–€1.87, €2.00 worst
+ * case (LMT at MNC 10, EUR/USD 1.0), `derived` — 12
  * segments per provider, not 15: a round after the first is OTP (1) + LV
  * `driver_assigned` (1) + LV `driver_assigned_lv_2seg` (2), since the RU probe
  * is `onlyRound: 1`. BulkGate 12 × €0.0311 + BudgetSMS 12 × €0.045 + Twilio
- * 12 × $0.0801 at EUR/USD 1.3–1.0, totalled from unrounded components.
+ * 12 × $0.0801 at EUR/USD 1.3–1.0, totalled from unrounded components. Worst
+ * case: BudgetSMS 4 × €0.077 + 8 × €0.045 = €0.668 (one LMT segment per probe
+ * at MNC 10), so 0.3732 + 0.668 + 0.9612 = €2.00.
  *
  * Run:  pnpm --filter @taxi/api sms:bakeoff [--confirm] [--testsms] [--round N]
  *       (no `--` separator — pnpm 10 forwards it literally as an argument.
@@ -162,7 +165,8 @@ const PROBE_PARAMS = {
 } as const;
 
 /**
- * PROBE_PARAMS with a Checkout-shaped link (#324's pay-link SMS carries one),
+ * PROBE_PARAMS with a Checkout-shaped link (#324's planned pay-link SMS will
+ * carry one; this probe is its shape, not a size estimate for it),
  * long enough to force the LV body into UCS-2's two-segment range, 71-134
  * characters (one segment holds 70; concatenated ones hold 67, 2 × 67 = 134).
  * #136 shortened the templates until every other probe fits one segment, so

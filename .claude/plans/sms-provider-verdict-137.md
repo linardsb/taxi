@@ -50,9 +50,10 @@ So that **the pilot's largest running cost is cut only if login SMS still arrive
 - **A criterion has appeared since the scorecard was written.** #272 (Jev reply sorting) says it is
   "Blocked on inbound SMS (provider choice in #137)". The scorecard has no row for receiving a
   rider's reply. Row 4 disqualifies any provider that drops the `SaktaCab` sender. Row 4 requires
-  the `SaktaCab` alphanumeric sender, and an alphanumeric sender is one-way on every vendor here
-  (`vendor docs`, read 2026-12-02; A2 lists the sources). So the sender #137 picks cannot carry replies,
-  whichever vendor wins, and #272 needs a separate inbound number in any case (Q1, resolved).
+  the `SaktaCab` alphanumeric sender. Twilio states that sender is one-way; BulkGate and BudgetSMS
+  document no reply path for it (`vendor docs`, read 2026-12-02; A2 lists the sources). If neither
+  accepts replies, the sender #137 picks cannot carry them, whichever vendor wins, and #272 needs a
+  separate inbound number (Q1, resolved on that condition).
 
 ## Solution Statement
 
@@ -161,7 +162,7 @@ Confirm that the instrument works on current `main` and close the vendor-docs ga
 
 ## STEP-BY-STEP TASKS
 
-Work in a worktree off `origin/main` (repo `CLAUDE.md` § Concurrent sessions). Branch: `docs/sms-verdict-137`.
+Work in a worktree off `origin/main` (repo `CLAUDE.md` § Concurrent sessions). Branch: `docs/sms-verdict-137`, later renamed `feature/sms-verdict-137` (the PR branch).
 
 ### A1. VERIFY the instrument on current `main`
 
@@ -180,7 +181,7 @@ Work in a worktree off `origin/main` (repo `CLAUDE.md` § Concurrent sessions). 
 
 ### A1b. ADD a forced 2-segment probe to `sms-bakeoff.ts` (fixes a gap introduced by #136)
 
-- **Why**: #240 built the scorecard around `driver_assigned` being 2 segments (script header lines 54-66: "LV `driver_assigned` (2 segments)"). #136 (PR #245, `5e45d49`, "bill the two linked rider SMS as one segment") later shortened the templates (`lv.ts:24`, `ru.ts:16`). The A1 dry run above shows every probe is now 1 segment. **Rows 7, 10 and 11 therefore have no probe**: concatenation, 2-segment latency, and BulkGate's `part_id` shape on a multi-part send would all go unmeasured on the run day, and C2 could not settle. Multi-part sends are still coming: #324's pay-link SMS carries a Stripe Checkout URL, which is long.
+- **Why**: #240 built the scorecard around `driver_assigned` being 2 segments (script header lines 54-66: "LV `driver_assigned` (2 segments)"). #136 (PR #245, `5e45d49`, "bill the two linked rider SMS as one segment") later shortened the templates (`lv.ts:24`, `ru.ts:16`). The A1 dry run above shows every probe is now 1 segment. **Rows 7, 10 and 11 therefore have no probe**: concatenation, 2-segment latency, and BulkGate's `part_id` shape on a multi-part send would all go unmeasured on the run day, and C2 could not settle. Multi-part sends are still coming: #324's planned pay-link SMS will carry a Stripe Checkout URL, which is long.
 - **IMPLEMENT**: In `services/api/scripts/sms-bakeoff.ts`:
   - Add `PROBE_PARAMS_2SEG`, a copy of `PROBE_PARAMS` (line 150) with `link` set to a fixed, Checkout-shaped URL (e.g. `https://checkout.stripe.com/c/pay/cs_test_` plus a fixed filler). Make it long enough that the LV body is **71-134 characters**, which is UCS-2's two-segment range (`derived`: one UCS-2 segment holds 70 characters; concatenated segments hold 67 each, so 2 × 67 = 134).
   - Add a probe `{ label: 'driver_assigned_lv_2seg', body: formatMessage('lv', 'sms.driver_assigned', PROBE_PARAMS_2SEG) }` after `driver_assigned_lv`, in **every** round. Row 10 is a median across rounds, as the old 2-segment LV probe was.
@@ -218,8 +219,8 @@ Work in a worktree off `origin/main` (repo `CLAUDE.md` § Concurrent sessions). 
   | BudgetSMS | Not stated. The site and its HTTP API cover outbound sending only | Not stated | budgetsms.net; budgetsms.net/sms-gateway-pricing/lv/latvia/ |
 
   **The paragraph's conclusion (Q1, resolved):**
-  - Row 4 requires the `SaktaCab` alphanumeric sender, which is one-way on all three vendors (Twilio: "Can only be used to send SMS"; BulkGate and BudgetSMS describe no reply support for a text sender).
-  - So **the sender #137 chooses cannot carry replies, whichever vendor wins**. #272 needs a separate inbound number in every outcome, and its inbound decision does not depend on this verdict.
+  - Row 4 requires the `SaktaCab` alphanumeric sender. It is one-way on Twilio (stated: "Can only be used to send SMS"); BulkGate and BudgetSMS document no reply path for a text sender.
+  - So, **if** neither of those two accepts replies to `SaktaCab`, the sender #137 chooses cannot carry replies, whichever vendor wins. #272 then needs a separate inbound number, and its inbound decision does not depend on this verdict. The reply-to-`SaktaCab` question goes to BulkGate support with the system-number one.
   - Inbound per vendor: **Twilio, explicitly no** (LV two-way "No"). **BulkGate, unconfirmed.** Its helpdesk names a system number and an own number as two-way-capable sender types, but its LV price list shows no two-way flags, so this is the lead to ask BulkGate support about for #272. **BudgetSMS, not stated.**
   - Row 17 is informational and does not vote.
 - **GOTCHA**: Do **not** edit § Verdict. Row 17 informs and does not vote (Q1). If Linards overrides Q1, record it under AMENDMENTS first.
@@ -233,7 +234,7 @@ Work in a worktree off `origin/main` (repo `CLAUDE.md` § Concurrent sessions). 
   - **BulkGate €0.0311** for every LV operator and sender type (bulkgate.com/en/pricing/sms/lv/). Unchanged from §4.1's 2026-08-14 figure.
   - **BudgetSMS €0.045** to LMT, Tele2 and Bite, with a second LMT entry (MNC 10) at €0.077 (budgetsms.net/sms-gateway-pricing/lv/latvia/, "Prices last updated: 2026-11-18"). That page also states "Alphanumeric sender ID: Yes", "Sender ID registration: Not required".
   - **Twilio $0.0801** for alphanumeric and international numbers, "Pricing current as of November 2026" (twilio.com/en-us/sms/pricing/lv). That is up from §4.1's $0.0715: `derived` (0.0801 − 0.0715) / 0.0715 = +12.0%.
-- **Add one consequence line under the rates:** BudgetSMS is dearer than BulkGate on every LV operator (`derived`: €0.045 / €0.0311 = 1.45×, at these rates). So under § Verdict's tiebreak rule BudgetSMS can win only if BulkGate fails rows 1-7. Do **not** re-derive the €15.15 / $34.82 pilot month; the run day re-reads row 12.
+- **Add one consequence line under the rates:** BudgetSMS is dearer than BulkGate on every LV operator (`derived`: €0.045 / €0.0311 = 1.45×, at these rates). So under § Verdict's tiebreak rule BudgetSMS can win only if BulkGate does not qualify under the Verdict (rows 1-8, row 16 aside), at these rates. Do **not** re-derive the €15.15 / $34.82 pilot month; the run day re-reads row 12.
 - **GOTCHA**: Twilio's LV guidelines say alphanumeric pre-registration is "Not Required" and the dynamic sender is preserved ("Yes"). Record that in its own paragraph under § Result (row 13 is delivery receipts; amended at implementation, D4). It means a **paid** Twilio account can send as `SaktaCab` without an LV registration step, which is the D-hold issue's premise.
 - **VALIDATE**: each figure has a URL and a date; row 12 is still empty.
 - **SATISFIES**: AC2
@@ -263,7 +264,7 @@ Work in a worktree off `origin/main` (repo `CLAUDE.md` § Concurrent sessions). 
 
 ### C2. SETTLE row 11: BulkGate segment count (conditional fix)
 
-- **IMPLEMENT**: Compare the raw `part_id` array (row 11) with `countParts()` (`bulkgate-sms.provider.ts:123-136`). If the `driver_assigned_lv_2seg` probe's array gives a count of 2 under `/_\d+$/`, and a 1-segment probe's array gives 1, write "confirmed" in row 11's note and stop. If not, fix `countParts()` to match the observed shape and add the observed array as a fixture in `bulkgate-sms.provider.spec.ts`, with an expected case (the observed 2-part array), an edge case (1 part) and a failure case (missing or non-array `part_id` counts 0 or 1, whichever the current spec pins).
+- **IMPLEMENT**: Compare the raw `part_id` array (row 11, copied from the `partId` field of the `auth.sms.bulkgate_sent` log line, since the pasted rows carry only the count) with `countParts()` (`bulkgate-sms.provider.ts:123-136`). If the `driver_assigned_lv_2seg` probe's array gives a count of 2 under `/_\d+$/`, and a 1-segment probe's array gives 1, write "confirmed" in row 11's note and stop. If not, fix `countParts()` to match the observed shape and add the observed array as a fixture in `bulkgate-sms.provider.spec.ts`, with an expected case (the observed 2-part array), an edge case (1 part) and a failure case (missing or non-array `part_id` counts 0 or 1, whichever the current spec pins).
 - **GOTCHA**: The count feeds the "SMS spend €/week" ledger row (line 110). An off-by-one doubles or halves the reported spend, not the bill.
 - **VALIDATE**: `pnpm --filter @taxi/api test -- bulkgate`. If a fix was made, revert the fix with the new fixture in place and record that the expected case goes red, then restore it.
 - **SATISFIES**: AC4
@@ -325,8 +326,8 @@ Work in a worktree off `origin/main` (repo `CLAUDE.md` § Concurrent sessions). 
 ### D-common. CLOSE OUT
 
 - **IMPLEMENT**: Comment on #272 with these points:
-  - #137 binds an alphanumeric `SaktaCab` sender, which is one-way on every vendor, so #272's "Blocked on … provider choice in #137" does not hold.
-  - #272 needs its own LV-reachable inbound number. Twilio has none in LV. BulkGate's system number is the unconfirmed lead, to be asked of BulkGate support. BudgetSMS states nothing.
+  - #137 binds an alphanumeric `SaktaCab` sender. Twilio states it is one-way; BulkGate and BudgetSMS document no reply path. If neither accepts replies to it, #272's "Blocked on … provider choice in #137" does not hold.
+  - On that condition #272 needs its own LV-reachable inbound number. Twilio has none in LV. BulkGate's system number is the unconfirmed lead; BulkGate support is asked about it and about replies to `SaktaCab`. BudgetSMS states nothing.
   - Link the scorecard's row 17.
 
   Do not edit #272's body. PR 2: `piv-commit`, then `piv-create-pr`; CI's `ready` job flips it. The body says **"Closes #137"** only when C5 is written and either D-switch-docs or D-hold is done; otherwise "Refs #137".
@@ -418,7 +419,7 @@ None remains, so the handset leg is unperformable on this machine. It is not fil
 
 ## OPEN QUESTIONS / ASSUMPTIONS
 
-- **Q1: Does receiving rider replies vote in the verdict? Resolved: no.** The reason is structural, not a vendor gap. Row 4 requires `SaktaCab`, and an alphanumeric sender is one-way on all three vendors, so the sender #137 binds can never carry a reply. Inbound for #272 is a separate number in every outcome: Twilio explicitly has none in LV; BulkGate's system number is unconfirmed; BudgetSMS states nothing. That separate number's vendor can be chosen independently of this verdict, and #272 is told so (D-common). Linards can override this; if he does, it goes under AMENDMENTS before C5.
+- **Q1: Does receiving rider replies vote in the verdict? Resolved: no, on one condition.** Row 4 requires `SaktaCab`. Twilio states an alphanumeric sender is one-way; BulkGate and BudgetSMS document no reply path for one, which is silence, not a statement. If neither accepts replies to `SaktaCab`, the sender #137 binds cannot carry a reply, and inbound for #272 is a separate number in every outcome. BulkGate support is asked the reply question; a yes reopens Q1. Per vendor: Twilio explicitly has none in LV; BulkGate's system number is unconfirmed; BudgetSMS states nothing. That separate number's vendor can be chosen independently of this verdict, and #272 is told so (D-common). Linards can override this; if he does, it goes under AMENDMENTS before C5.
 - **Q2: Is the Hetzner box deployed? Non-blocking.** D-switch specifies both branches in full (template edit plus a local production container, or a LIVE CHANGE with a rollback rehearsal). The implementer asks at D-switch, not before. Prerequisite 2 (separate accounts) is asked on the run-day checklist the scorecard already has.
 - **Q3: "Prompt sheet step 14". Non-blocking.** It is not in the repo (`observed`: `git grep -i "prompt sheet"` empty, 2026-12-02). It is an external run-sheet reference. If it adds run-day steps, they go into the scorecard's § Steps before Phase B. Nothing in Phases A, C or D depends on it.
 - **Assumption**: the Twilio tier is still trial (`observed` only from #13's body line 36). If it has been upgraded, § Verdict's "keep Twilio" form becomes available and D-hold files no issue. Both outcomes are specified.
@@ -442,7 +443,7 @@ The decisive evidence, rows 1-8, needs three LV SIMs and funded accounts. No sub
 
 - 2026-12-02 — Risk pass before execution:
   - (1) A1 is now `observed`: the dry run sources the committed `.env.example`, which the hook allows, so no secret is needed; the specs give 37/37.
-  - (2) A2 and A3 vendor facts were read and carry their URLs: Twilio LV two-way "No"; BulkGate LV inbound unconfirmed; BudgetSMS states nothing; rates €0.0311 / €0.045 / $0.0801. Q1 is closed on structure: row 4's `SaktaCab` sender is one-way everywhere, so #272 needs a separate inbound number whatever the verdict.
+  - (2) A2 and A3 vendor facts were read and carry their URLs: Twilio LV two-way "No"; BulkGate LV inbound unconfirmed; BudgetSMS states nothing; rates €0.0311 / €0.045 / $0.0801. Q1 is closed on a condition: row 4's `SaktaCab` sender is one-way on Twilio (stated) and BulkGate and BudgetSMS document no reply path, so if neither accepts replies, #272 needs a separate inbound number whatever the verdict.
   - (5) A populated dry run (dummy credentials) showed every probe at 1 segment. #136 (PR #245) had shortened the templates after #240 built the scorecard around 2-segment probes, so rows 7, 10 and 11 had no probe. Added A1b, a forced 2-segment probe, and re-derived the run cost: 39 segments per provider, worst case €6.51; credit raised to ≥ €3 / ≥ $4 per account.
   - (3) D-switch gains a rollback rehearsal, on the box before the pilot and in a local container first. That closes the switch plan's R13.
   - (4) Q2 and Q3 are reclassified as non-blocking, since both D branches are fully specified.
@@ -452,4 +453,4 @@ The decisive evidence, rows 1-8, needs three LV SIMs and funded accounts. No sub
   - D3: scorecard rows 5 and 6 renamed to probe labels.
   - D4: Twilio sender note placed under § Result, not row 13.
   - D5: row 15 sourced at implementation.
-  - D6: the header names the worst case: total €5.37–€6.09, €6.51 only with LMT at MNC 10 and EUR/USD 1.0; failure probes €0.19; a fourth round €1.65–€1.87.
+  - D6: the header names the worst case: total €5.37–€6.09, €6.51 only with LMT at MNC 10 and EUR/USD 1.0; failure probes €0.19; a fourth round €1.65–€1.87, €2.00 worst case (LMT at MNC 10, EUR/USD 1.0).

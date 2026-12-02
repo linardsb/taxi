@@ -1,6 +1,6 @@
 # Implementation Report — SMS provider verdict loop, Phase A (#137)
 
-**Plan**: `.claude/plans/sms-provider-verdict-137.md`   **Branch**: `docs/sms-verdict-137` (worktree `../taxi-sms-verdict-137`)   **Status**: PARTIAL
+**Plan**: `.claude/plans/sms-provider-verdict-137.md`   **Branch**: `feature/sms-verdict-137`, renamed from `docs/sms-verdict-137` (worktree `../taxi-sms-verdict-137`)   **Status**: PARTIAL
 
 ## Summary
 This session completed Phase A's agent tasks A1, A1b, A2 and A3. The bake-off instrument was re-proven on `389f186`. It now has a forced 2-segment probe, `driver_assigned_lv_2seg`, so scorecard rows 7, 10 and 11 each have a probe to measure. The scorecard gains row 17, which records whether a rider can reply. It also gains the pre-run rates with their sources, row 15, and re-derived credit floors. A4 (the PR) and Phases B–D remain. Phase B needs Linards' three SIMs and funded accounts.
@@ -45,7 +45,7 @@ Run by an independent verifier agent, not the builder; `observed` 2026-12-02 on 
   - Twilio support-plans page: 24/7 only on paid plans; the free Developer plan is "Estimated 3 business days".
   - BulkGate helpdesk: free support through a portal form, hours not stated.
   - BudgetSMS: hours not stated, and `/contact/` returned 404.
-- **D6 Total spend stated as a range plus the named worst case.** The figures are €5.37–€6.09, with €6.51 only when LMT bills at MNC 10 and EUR/USD is 1.0. The failure-probe allowance is €0.19. A fourth round costs €1.65–€1.87. The plan gave €6.51 as "worst case" without naming the case in the header.
+- **D6 Total spend stated as a range plus the named worst case.** The figures are €5.37–€6.09, with €6.51 only when LMT bills at MNC 10 and EUR/USD is 1.0. The failure-probe allowance is €0.19. A fourth round costs €1.65–€1.87, €2.00 worst case (LMT at MNC 10, EUR/USD 1.0). The plan gave €6.51 as "worst case" without naming the case in the header.
 
 ## Not done (owed)
 - **A4**: the PR. The next commands are `piv-commit`, then `piv-create-pr` with the body "Refs #137", listing Q1/Q2. After merge, run `gh issue view 137 --json state` and confirm it reads OPEN.

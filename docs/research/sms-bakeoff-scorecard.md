@@ -36,12 +36,13 @@ vendor claims", and blurring the two is the thing it forbids.
 | 17 | Rider can reply: an LV-reachable inbound number, and a reply to the `SaktaCab` sender | vendor docs | Inbound: **no**. Latvia guidelines: "Two-way SMS supported: No"; LV pricing lists only "International Numbers … Starting at $1.15/mo", inbound column blank. Reply to `SaktaCab`: no, alphanumeric "Can only be used to send SMS" ([guidelines/lv/sms](https://www.twilio.com/en-us/guidelines/lv/sms), [sms/pricing/lv](https://www.twilio.com/en-us/sms/pricing/lv), read 2026-12-02) | Inbound: **unconfirmed** for LV. "Own number" is replyable, but the reply "arrives on your phone rather than in the Inbox"; the Inbox takes replies for system-number senders "that support two-way SMS in the destination country", and the LV price list shows a "Two-way" entry with no flags. Reply to `SaktaCab`: not stated ([sender-type](https://www.bulkgate.com/en/helpdesk/sms/sender-type/), [inbox](https://www.bulkgate.com/en/helpdesk/reporting/inbox/), [pricing/sms/lv](https://www.bulkgate.com/en/pricing/sms/lv/), read 2026-12-02) | Inbound: not stated; the site and HTTP API cover outbound only. Reply to `SaktaCab`: not stated ([budgetsms.net](https://www.budgetsms.net/), [pricing lv](https://www.budgetsms.net/sms-gateway-pricing/lv/latvia/), read 2026-12-02) |
 
 **Row 17 informs and does not vote.** #272 (Jev reply sorting) is "Blocked on inbound SMS (provider
-choice in #137)". It is not, in any outcome. Row 4 requires the `SaktaCab` alphanumeric sender,
-and that sender is one-way on all three vendors (Twilio states it; BulkGate and BudgetSMS describe
-no reply path for a text sender). So rows 4 and 17 cannot both be met by one sender: whichever vendor
-wins here, #272 needs a separate LV-reachable inbound number, chosen independently of this verdict.
-Twilio has none in LV. BulkGate's system number is the lead, unconfirmed for LV, to put to BulkGate
-support. BudgetSMS states nothing.
+choice in #137)". Row 4 requires the `SaktaCab` alphanumeric sender. That sender is one-way on
+Twilio (stated). BulkGate and BudgetSMS document no reply path for a text sender; their pages are
+silent, which is not the same as stating one-way. **If** neither of them accepts replies to
+`SaktaCab`, rows 4 and 17 cannot both be met by one sender, and whichever vendor wins here, #272
+needs a separate LV-reachable inbound number, chosen independently of this verdict. Twilio has none
+in LV. Two questions go to BulkGate support: does its LV system number take inbound, and can a
+rider reply to an alphanumeric `SaktaCab` sender. BudgetSMS states nothing on either.
 
 **Pre-run rates, read 2026-12-02** (`vendor docs`, per segment to Latvia, excluding VAT). Row 12
 stays blank: it is re-read on the run day (Step 9), and a pre-run reading is not a run-day figure.
@@ -51,7 +52,8 @@ stays blank: it is re-read on the run day (Step 9), and a pre-run reading is not
 - **Twilio $0.0801**, alphanumeric and international numbers, "Pricing current as of November 2026" ([sms/pricing/lv](https://www.twilio.com/en-us/sms/pricing/lv)). Up from §4.1's $0.0715: `derived` (0.0801 − 0.0715) / 0.0715 = +12.0%.
 
 BudgetSMS is dearer than BulkGate on every LV operator (`derived`: €0.045 / €0.0311 = 1.45×, at
-these rates). Under the Verdict's tiebreak, BudgetSMS can win only if BulkGate fails rows 1–7.
+these rates). Under the Verdict's tiebreak, BudgetSMS can win only if BulkGate does not qualify under
+the Verdict (rows 1–8, row 16 aside), at these rates.
 
 **Twilio's sender on a paid account.** Twilio's LV guidelines give alphanumeric pre-registration as
 "Not Required" and the dynamic sender as preserved, "Yes" ([guidelines/lv/sms](https://www.twilio.com/en-us/guidelines/lv/sms),
@@ -60,7 +62,9 @@ That is the premise of the Verdict's second trial form.
 
 **Row 11 settles an open `expected`.** The implementation counts BulkGate segments from `part_id`
 entries matching `/_\d+$/`, because the vendor's documented example returns *three* ids for a
-two-part message. Record the raw `part_id` array here, not only the count.
+two-part message. Record the raw `part_id` array here, not only the count. The pasted rows carry only
+the count (`api segments`), and an array with no `_N`-suffixed id is counted as `1`; copy the array from
+the `partId` field of the `auth.sms.bulkgate_sent` log line the script prints.
 
 **Rows 1–3 are not a delivery rate.** Three observations catch a **broken** route, not a **flaky**
 one — they cannot separate 99% from 90%. Write `3/3`; never write "100%".
