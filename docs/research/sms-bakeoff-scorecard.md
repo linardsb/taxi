@@ -16,9 +16,9 @@ vendor claims", and blurring the two is the thing it forbids.
 | 2 | Delivered to **Tele2** (`n/3`) | observed | | | |
 | 3 | Delivered to **Bite** (`n/3`) | observed | | | |
 | 4 | Sender reads `SaktaCab` — LMT / Tele2 / Bite | observed | | | |
-| 5 | LV diacritics intact (probe 2) | observed | | | |
-| 6 | RU Cyrillic intact (probe 3, round 1) | observed | | | |
-| 7 | 2-segment message arrives as **one** message | observed | | | |
+| 5 | LV diacritics intact (`driver_assigned_lv`, `driver_assigned_lv_2seg`) | observed | | | |
+| 6 | RU Cyrillic intact (`driver_assigned_ru`, round 1) | observed | | | |
+| 7 | 2-segment message (`driver_assigned_lv_2seg`) arrives as **one** message | observed | | | |
 | 8 | Failed send — the thrown `Error.message`, verbatim | observed | | | |
 
 ### Informational rows — context, never the deciding vote
@@ -26,13 +26,37 @@ vendor claims", and blurring the two is the thing it forbids.
 | # | Criterion | Provenance | Twilio | BulkGate | BudgetSMS |
 |---|---|---|---|---|---|
 | 9 | Median time to inbox, OTP (±5 s — two clocks) | observed | | | |
-| 10 | Median time to inbox, 2-segment probe | observed | | | |
-| 11 | Segment count the API reported for row 7 | observed | | | |
+| 10 | Median time to inbox, 2-segment probe (`driver_assigned_lv_2seg`) | observed | | | |
+| 11 | Segment count the API reported for row 7 (`driver_assigned_lv_2seg`) | observed | | | |
 | 12 | Rate per segment, re-observed today | observed | | | |
 | 13 | Delivery receipts available | vendor docs | status callbacks | advanced API | `/pullDlr/` |
 | 14 | EU processor | vendor docs | US by default | CZ | NL |
-| 15 | Support in EU hours | vendor docs | | | |
+| 15 | Support in EU hours | vendor docs | 24/7 only on a paid support plan; the free Developer plan is web support, "Estimated 3 business days", no guaranteed response time ([support-plans](https://www.twilio.com/en-us/support-plans), read 2026-12-02) | Free, by portal form; hours not stated ([helpdesk/support](https://www.bulkgate.com/en/helpdesk/general-information/support/), read 2026-12-02) | Hours and channels not stated ([budgetsms.net](https://www.budgetsms.net/), read 2026-12-02; `/contact/` returned 404) |
 | 16 | Credentials + body travel in the URL | code | no (POST form) | no (POST JSON) | **yes — GET only** |
+| 17 | Rider can reply: an LV-reachable inbound number, and a reply to the `SaktaCab` sender | vendor docs | Inbound: **no**. Latvia guidelines: "Two-way SMS supported: No"; LV pricing lists only "International Numbers … Starting at $1.15/mo", inbound column blank. Reply to `SaktaCab`: no, alphanumeric "Can only be used to send SMS" ([guidelines/lv/sms](https://www.twilio.com/en-us/guidelines/lv/sms), [sms/pricing/lv](https://www.twilio.com/en-us/sms/pricing/lv), read 2026-12-02) | Inbound: **unconfirmed** for LV. "Own number" is replyable, but the reply "arrives on your phone rather than in the Inbox"; the Inbox takes replies for system-number senders "that support two-way SMS in the destination country", and the LV price list shows a "Two-way" entry with no flags. Reply to `SaktaCab`: not stated ([sender-type](https://www.bulkgate.com/en/helpdesk/sms/sender-type/), [inbox](https://www.bulkgate.com/en/helpdesk/reporting/inbox/), [pricing/sms/lv](https://www.bulkgate.com/en/pricing/sms/lv/), read 2026-12-02) | Inbound: not stated; the site and HTTP API cover outbound only. Reply to `SaktaCab`: not stated ([budgetsms.net](https://www.budgetsms.net/), [pricing lv](https://www.budgetsms.net/sms-gateway-pricing/lv/latvia/), read 2026-12-02) |
+
+**Row 17 informs and does not vote.** #272 (Jev reply sorting) is "Blocked on inbound SMS (provider
+choice in #137)". It is not, in any outcome. Row 4 requires the `SaktaCab` alphanumeric sender,
+and that sender is one-way on all three vendors (Twilio states it; BulkGate and BudgetSMS describe
+no reply path for a text sender). So rows 4 and 17 cannot both be met by one sender: whichever vendor
+wins here, #272 needs a separate LV-reachable inbound number, chosen independently of this verdict.
+Twilio has none in LV. BulkGate's system number is the lead, unconfirmed for LV, to put to BulkGate
+support. BudgetSMS states nothing.
+
+**Pre-run rates, read 2026-12-02** (`vendor docs`, per segment to Latvia, excluding VAT). Row 12
+stays blank: it is re-read on the run day (Step 9), and a pre-run reading is not a run-day figure.
+
+- **BulkGate €0.0311**, every LV operator and sender type ([pricing/sms/lv](https://www.bulkgate.com/en/pricing/sms/lv/)). Unchanged from §4.1's 2026-08-14 figure.
+- **BudgetSMS €0.045** to LMT, Tele2 and Bite, plus a second LMT entry (MNC 10) at **€0.077** ([pricing lv](https://www.budgetsms.net/sms-gateway-pricing/lv/latvia/), "Prices last updated: 2026-11-18"). The same page states "Alphanumeric sender ID: Yes", "Sender ID registration: Not required".
+- **Twilio $0.0801**, alphanumeric and international numbers, "Pricing current as of November 2026" ([sms/pricing/lv](https://www.twilio.com/en-us/sms/pricing/lv)). Up from §4.1's $0.0715: `derived` (0.0801 − 0.0715) / 0.0715 = +12.0%.
+
+BudgetSMS is dearer than BulkGate on every LV operator (`derived`: €0.045 / €0.0311 = 1.45×, at
+these rates). Under the Verdict's tiebreak, BudgetSMS can win only if BulkGate fails rows 1–7.
+
+**Twilio's sender on a paid account.** Twilio's LV guidelines give alphanumeric pre-registration as
+"Not Required" and the dynamic sender as preserved, "Yes" ([guidelines/lv/sms](https://www.twilio.com/en-us/guidelines/lv/sms),
+read 2026-12-02). So a **paid** Twilio account can send as `SaktaCab` with no LV registration step.
+That is the premise of the Verdict's second trial form.
 
 **Row 11 settles an open `expected`.** The implementation counts BulkGate segments from `part_id`
 entries matching `/_\d+$/`, because the vendor's documented example returns *three* ids for a
@@ -55,7 +79,7 @@ A day booked without all of these produces a partial scorecard.
 - [ ] Funded **BudgetSMS** account — username, userid, handle. This one *does* have a free pre-flight: `/testsms/`.
 - [ ] Twilio tier decided. On a trial, recipients must be console-verified and the sender is the trial number — see the Verdict rule.
 - [ ] `BAKEOFF_LMT`, `BAKEOFF_TELE2`, `BAKEOFF_BITE` set to the three handsets in E.164.
-- [ ] ~€2 credit per account (€4.33–€4.87 total, `derived` — see the plan's Level 4), so a retried round does not strand the run.
+- [ ] **≥ €3 on BulkGate, ≥ €4 on BudgetSMS, ≥ $5 on Twilio**, so a retried round does not strand the run. `derived` at the 2026-12-02 rates above, per provider: 39 segments for three rounds (15 + 12 + 12), one failure probe, and one retried round 1 (15 segments, the dearest round). BulkGate 55 × €0.0311 = €1.71. BudgetSMS, worst case with every LMT send at €0.077: 19 × 0.077 + 36 × 0.045 = €3.08. Twilio 55 × $0.0801 = $4.41. The run alone is €5.37–€6.09 in total, €6.51 worst case (LMT at MNC 10, EUR/USD 1.0); the arithmetic is in `services/api/scripts/sms-bakeoff.ts`'s header.
 
 ## Steps
 
@@ -75,8 +99,11 @@ within ~10 minutes of each round, while it is still obvious which message was wh
 | 9 | Re-open the three pricing pages | browser | Row 12, with today's date. §4.1's rates are `observed 2026-08-14` and #137 says they move |
 
 **Probe order inside every round: OTP first.** If credit runs out mid-round, the criterion that
-survives is the one on the login path — which is what #137 is protecting. The 2-segment probes are
-the encoding test and can be re-run; a missing OTP result makes the whole round uninformative.
+survives is the one on the login path — which is what #137 is protecting. The other probes are the
+encoding and concatenation tests and can be re-run; a missing OTP result makes the whole round
+uninformative. Since #136 shortened the templates, `otp_code`, `driver_assigned_lv` and
+`driver_assigned_ru` are each 1 segment; the 2-segment probe is `driver_assigned_lv_2seg`, sent in
+every round.
 
 ### Raw run log
 
