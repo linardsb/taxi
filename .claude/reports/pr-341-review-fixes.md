@@ -57,7 +57,19 @@ Each phrase grepped over `packages services db apps docs`, the plan, the #317 re
 | `status = 'completed' ORDER BY` | none | fixed |
 | `pays by SMS link` | `en.ts:175` (the string itself), `hetzner-deploy.md:1090` (the new L5 row), plan, report, PR body `:10` | describes the shipped line, not a promise |
 
-The PR body has no figure or guarantee touched by these fixes.
+PR body: its commit count ("There are 6", re-observed by the review) went stale with the fixes commit.
+`git log --oneline 0a7e41f..HEAD | wc -l` → 8 after this report's own commit (`observed`); the body now says 8 and adds a
+line that the gate was re-run on the fixes with identical counts. No other body figure depends on the commit list.
+
+Plan E1 docs grep, against the fixed tree:
+`grep -rnE '\bcash\b' services/api/CLAUDE.md apps/rider/CLAUDE.md .claude/references/dispatch-strategies.md docs/runbooks/ | grep -v '#317'`
+→ one hit, `hetzner-deploy.md:377` (0019's own description, pre-existing). The first draft of L2's step 0 put `cash` on
+two lines without "#317"; it was rewrapped so each carries it.
+
+## Deviation from piv-commit
+
+`piv-commit` step 1 soft-resets a `wip:` HEAD. `4193a94` (`wip: … review fixes`) was kept: it was already pushed as the
+PR head, and folding it into the fixes commit would need a force-push.
 
 ## Validation
 
