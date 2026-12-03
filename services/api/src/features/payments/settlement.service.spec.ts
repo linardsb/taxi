@@ -251,8 +251,8 @@ describe('SettlementService.settle', () => {
       // inside the transaction instead would fail closed only after the money
       // had already moved — the `write_failed` hazard, manufactured on purpose.
       expect(transactionsOpened()).toBe(0);
-      // The refusal names the ride and the reason (#70) — without this line the
-      // reconciliation query surfaces the stuck ride and nothing says why.
+      // The refusal names the ride and the reason (#70). The reconciliation
+      // query keeps only card rides, so without this line nothing records it.
       expect(logged).toHaveBeenCalledWith(
         expect.objectContaining({
           event: 'payment.settlement.refused',
