@@ -323,9 +323,11 @@ export class SettlementService {
   }
 
   /**
-   * The two 409 refusals that leave a completed ride visibly stuck (#70):
-   * the reconciliation query in the barrel surfaces the ride, and this line
-   * is what says why. WARN, not debug like `logRejected` — those two causes
+   * The two 409 refusals that leave a completed ride unsettled (#70): for
+   * `payment_instrument_missing` the reconciliation query in the barrel
+   * surfaces the ride and this line says why; a `payment_method_unsupported`
+   * ride is a pre-#317 record the query leaves out on purpose, so this line
+   * is the only trace. WARN, not debug like `logRejected` — those two causes
    * are benign idempotency outcomes; these mean settling CANNOT succeed
    * until something changes (#17 enrolls the rider's card; a future flow
    * settles `balance`). The rider's customerRef/instrumentRef are never

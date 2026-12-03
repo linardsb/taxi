@@ -408,8 +408,8 @@ export function assertRideSplitConsistent(ride: Ride): void {
  * The `PATCH /rides/:rideId/payment-method` body (#11).
  *
  * Lives here rather than beside the controller — unlike #10's local
- * `forceAssignBodySchema` — because it had a named cross-surface consumer
- * when written (#17's rider app). No client sends it since #317; kept for the
+ * `forceAssignBodySchema` — because #17's rider app was its planned
+ * cross-surface consumer. No client has ever sent it; kept for the
  * status-based lock.
  *
  * Narrowed to `BOOKABLE_PAYMENT_METHODS` so this route can never write a
