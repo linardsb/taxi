@@ -32,7 +32,7 @@ Search `payment.settlement.*` events for the rideId. Three shapes:
 | `payment.settlement.write_failed` | **The charge succeeded and the database write rolled back.** The event carries `rideId` and `providerRef` (the `pi_…` id) together — this is the one log line that ties the ride to the PaymentIntent, because the rollback set `rides.payment_provider_ref` back to NULL. | § 3 |
 | `payment.stripe.charge_failed`, `reason: declined` | The rider must act (card refused, or SCA). Not recoverable from our side; the 402 told the driver the truth. | stop |
 | `payment.stripe.charge_failed`, `reason: provider_error` | Transient. **Careful: a NULL `providerRef` here does NOT mean no charge landed** — a connection cut after Stripe took the money surfaces as `StripeConnectionError` with no response body, so there is no intent id to log. Treat it like `write_failed`. | § 3 |
-| nothing at all | One of the refusal exits that never reaches the provider — #70 tabulates them (`payment_instrument_missing` and `payment_method_unsupported` are the two that bite). No money moved; fix the cause, then settle. A pre-#317 cash ride answers 409 `payment_method_unsupported` forever: it is a protected record and stays `completed`. | § 3 |
+| nothing at all | One of the refusal exits that never reaches the provider — #70 tabulates them (`payment_instrument_missing` and `payment_method_unsupported` are the two that bite). No money moved; fix the cause, then settle. A pre-#317 cash ride answers 409 `payment_method_unsupported` forever: it is a protected record and stays `completed`. | § 3; stop for a pre-#317 ride on `payment_method_unsupported` |
 
 ## 3 · Pick the recovery path
 

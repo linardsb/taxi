@@ -72,8 +72,10 @@
  *   tabulates them (no count here: the table is the one place worth keeping
  *   exact). The exceptions, since #70, are `payment_method_unsupported` and
  *   `payment_instrument_missing`, the two that bite: each now logs a
- *   warn-level `payment.settlement.refused` carrying the rideId and cause,
- *   so the query above surfaces the stuck ride and the log says why. The
+ *   warn-level `payment.settlement.refused` carrying the rideId and cause.
+ *   For `payment_instrument_missing` the query above surfaces the stuck ride
+ *   and the log says why; a `payment_method_unsupported` ride is a pre-#317
+ *   record the query leaves out on purpose, so only the log shows it. The
  *   benign `already_settled` exit keeps its debug-level
  *   `payment.settlement.rejected`, as it did before #70. The rest are
  *   silent on purpose: the request-shape guards (404 / 403 /

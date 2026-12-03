@@ -378,12 +378,13 @@ not scanned or rewritten), then refuses to finish while any cash ride is still
 in flight, because such a ride could never change status again under the
 CHECK. No SQL is run on the box by hand:
 
-0. Ship the rider build first, or accept 400s from old builds.
-   A pre-#317 rider build books with `cash` by default (`booking-draft.ts:44`
-   at `0a7e41f`), which this API refuses with 400. A post-#317 build sends
-   `card`, which the old API also accepts: `BOOKABLE_PAYMENT_METHODS`
-   pre-#317 was `['cash', 'card']` (`0a7e41f`, `observed` with `git show`),
-   so rider-first is safe.
+0. Ship the rider build first, so the new build works against both APIs.
+   A post-#317 build sends `card`, which the old API also accepts:
+   `BOOKABLE_PAYMENT_METHODS` pre-#317 was `['cash', 'card']` (`0a7e41f`,
+   `observed` with `git show`). Shipping first does not stop the 400s: any
+   device still on a pre-#317 build books with `cash` by default
+   (`booking-draft.ts:44` at `0a7e41f`) and gets a 400 on booking once this
+   deploy lands, in either order. There is no forced-update gate.
 1. Back up (§6) and note the time.
 2. Deploy (above).
 3. If the deploy fails with `cash_rides_in_flight: <ride ids>`, the whole
