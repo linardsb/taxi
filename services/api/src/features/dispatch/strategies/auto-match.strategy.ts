@@ -27,7 +27,7 @@ export class AutoMatchStrategy implements DispatchStrategy {
    * Uses the `DispatchContext` for the debt limit ONLY — proximity mode still
    * has no use for the zone. The limit cannot be dropped the way `geozoneId`
    * is: eligibility is shared with the queue strategy through `toCandidates`,
-   * and a mode that quietly kept the old `< 0` rule would block cash-carrying
+   * and a mode that quietly kept the old `< 0` rule would block indebted
    * drivers under auto-match and not under queue mode (#12).
    */
   async findCandidates(

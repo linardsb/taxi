@@ -30,7 +30,7 @@ export const driverProfileSchema = z.object({
    */
   fleetId: z.string().uuid().nullable().default(null),
   rating: z.number().min(1).max(5).optional(),
-  /** Net balance in cents; cash-ride commission nets against card earnings. Negative blocks new rides. */
+  /** Net balance in cents. Below `-driverDebtLimitCents` blocks new rides; only debt carried from pre-#317 rides can get there, since on card-only a balance only rises (#325). */
   balanceCents: centsSchema.default(0),
   /**
    * Per-driver commission override set by admin (#20) — e.g. Atis's evidenced

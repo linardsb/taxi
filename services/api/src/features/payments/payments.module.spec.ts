@@ -39,9 +39,9 @@ describe('paymentsProviderFactory', () => {
   });
 
   it('binds the refusing provider in production with no key, and does not throw (expected — #13)', () => {
-    // The cash-only pilot: no SIA, no Stripe key, and cash never reaches the
-    // seam. Refusing card charges is the correct production posture; throwing
-    // at boot blocked every deploy for a rail the pilot does not use.
+    // Until #321 there is no card rail in production: no SIA, no Stripe key.
+    // Refusing card charges is the correct production posture; throwing at
+    // boot blocked every deploy for a rail that does not exist yet.
     const provider = paymentsProviderFactory(env('production'), null);
 
     expect(provider).toBeInstanceOf(CardPaymentsDisabledProvider);

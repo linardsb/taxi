@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react-native';
-import { MESSAGES, type MessageKey } from '@taxi/shared';
+import { formatMessage, MESSAGES, type MessageKey } from '@taxi/shared';
 import { StyleSheet } from 'react-native';
 import { Button } from '@/components';
-import { PaymentChips } from './payment-chips';
+import { PaymentLine } from './payment-line';
 
 /**
  * The sweep. Every property in the plan's accessibility spec is asserted
@@ -19,12 +19,13 @@ describe('accessibility properties', () => {
       ).minHeight,
     ).toBeGreaterThanOrEqual(44);
 
-    await render(<PaymentChips value="cash" onChange={() => undefined} />);
-    for (const chip of screen.getAllByRole('radio')) {
-      const style = StyleSheet.flatten(chip.props.style);
-      expect(style.minHeight).toBeGreaterThanOrEqual(44);
-      expect(style.minWidth).toBeGreaterThanOrEqual(44);
-    }
+    // The payment line is a statement, not a control (#317): nothing to tap,
+    // so no 44 px target applies. It must read as one labelled node instead.
+    await render(<PaymentLine />);
+    expect(
+      screen.getByLabelText(formatMessage('lv', 'rider.book.payment_a11y')),
+    ).toBeTruthy();
+    expect(screen.queryByRole('radio')).toBeNull();
   });
 
   it('a disabled control says so on accessibilityState, not by colour alone (property 3)', async () => {

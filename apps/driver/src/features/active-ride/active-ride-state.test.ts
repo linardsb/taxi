@@ -30,12 +30,12 @@ const ride = (over: Partial<DriverRide> = {}): DriverRide =>
     status: 'accepted',
     riderId: '99999999-8888-4777-8666-555555555555',
     driverId: ME,
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
     request: {
       riderId: '99999999-8888-4777-8666-555555555555',
       pickup: { location: { lat: 56.95, lng: 24.11 }, address: 'Brīvības 1' },
       destination: { location: { lat: 56.97, lng: 24.18 }, address: 'Teika' },
-      paymentMethod: 'cash',
+      paymentMethod: 'card',
     },
     quote: {
       model: 'upfront_fixed',
@@ -101,7 +101,7 @@ describe('decide — open and load', () => {
     const opened = decide(initialActiveRide, {
       type: 'open',
       rideId: RIDE_ID,
-      expectedPaymentMethod: 'cash',
+      expectedPaymentMethod: 'balance',
     }).state;
 
     const first = decide(opened, {
@@ -129,7 +129,7 @@ describe('decide — open and load', () => {
     const withExpectation = decide(initialActiveRide, {
       type: 'open',
       rideId: RIDE_ID,
-      expectedPaymentMethod: 'cash',
+      expectedPaymentMethod: 'card',
     }).state;
     expect(
       decide(withExpectation, { type: 'loaded', ride: ride() }).state.notice,

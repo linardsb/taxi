@@ -52,18 +52,21 @@
  *   --round N     labels the round, so three passes across a day stay apart.
  *
  * DERIVED SPEND, and its rates expire. Per provider, across 3 operators:
- * OTP (1 segment) × 3 rounds × 3 operators = 9; LV `driver_assigned`
- * (2 segments) × 3 rounds × 3 operators = 18; RU `driver_assigned`
- * (2 segments) × 1 round × 3 operators = 6 — 33 segments each. At §4.1's
- * `observed 2026-08-14` rates: BulkGate 33 × €0.0311 = €1.03, BudgetSMS
- * 33 × €0.045 = €1.49, Twilio 33 × $0.0715 = $2.36, which is €1.82 at an
- * EUR/USD of 1.3 and €2.36 at 1.0 (§4.1's range, chosen to avoid pinning an
- * FX rate). TOTAL €4.33–€4.87, `derived`, assuming exactly those three
- * rounds, those three probes, and those rates. One invalid-`to` failure probe
+ * round 1 is OTP (1 segment) + LV `driver_assigned` (1) + LV
+ * `driver_assigned_lv_2seg` (2) + RU `driver_assigned` (1) = 5 segments × 3
+ * operators = 15; rounds 2 and 3 drop the RU probe, so 4 × 3 = 12 each — 39
+ * segments each in 30 sends. At the vendors' LV pages, `vendor docs` read
+ * 2026-12-02: BulkGate 39 × €0.0311 = €1.21; BudgetSMS 39 × €0.045 = €1.76,
+ * or €2.17 if every LMT send bills as MNC 10 at €0.077 (13 × 0.077 + 26 ×
+ * 0.045); Twilio 39 × $0.0801 = $3.12, which is €2.40 at an EUR/USD of 1.3
+ * and €3.12 at 1.0 (§4.1's range, chosen to avoid pinning an FX rate).
+ * TOTAL €5.37–€6.09 with BudgetSMS at €0.045, and €6.51 in the worst case
+ * (LMT at MNC 10 and EUR/USD 1.0), `derived`, assuming exactly those three
+ * rounds, those four probes, and those rates. One invalid-`to` failure probe
  * per provider is an allowance ON TOP: free on BudgetSMS by spec V2.7 §2, and
- * `expected` free on the other two but NOT SOURCED, so budget €0.15 worst
- * case (€0.0311 + €0.045 + $0.0715 at FX 1.0). #137 says rates move and
- * instructs re-observing them at bake-off time — this figure is not a quote.
+ * `expected` free on the other two but NOT SOURCED, so budget €0.19 worst
+ * case (€0.0311 + €0.077 + $0.0801 at FX 1.0). Row 12 re-reads the rates on
+ * the run day — this figure is not a quote.
  *
  * NOT A TEST. It does not run under jest and asserts nothing in CI. It is a
  * manual Level 4 instrument, held to `typecheck` and `lint` so it cannot rot,
@@ -72,16 +75,19 @@
  * RUN CEILING: OUR OWN limiter is not the ceiling — nothing here touches
  * `OTP_MAX_REQUESTS_PER_HOUR`, because no OTP is requested; the script calls
  * `send()` with a fixed illustrative code. The VENDORS' throttles are a
- * separate question and are NOT SOURCED here: round 1 fires 9 sends per vendor
- * back to back — 27 across the three accounts — and a vendor 429 mid-round
- * would arrive as an `ERR` row indistinguishable from a delivery failure in
- * row 8. (9 is the number any one vendor's throttle sees.) Otherwise the
- * ceiling is vendor credit. Three full rounds is what the funding above
- * assumes. A fourth costs another €1.18–€1.33, `derived` — 9 segments per
- * provider, not 11: a round after the first is OTP (1 segment) + LV
- * `driver_assigned` (2), since the RU probe is `onlyRound: 1`. Same rates and
- * same EUR/USD 1.3–1.0 range as the total above, and totalled from unrounded
- * components the same way.
+ * separate question and are NOT SOURCED here: round 1 fires 12 sends per
+ * vendor back to back — 36 across the three accounts — and a vendor 429
+ * mid-round would arrive as an `ERR` row indistinguishable from a delivery
+ * failure in row 8. (12 is the number any one vendor's throttle sees.)
+ * Otherwise the ceiling is vendor credit. Three full rounds is what the
+ * funding above assumes. A fourth costs another €1.65–€1.87, €2.00 worst
+ * case (LMT at MNC 10, EUR/USD 1.0), `derived` — 12
+ * segments per provider, not 15: a round after the first is OTP (1) + LV
+ * `driver_assigned` (1) + LV `driver_assigned_lv_2seg` (2), since the RU probe
+ * is `onlyRound: 1`. BulkGate 12 × €0.0311 + BudgetSMS 12 × €0.045 + Twilio
+ * 12 × $0.0801 at EUR/USD 1.3–1.0, totalled from unrounded components. Worst
+ * case: BudgetSMS 4 × €0.077 + 8 × €0.045 = €0.668 (one LMT segment per probe
+ * at MNC 10), so 0.3732 + 0.668 + 0.9612 = €2.00.
  *
  * Run:  pnpm --filter @taxi/api sms:bakeoff [--confirm] [--testsms] [--round N]
  *       (no `--` separator — pnpm 10 forwards it literally as an argument.
@@ -131,10 +137,14 @@ Required in the environment (E.164, one handset each):
 Credentials come from the usual groups — TWILIO_*, BULKGATE_*, BUDGETSMS_* —
 and a provider whose group is absent is skipped by name, not silently.`;
 
-/** §4.1, `observed` 2026-08-14. Re-observe at bake-off time (#137). */
-const RATES_OBSERVED_ON = '2026-08-14';
+/**
+ * The vendors' LV pricing pages, `vendor docs` read 2026-12-02. BudgetSMS is
+ * its €0.045 LMT/Tele2/Bite rate; its second LMT entry (MNC 10, €0.077) is
+ * not modelled here. Row 12 re-reads all three on the run day (#137).
+ */
+const RATES_READ_ON = '2026-12-02';
 const RATE_EUR_PER_SEGMENT = { bulkgate: 0.0311, budgetsms: 0.045 } as const;
-const RATE_USD_PER_SEGMENT_TWILIO = 0.0715;
+const RATE_USD_PER_SEGMENT_TWILIO = 0.0801;
 /**
  * §4.1's range, used so no FX rate has to be pinned. USD PER EUR — 1 EUR buys
  * 1.3 USD at one end and 1.0 at the other, which is why `costLabel` DIVIDES a
@@ -152,6 +162,21 @@ const PROBE_PARAMS = {
   plate: 'LV-1234',
   eta: '7',
   link: 'https://sakta.lv/t/abc123',
+} as const;
+
+/**
+ * PROBE_PARAMS with a Checkout-shaped link (#324's planned pay-link SMS will
+ * carry one; this probe is its shape, not a size estimate for it),
+ * long enough to force the LV body into UCS-2's two-segment range, 71-134
+ * characters (one segment holds 70; concatenated ones hold 67, 2 × 67 = 134).
+ * #136 shortened the templates until every other probe fits one segment, so
+ * without this the bake-off measures no concatenation, no 2-segment latency
+ * and no multi-part BulkGate `part_id` array (scorecard rows 7, 10, 11).
+ * `PROBE_PARAMS` itself stays short: that is the production shape.
+ */
+const PROBE_PARAMS_2SEG = {
+  ...PROBE_PARAMS,
+  link: 'https://checkout.stripe.com/c/pay/cs_test_a1B2c3D4e5F6g7H8i9J0k',
 } as const;
 
 type ProviderKind = 'twilio' | 'bulkgate' | 'budgetsms';
@@ -292,8 +317,9 @@ async function run(opts: {
   const probes: Probe[] = [
     // OTP FIRST, in every round. If credit runs out mid-round the criterion
     // that survives is the one on the login path, which is what #137 is
-    // protecting. The 2-segment probes are the encoding test and can be
-    // re-run; a missing OTP result makes the whole round uninformative.
+    // protecting. The other probes are the encoding and concatenation tests
+    // and can be re-run; a missing OTP result makes the whole round
+    // uninformative.
     {
       label: 'otp_code',
       body: formatMessage('lv', 'sms.otp_code', { code: OTP_CODE }),
@@ -301,6 +327,11 @@ async function run(opts: {
     {
       label: 'driver_assigned_lv',
       body: formatMessage('lv', 'sms.driver_assigned', PROBE_PARAMS),
+    },
+    {
+      // Every round: row 10 is a median across rounds.
+      label: 'driver_assigned_lv_2seg',
+      body: formatMessage('lv', 'sms.driver_assigned', PROBE_PARAMS_2SEG),
     },
     {
       // Cyrillic is always UCS-2 (§4.2) and can route differently from
@@ -546,7 +577,7 @@ function printPlan(args: {
 
   console.log(`\n## Spend, this invocation (derived)`);
   console.log(
-    `${totalSegments} segments total. Rates are §4.1's, \`observed ${RATES_OBSERVED_ON}\` — #137 says re-observe them at bake-off time, so this is not a quote.`,
+    `${totalSegments} segments total. Rates are the vendors' LV pages, \`vendor docs ${RATES_READ_ON}\` — row 12 re-reads them on the run day, so this is not a quote.`,
   );
   for (const { kind } of available) {
     const segments = probes.reduce((n, p) => n + segmentsFor(p.body) * 3, 0);

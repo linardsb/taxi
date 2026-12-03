@@ -45,7 +45,7 @@ export function EarningsScreen() {
         )}
       </View>
       {last?.split ? (
-        <Receipt split={last.split} paymentMethod={last.paymentMethod} />
+        <Receipt split={last.split} />
       ) : (
         <Text style={styles.empty} testID="earnings-empty">
           {t('driver.earnings.none_yet')}

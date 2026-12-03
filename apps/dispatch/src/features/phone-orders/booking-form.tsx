@@ -132,45 +132,14 @@ export function BookingForm({
           />
         </div>
 
-        <fieldset
-          style={{
-            display: 'flex',
-            gap: 'var(--spacing-sm)',
-            border: 'none',
-            margin: 0,
-            padding: 0,
-          }}
-        >
-          <legend style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600 }}>
+        <div>
+          <div style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600 }}>
             {formatMessage(LANG, 'console.payment_method')}
-          </legend>
-          {(['cash', 'card'] as const).map((method) => (
-            <label
-              key={method}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 'var(--spacing-xs)',
-                minHeight: 44,
-                fontSize: 'var(--font-size-sm)',
-              }}
-            >
-              <input
-                type="radio"
-                name="payment-method"
-                value={method}
-                checked={form.draft.paymentMethod === method}
-                onChange={() => form.setPaymentMethod(method)}
-              />
-              {formatMessage(
-                LANG,
-                method === 'cash'
-                  ? 'console.payment_cash'
-                  : 'console.payment_card',
-              )}
-            </label>
-          ))}
-        </fieldset>
+          </div>
+          <p style={{ margin: 0, fontSize: 'var(--font-size-sm)' }}>
+            {formatMessage(LANG, 'console.payment_card_sms')}
+          </p>
+        </div>
 
         {/* The caller's pickup opt-ins (#275). Each hint is the box's
             accessible description, so a screen reader speaks what the caller

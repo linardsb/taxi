@@ -613,7 +613,7 @@ async function main(): Promise<void> {
       body: {
         pickup: CENTRE_PICKUP,
         destination: DESTINATION,
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
       },
     });
     if (created.status !== 201) {

@@ -95,7 +95,7 @@ export function offerCardProps(
     km: km === null ? '—' : km.toFixed(1),
   });
   const trip = tripLabel(offer, t);
-  const payment = paymentMethodLabel(pending.paymentMethod, t);
+  const payment = paymentMethodLabel(t);
   const queue = queueLabel(state.queue, t);
   return {
     fare: t('driver.offer.fare', { amount: fare }),
@@ -115,7 +115,7 @@ export function offerCardProps(
     // sighted driver reads rather than restating three of them — the payment
     // method above all, which is the field `ride:offer` carries it for. The
     // accept instruction is appended LAST so nobody is told to tap before
-    // hearing whether the fare is cash. Glance mode hides the addresses
+    // hearing how the fare is paid. Glance mode hides the addresses
     // visually only; audio keeps them, because speed is not blindness.
     //
     // No `seconds` in here (#263): a name that changes every tick fires a

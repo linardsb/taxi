@@ -98,7 +98,7 @@ const wire = (
     },
     split: splitFare(1240, { pct: 15, source: 'platform_base' }),
     trip: null,
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
     ...over,
   };
 };
@@ -185,7 +185,7 @@ describe('OffersProvider (#15)', () => {
     mockRequest.mockResolvedValueOnce({ rideId: RIDE_ID });
     await fireEvent.press(screen.getByTestId('offer-accept'));
 
-    await waitFor(() => expect(mockOpen).toHaveBeenCalledWith(RIDE_ID, 'cash'));
+    await waitFor(() => expect(mockOpen).toHaveBeenCalledWith(RIDE_ID, 'card'));
     expect(mockRequest).toHaveBeenCalledWith(
       'POST',
       `/dispatch/offers/${OFFER_ID}/accept`,

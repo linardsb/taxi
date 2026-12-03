@@ -29,7 +29,7 @@ const BODY = {
     pickupPin: false,
     announceArrival: false,
   },
-  paymentMethod: 'cash',
+  paymentMethod: 'card',
   vehicleCount: 1,
 } as unknown as DispatcherBookingBody;
 

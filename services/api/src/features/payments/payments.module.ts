@@ -36,9 +36,13 @@ export function stripeClientFactory(env: Env): StripeClient | null {
  * reconciliation rather than at the failure. That stays true, and the stub
  * still never binds in production.
  *
- * What changed (#13): the pilot is cash-only — no SIA, so no Stripe key can
- * exist — and cash rides never reach this seam, so "no card rail" is a
- * legitimate production posture where "pretend to charge" is not.
+ * What changed (#13): no SIA, so no Stripe key can exist. Until #321 there is
+ * no card rail in production. While no rider has a card enrolled (#17),
+ * settlement stops at 409 `payment_instrument_missing` before reaching this
+ * provider; once one has, this provider refuses. Either way a completed ride
+ * stays `completed` with a `payment.settlement.*` log line, instead of
+ * pretending to charge: "no card rail" is a legitimate
+ * production posture where "pretend to charge" is not.
  * `CardPaymentsDisabledProvider` answers `ok: false` to every card charge and
  * moves nothing, so a card settlement fails closed instead of the deploy
  * failing at boot. When the SIA exists, setting `STRIPE_SECRET_KEY` binds

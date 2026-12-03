@@ -20,8 +20,9 @@ export interface PreferenceSwitchProps {
  * read a second time. An accent outline while focused, as `NameRow` (PR #293
  * F3): an outline, so nothing reflows.
  *
- * A flip does NOT rotate the booking's idempotency key, like payment
- * (`booking-draft.ts` rule 2): a lost response, a flip, then a retry replays
+ * A flip does NOT rotate the booking's idempotency key: the key covers the
+ * booking attempt, and a new one is minted for a corridor change
+ * (`booking-draft.ts` rule 1). A lost response, a flip, then a retry replays
  * the ride as first booked. Callers pass `enabled={loaded && !busy}`, which
  * narrows that to a lost response.
  */

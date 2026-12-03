@@ -14,7 +14,7 @@ describe('Receipt (#15)', () => {
     const split = splitFare(1240, { pct: 15, source: 'platform_base' });
     expect(split.commissionCents + split.driverNetCents).toBe(split.totalCents);
 
-    await render(<Receipt split={split} paymentMethod="cash" />);
+    await render(<Receipt split={split} />);
 
     expect(screen.getByTestId('receipt-paid').props.children).toBe(
       t('driver.earnings.receipt_paid', {
@@ -33,7 +33,7 @@ describe('Receipt (#15)', () => {
       }),
     );
     expect(screen.getByTestId('receipt-method').props.children).toBe(
-      t('driver.ride.payment', { method: t('driver.offer.payment_cash') }),
+      t('driver.ride.payment', { method: t('driver.offer.payment_card') }),
     );
     expect(screen.getByTestId('receipt').props.accessibilityRole).toBe(
       'summary',
@@ -42,7 +42,7 @@ describe('Receipt (#15)', () => {
 
   it('a 0% override renders «€0.00 (0%)» and the full fare as net (edge)', async () => {
     const split = splitFare(1240, { pct: 0, source: 'driver_override' });
-    await render(<Receipt split={split} paymentMethod="card" />);
+    await render(<Receipt split={split} />);
     expect(screen.getByTestId('receipt-commission').props.children).toBe(
       t('driver.earnings.receipt_commission', { amount: '€0.00', pct: 0 }),
     );

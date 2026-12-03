@@ -1,4 +1,8 @@
-import type { AddressPoint, AddressSuggestion } from '@taxi/shared';
+import {
+  formatMessage,
+  type AddressPoint,
+  type AddressSuggestion,
+} from '@taxi/shared';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BOOKING_DRAFT_STORAGE_KEY } from '@/features/auth';
@@ -94,7 +98,7 @@ describe('BookingForm', () => {
     expect(body.callerPhone).toBe('+37129999000');
     expect(body.pickup).toEqual(PICKUP);
     expect(body.destination).toEqual(DESTINATION);
-    expect(body.paymentMethod).toBe('cash');
+    expect(body.paymentMethod).toBe('card');
     // Never a riderId: the dispatcher names the phone that rang, and the
     // server resolves who that is.
     expect(body).not.toHaveProperty('riderId');
@@ -103,6 +107,15 @@ describe('BookingForm', () => {
     await waitFor(() =>
       expect(screen.getByText('Pasūtījums izveidots')).toBeInTheDocument(),
     );
+  });
+
+  it('shows the card line and offers no payment choice (expected — #317)', () => {
+    render(<BookingForm offline={false} onClose={vi.fn()} />);
+
+    expect(
+      screen.getByText(formatMessage('lv', 'console.payment_card_sms')),
+    ).toBeInTheDocument();
+    expect(screen.queryAllByRole('radio')).toEqual([]);
   });
 
   it('keeps the tab order the caller speaks in (expected — F2.4)', () => {
@@ -121,7 +134,7 @@ describe('BookingForm', () => {
     const order = fields.map((field) =>
       field.getAttribute('role') === 'combobox' ? 'combobox' : field.id,
     );
-    // phone → caller name → pickup → destination → (payment radios) →
+    // phone → caller name → pickup → destination →
     // options (#275) → note, which is the order a caller speaks in (F2.4).
     expect(order).toEqual([
       'booking-phone',
@@ -224,6 +237,10 @@ describe('BookingForm', () => {
           resolvedAtMs: null,
         },
         note: 'zvana no bāra',
+        // Deliberately still here: this is the draft a dispatcher saved BEFORE
+        // #317, when the form carried a payment method. The draft schema no
+        // longer has the field, so it is stripped and the half-taken order
+        // still loads (plan D3).
         paymentMethod: 'cash',
         prefilledFrom: null,
       }),

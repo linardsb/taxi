@@ -22,7 +22,7 @@ const card = (over: Partial<OfferCardProps> = {}): OfferCardProps => ({
   eta: t('driver.offer.eta', { minutes: 5, km: '1.0' }),
   trip: t('driver.offer.trip', { minutes: 18, km: '11.7', rate: '€0.90' }),
   km: 1,
-  payment: t('driver.offer.payment_cash'),
+  payment: t('driver.offer.payment_card'),
   countdown: t('driver.offer.countdown', { seconds: 18 }),
   glance: false,
   queue: null,
@@ -59,7 +59,7 @@ describe('OfferCard (#15)', () => {
     // The fare, the net line and the payment pill are all above the fold.
     expect(screen.getByTestId('offer-fare').props.children).toBe(card().fare);
     expect(screen.getByText(card().youKeep)).toBeTruthy();
-    expect(screen.getByText(t('driver.offer.payment_cash'))).toBeTruthy();
+    expect(screen.getByText(t('driver.offer.payment_card'))).toBeTruthy();
   });
 
   it('shows the trip line under the destination (#260, expected)', async () => {

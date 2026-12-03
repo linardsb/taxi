@@ -132,7 +132,7 @@ describe('drivers (integration)', () => {
           riderId: rider.user.id,
           driverId,
           request: {},
-          paymentMethod: 'cash',
+          paymentMethod: 'card',
           category: 'standard',
         })
         .returning({ id: rides.id });
@@ -592,7 +592,7 @@ describe('drivers (integration)', () => {
         riderId: rider.user.id,
         driverId: d.id,
         request: {}, // never parsed on this path
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         category: 'standard',
       })
       .returning({ id: rides.id });
@@ -633,7 +633,7 @@ describe('drivers (integration)', () => {
         riderId: rider.user.id,
         driverId: d.id,
         request: {},
-        paymentMethod: 'cash',
+        paymentMethod: 'card',
         category: 'standard',
       })
       .returning({ id: rides.id });

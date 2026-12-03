@@ -17,12 +17,8 @@ const DRIVER_ID = 'd0000000-0000-4000-8000-000000000001';
 const split = (totalCents: number, pct = 15): FareSplit =>
   splitFare(totalCents, { pct, source: 'platform_base' });
 
-const input = (
-  paymentMethod: 'cash' | 'card',
-  totalCents = 1_000,
-  pct = 15,
-): SettlementInput => ({
-  paymentMethod,
+const input = (totalCents = 1_000, pct = 15): SettlementInput => ({
+  paymentMethod: 'card',
   riderId: RIDER_ID,
   driverId: DRIVER_ID,
   split: split(totalCents, pct),
@@ -36,7 +32,7 @@ const forOwner = (entries: LedgerEntryDraft[], ownerType: string) =>
 
 describe('buildSettlementEntries', () => {
   it('posts a card ride as six entries: rider 0, driver +net, platform −net (expected)', () => {
-    const entries = buildSettlementEntries(input('card'));
+    const entries = buildSettlementEntries(input());
 
     expect(entries).toHaveLength(6);
     expect(sumOf(entries)).toBe(0);
@@ -59,48 +55,10 @@ describe('buildSettlementEntries', () => {
     expect(entries.filter((e) => e.ownerId === null)).toHaveLength(2);
   });
 
-  it('posts a cash ride as six entries: rider 0, driver −commission (expected)', () => {
-    const entries = buildSettlementEntries(input('cash'));
-
-    expect(entries).toHaveLength(6);
-    expect(sumOf(entries)).toBe(0);
-    expect(sumOf(forOwner(entries, 'rider'))).toBe(0);
-    // The driver already holds the passenger's €10, so all that is left between
-    // them and the platform is the commission they owe.
-    expect(sumOf(forOwner(entries, 'driver'))).toBe(-150);
-    expect(sumOf(forOwner(entries, 'platform'))).toBe(150);
-  });
-
-  it('differs between cash and card in exactly one pair — the collection (expected)', () => {
-    // THE structural property: a reconciliation read can ignore the payment
-    // method entirely, because everything except who collected is identical.
-    const strip = (entries: LedgerEntryDraft[]) =>
-      entries.filter((e) => !e.entryType.endsWith('_settlement'));
-
-    const card = buildSettlementEntries(input('card'));
-    const cash = buildSettlementEntries(input('cash'));
-
-    expect(strip(card)).toEqual(strip(cash));
-    expect(strip(card)).toHaveLength(4);
-
-    const collection = (entries: LedgerEntryDraft[]) =>
-      entries.filter((e) => e.entryType.endsWith('_settlement'));
-    expect(
-      collection(card)
-        .map((e) => e.ownerType)
-        .sort(),
-    ).toEqual(['platform', 'rider']);
-    expect(
-      collection(cash)
-        .map((e) => e.ownerType)
-        .sort(),
-    ).toEqual(['driver', 'rider']);
-  });
-
   it('writes the commission rows as ZERO rather than skipping them at 0% (edge)', () => {
     // The evidenced S6-7 pilot. A written zero proves the commission was
     // computed, and keeps the entry shape identical for every ride.
-    const entries = buildSettlementEntries(input('card', 1_000, 0));
+    const entries = buildSettlementEntries(input(1_000, 0));
 
     const commission = entries.filter((e) => e.entryType === 'commission');
     expect(commission).toHaveLength(2);
@@ -113,25 +71,17 @@ describe('buildSettlementEntries', () => {
   it('stays exact on a fare whose commission rounds (edge)', () => {
     // 15% of 999 is 149.85 → 150, so the net is 849 BY SUBTRACTION. Nothing
     // leaks, because `splitFare` derives the net rather than rounding it too.
-    const entries = buildSettlementEntries(input('cash', 999));
+    const entries = buildSettlementEntries(input(999));
 
     expect(sumOf(entries)).toBe(0);
     expect(sumOf(forOwner(entries, 'rider'))).toBe(0);
-    expect(sumOf(forOwner(entries, 'driver'))).toBe(-150);
+    expect(sumOf(forOwner(entries, 'driver'))).toBe(849);
   });
 
-  it.each([
-    [1, 'card'],
-    [7, 'cash'],
-    [350, 'card'],
-    [999, 'cash'],
-    [1_000, 'card'],
-    [12_345, 'cash'],
-    [1_000_000, 'card'],
-  ] as const)(
-    'balances to zero and nets the rider to zero for %i cents on %s (failure/invariant)',
-    (totalCents, method) => {
-      const entries = buildSettlementEntries(input(method, totalCents));
+  it.each([1, 7, 350, 999, 1_000, 12_345, 1_000_000])(
+    'balances to zero and nets the rider to zero for %i cents (failure/invariant)',
+    (totalCents) => {
+      const entries = buildSettlementEntries(input(totalCents));
 
       expect(sumOf(entries)).toBe(0);
       expect(sumOf(forOwner(entries, 'rider'))).toBe(0);
@@ -140,22 +90,18 @@ describe('buildSettlementEntries', () => {
 });
 
 describe('driverBalanceDelta', () => {
-  it('equals driverNetCents on card and −commissionCents on cash (failure/invariant)', () => {
+  it('equals driverNetCents (failure/invariant)', () => {
     // This is what makes `drivers.balance_cents == SUM(driver entries)` true by
     // construction rather than by two agreeing implementations.
-    const card = input('card');
-    const cash = input('cash');
+    const card = input();
 
     expect(driverBalanceDelta(buildSettlementEntries(card), DRIVER_ID)).toBe(
       card.split.driverNetCents,
     );
-    expect(driverBalanceDelta(buildSettlementEntries(cash), DRIVER_ID)).toBe(
-      -cash.split.commissionCents,
-    );
   });
 
   it('ignores rows belonging to another driver (edge)', () => {
-    const entries = buildSettlementEntries(input('card'));
+    const entries = buildSettlementEntries(input());
 
     expect(
       driverBalanceDelta(entries, 'd0000000-0000-4000-8000-000000000009'),

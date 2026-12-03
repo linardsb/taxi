@@ -47,8 +47,9 @@ function navTarget(ride: Ride) {
 
 /**
  * The ride from acceptance to the receipt (#15). One primary 56 px button —
- * whichever step `ride.status` allows — the payment method as a pill (the
- * OPERATIVE `ride.paymentMethod`, never the request snapshot), a one-time
+ * whichever step `ride.status` allows — the payment method as a pill (a
+ * constant card label from `paymentMethodLabel`, card being the only method
+ * since #317), a one-time
  * warning when it changed between the card and acceptance, nav hand-off to
  * Google Maps / Waze, and the ended views: released / cancelled → banner +
  * home; completed → the receipt + done.
@@ -94,10 +95,7 @@ export function ActiveRideScreen() {
               {t('driver.ride.completed_title')}
             </Text>
             {ended.ride.split ? (
-              <Receipt
-                split={ended.ride.split}
-                paymentMethod={ended.ride.paymentMethod}
-              />
+              <Receipt split={ended.ride.split} />
             ) : (
               // Completed but the split has not been read yet (Q5): offer the re-read.
               // Silent: the reducer's `completed_title` effect speaks it,
@@ -159,7 +157,7 @@ export function ActiveRideScreen() {
   const typedPin = pin.rideId === ride.id ? pin.text : '';
   const currentStep = stepFor(ride.status);
   const title = TITLE_KEY[ride.status] ?? 'driver.ride.title_accepted';
-  const method = paymentMethodLabel(ride.paymentMethod, t);
+  const method = paymentMethodLabel(t);
   // The client half of #261's windows: `step_done` moves `ride.status` without
   // a re-read, so the phone read at `arrived` is still in memory after
   // «Sākt braucienu». This gate on the SAME shared sets is what hides it.

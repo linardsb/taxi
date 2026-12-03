@@ -43,7 +43,7 @@ const pending = (
   const o = over.offer ?? offer();
   return {
     offer: o,
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
     receivedAtMs,
     durationMs: o.expiresAt.getTime() - o.sentAt.getTime(),
     source: 'socket',

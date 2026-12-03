@@ -90,7 +90,7 @@ describe('useBookRide', () => {
         body: {
           pickup: DRAFT.pickup,
           destination: DRAFT.dropoff,
-          paymentMethod: 'cash',
+          paymentMethod: 'card',
           options: { pickupPin: false, announceArrival: false },
         },
       }),

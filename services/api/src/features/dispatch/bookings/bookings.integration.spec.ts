@@ -35,7 +35,7 @@ const body = (callerPhone: string, over: Record<string, unknown> = {}) => ({
   callerPhone,
   pickup: PICKUP,
   destination: DESTINATION,
-  paymentMethod: 'cash',
+  paymentMethod: 'card',
   ...over,
 });
 
@@ -287,6 +287,22 @@ describe('POST /dispatch/bookings (#19)', () => {
       .send(body(p(16)));
 
     expect(res.status).toBe(403);
+  });
+
+  it('refuses a dispatcher booking paid in cash with 400 and writes no ride (failure — #317)', async () => {
+    const caller = p(40);
+
+    const res = await book(caller, randomUUID(), { paymentMethod: 'cash' });
+
+    expect(res.status).toBe(400);
+    expect((res.body as { message: string }).message).toBe('validation_failed');
+    // Refused at the wire, before any rider identity is minted, so there is no
+    // user for a ride to hang off and no rides row.
+    const minted = await ctx.db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.phone, caller));
+    expect(minted).toHaveLength(0);
   });
 
   it("keeps Dina's note out of every log when the ride insert fails (failure — #303 PR #304 H1)", async () => {

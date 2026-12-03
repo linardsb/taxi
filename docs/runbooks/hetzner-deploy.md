@@ -243,7 +243,7 @@ compose hostnames, so the database password lives in one place.
 | `SMS_PROVIDER` | `twilio` | **Required in production** (#137), in the same sense `PUSH_PROVIDER` is: `stub` — the schema default, and what an omitted line means — delivers nothing and logs OTP codes in full, so the factory refuses it at boot. The only thing that selects a provider: naming `twilio`, `bulkgate` or `budgetsms` binds that vendor and makes its whole credential group **required at boot**, and **a funded credential group does NOT bind on its own.** Selection, never failover — exactly one provider binds and there is no fallback to a second vendor. `auto` was retired: it meant "the `TWILIO_*` trio decides", which silently preferred Twilio over a candidate account somebody had just funded. To change vendors, §5.4. |
 | `BULKGATE_APPLICATION_ID`, `BULKGATE_APPLICATION_TOKEN`, `BULKGATE_SENDER_ID_VALUE` | omit | #137 bake-off candidate. **All three or none, in every environment.** Only reached with `SMS_PROVIDER=bulkgate`. Sender is `gText`/alphanumeric (`SaktaCab`) — never an E.164 number. |
 | `BUDGETSMS_USERNAME`, `BUDGETSMS_USERID`, `BUDGETSMS_HANDLE`, `BUDGETSMS_FROM` | omit | #137 bake-off candidate. **FOUR keys, not three — all or none.** `BUDGETSMS_HANDLE` is the API secret and `BUDGETSMS_USERID` is the numeric account id, not the username. The endpoint is GET-only, so the secret and every message body travel in the URL — row 16 of `docs/research/sms-bakeoff-scorecard.md`, and a decision to record before binding this in production. |
-| `STRIPE_SECRET_KEY` | **leave empty** | Cash-only pilot: no SIA, no key. Empty binds `CardPaymentsDisabledProvider`, which **refuses** every card charge (§9). A `sk_live_…` is refused at boot in every environment. |
+| `STRIPE_SECRET_KEY` | **leave empty** | No SIA, no key (the card rail lands in #321). Empty binds `CardPaymentsDisabledProvider`, which **refuses** every card charge (§9). A `sk_live_…` is refused at boot in every environment. |
 | `STRIPE_WEBHOOK_SECRET` | empty | Unused (no webhooks). |
 
 A template to copy:
@@ -359,6 +359,102 @@ box — `ssh` in and read `docker compose … logs api`).
 Migrations are **forward-only**: the runner applies what `db/migrations` holds
 and nothing undoes one. A migration that fails leaves the previous API running
 (the `up` never happens) — fix forward.
+
+#### Migration 0019 (#317) — the card-only CHECK
+
+```
+LIVE CHANGE
+Site / system:   Hetzner box, compose stack (api + Postgres)
+Target folder:   none — no files are written; the deploy workflow applies 0019
+Files written:   none
+Files never touched: .env, compose.prod.yml, Caddyfile
+Backup first:    BACKUP_RCLONE_REMOTE=r2crypt: scripts/backup-db.sh (note the time)
+Rollback:        none needed if 0019 refuses: the whole migration rolls back and the previous API keeps running (forward-only migrations, above)
+Check after:     api /health green; the deploy log has no `cash_rides_in_flight` line
+```
+
+0019 adds `rides_payment_method_not_cash_ck` as `NOT VALID` (existing rows are
+not scanned or rewritten), then refuses to finish while any cash ride is still
+in flight, because such a ride could never change status again under the
+CHECK. No SQL is run on the box by hand:
+
+0. Ship the rider build first, so the new build works against both APIs.
+   A post-#317 build sends `card`, which the old API also accepts:
+   `BOOKABLE_PAYMENT_METHODS` pre-#317 was `['cash', 'card']` (`0a7e41f`,
+   `observed` with `git show`). Shipping first does not stop the 400s: any
+   device still on a pre-#317 build books with `cash` by default
+   (`booking-draft.ts:44` at `0a7e41f`) and gets a 400 on booking once this
+   deploy lands, in either order. There is no forced-update gate.
+1. Back up (§6) and note the time.
+2. Deploy (above).
+3. If the deploy fails with `cash_rides_in_flight: <ride ids>`, the whole
+   migration has rolled back and the previous API is still running. Each named
+   ride must leave the guarded set: its driver finishes it in the driver app,
+   or you cancel it through the API (block below), then deploy again. The
+   dispatch console is not deployed (§9), so it cannot do this. The guard is
+   the check; nobody queries the live database.
+
+   **Finish or cancel.** All eight guarded statuses (`scheduled`, `requested`,
+   `offered`, `queued`, `accepted`, `arriving`, `arrived`, `in_progress`) have
+   an edge to `cancelled_by_dispatcher` in `ALLOWED_TRANSITIONS`
+   (`packages/shared/src/ride-state-machine.ts`), so a dispatcher or admin
+   token can cancel any of them. For `arrived` and `in_progress` (driver at
+   the pickup, or passenger aboard) let the driver finish instead: `completed`
+   is outside the guard, so a finished ride unblocks the deploy without a
+   cancel. Cancel the rest.
+
+   ```
+   LIVE CHANGE
+   Site / system:   api.<domain>, the running api container (the previous image)
+   Target folder:   none; one API call per ride id the deploy log names
+   Files written:   none
+   Files never touched: .env, compose.prod.yml, Caddyfile
+   Backup first:    the step-1 backup (note its time)
+   Rollback:        none. A cancel cannot be undone: `cancelled_by_*` has no
+                    outgoing edge in the state machine, and the rider and driver
+                    are notified at once. Restoring the step-1 backup is not an
+                    undo: it discards every write made since.
+   Check after:     each cancel answers {"ok":true}; deploy again and the log has
+                    no `cash_rides_in_flight` line
+   ```
+
+   a. Sign in. **Warning before you run it:** a phone the box does not know
+      gets a new `rider` row on verify, which is a live write that stays on
+      the box (`users.phone` is unique, so that number is then taken). Use
+      only the phone of an existing `dispatcher` or `admin` user. The
+      token carries the role stored on that row (an OTP sign-in never changes
+      a staff row's role); `role` in the request is required by the schema and
+      ignored for an existing user.
+
+      ```bash
+      curl -sS --fail-with-body -X POST https://api.<domain>/auth/otp/request \
+        -H 'content-type: application/json' -d '{"phone":"+371…","role":"rider"}'
+      curl -sS --fail-with-body -X POST https://api.<domain>/auth/otp/verify \
+        -H 'content-type: application/json' -d '{"phone":"+371…","code":"<6 digits>"}'
+      ```
+
+      Read `user.role` in the second answer. Unless it is `dispatcher` or
+      `admin`, stop: creating a staff row is a database write this step does
+      not cover. Otherwise copy `accessToken`.
+
+   b. Per ride id, `POST /rides/:rideId/cancel` (`ride-lifecycle.controller.ts`,
+      roles rider, driver, dispatcher, admin):
+
+      ```bash
+      curl -sS --fail-with-body -X POST https://api.<domain>/rides/<rideId>/cancel \
+        -H "authorization: Bearer <accessToken>" -H 'content-type: application/json' \
+        -d '{"reasonCode":"dispatcher_other","reasonText":"Ride cancelled by Sakta Cab"}'
+      ```
+
+      A dispatcher or admin cancel needs a `dispatcher_*` reason code (422
+      `cancel_reason_required` without one); `dispatcher_other` needs
+      `reasonText`, which is stored for good in `ride_events` and sent to the
+      rider, so keep it neutral. An admin token lands as
+      `cancelled_by_dispatcher`. 409 `ride_not_cancellable` means the ride has
+      already left the guarded set; move to the next id.
+
+   c. Deploy again. The previous API still accepts bookings from the old rider
+      app, so the redeploy may name new ride ids; repeat this step for them.
 
 The `Caddyfile` is bind-mounted and Caddy reads it at start only; `up` does
 not recreate a service because a mounted file's *content* changed. The
@@ -982,15 +1078,17 @@ On the box: `POST /rides/quote` with a rider token, then
 `dc logs api | grep -A4 route_fetched` — `distanceMeters` is the road figure.
 
 And one that must **not** be a boot failure: with `STRIPE_SECRET_KEY` empty,
-the API boots and a card settlement answers **502 `payment_provider_error`**,
-never 201 — see §9.
+the API boots and a card settlement answers **409 `payment_instrument_missing`**
+while no rider has a card enrolled (#17), and **502 `payment_provider_error`**
+once one has — never 201. See §9.
 
 ## 9 · Known-broken and accepted for this deploy
 
 | What | Why | Until |
 |---|---|---|
 | `/t/:token` links 404 | The dispatch app is not deployed; `PUBLIC_TRACKING_BASE_URL` had to be a real hostname because the schema refuses localhost | #18/#19 |
-| **Card rides cannot settle** | Cash-only pilot: `CardPaymentsDisabledProvider` answers every charge with `provider_error` / `card_payments_disabled`, so `POST /rides/:id/settle` on a card ride is a 502 and the ride stays `completed`. The payment method locks at acceptance, so it cannot be re-settled as cash. **Do not offer card at booking while the pilot is cash-only** — that is the rider app's and the console's to enforce (payments barrel, KNOWN GAPS). | the SIA + a Stripe key |
+| **No ride can settle** | Card-only since #317 and no card rail until #321: settle answers 409 `payment_instrument_missing` before reaching the provider, because no rider has a card enrolled (#17); once one has, `CardPaymentsDisabledProvider` refuses and settle answers 502 `payment_provider_error`. Rides stay `completed`, nothing is charged, and card rides settle once #321 lands; pre-#317 cash rides stay `completed` (settle refuses them with 409 `payment_method_unsupported`). | #321 |
+| Phone form promises an SMS pay link nothing sends | `console.payment_card_sms` ("Card — the caller pays by SMS link", LV/RU/EN) ships with #317; the link itself is #324. Harmless while the console is undeployed (row above). **Do not deploy the console before #324.** | #324 |
 | SMS reaches verified numbers only | Twilio trial | #137 |
 | Direct-to-IP requests bypass Cloudflare | §2.3 | before the pilot opens |
 | No uptime monitoring, no alerting | Uptime Kuma / GlitchTip are the intended €0 answers (architecture amendment) and are not installed here | when someone other than Linards needs to know it is down |

@@ -20,11 +20,13 @@ export interface LedgerEntryDraft {
 
 export interface SettlementInput {
   /**
-   * Only the two methods this ticket settles. `balance` and `corporate` are
-   * refused at the route with 409 `payment_method_unsupported`, so they cannot
-   * reach here — see the collection switch below for how they would land.
+   * Card is the only method settlement takes (#317). Every other method is
+   * refused by `SettlementService.settlementMethodOf` with 409
+   * `payment_method_unsupported` before any charge or write, so it cannot
+   * reach here — see `collectionPair` below for how `balance` and `corporate`
+   * would land.
    */
-  paymentMethod: 'cash' | 'card';
+  paymentMethod: 'card';
   riderId: string;
   driverId: string;
   split: FareSplit;
@@ -41,32 +43,30 @@ export interface SettlementInput {
  * `drivers.balance_cents`'s documented meaning, and holding it uniformly is
  * what makes the three facts below fall out:
  *
- *  1. THE FARE       — the driver earned it from the rider (both methods).
- *  2. THE COMMISSION — the driver owes it to the platform (both methods).
- *  3. THE COLLECTION — who physically took the passenger's money. The ONLY pair
- *     that differs: the driver at the kerb (cash) or the platform through
- *     Stripe (card).
+ *  1. THE FARE       — the driver earned it from the rider.
+ *  2. THE COMMISSION — the driver owes it to the platform.
+ *  3. THE COLLECTION — who took the passenger's money: the platform through
+ *     Stripe.
  *
- * Six entries either way, so a reconciliation read never has to know how the
- * ride was paid. Net standalone positions:
+ * Six entries, so a reconciliation read never has to special-case a ride. Net
+ * standalone positions:
  *
  * |      | rider | driver               |
  * |------|-------|----------------------|
  * | card | 0     | +driverNetCents      |
- * | cash | 0     | -commissionCents     |
  *
- * THE RIDER NETS TO ZERO ON BOTH METHODS, and that is the point of the
+ * THE RIDER NETS TO ZERO, and that is the point of the
  * collection pair rather than an accident. The tempting four-entry card set
  * (drop `card_settlement`) also sums to zero and also gives the driver the right
  * balance — and it leaves the rider's account at `-totalCents` forever, turning
- * it into a lifetime-spend log on card and a balance on cash. Prepaid balance
+ * it into a lifetime-spend log. Prepaid balance
  * and corporate invoicing both read a rider account as a BALANCE, and neither
  * composes if ordinary card rides have already driven it to −∞.
  *
  * The platform account is the balancing (CONTRA) account: its aggregate is
  * `-(rider + driver)` by construction and reconciles against nothing. Read it by
  * entry type instead — `commission` is revenue, `payout` is money sent. The
- * platform's cash on hand is deliberately not modelled at all; that lives at
+ * platform's money on hand is deliberately not modelled at all; that lives at
  * Stripe and at the bank.
  *
  * ZERO-AMOUNT ENTRIES ARE KEPT, not filtered. `resolveCommissionPct` legitimately
@@ -112,8 +112,8 @@ export function buildSettlementEntries(
 
     // 3. The collection. A `balance` ride would add NO pair here (the platform
     //    already holds the rider's money) and a `corporate` one likewise, leaving
-    //    the rider legitimately negative until the invoice is paid — both are a
-    //    case in this switch and nothing else.
+    //    the rider legitimately negative until the invoice is paid. Either one
+    //    lands as a branch in `collectionPair`, which today handles card only.
     ...collectionPair(input),
   ];
 
@@ -127,25 +127,15 @@ export function buildSettlementEntries(
   return entries;
 }
 
-/** Who physically took the passenger's money — the one pair that differs. */
+/** Who took the passenger's money: the platform, through Stripe. */
 function collectionPair(input: SettlementInput): LedgerEntryDraft[] {
-  const { split, riderId, driverId } = input;
-  const collector: LedgerEntryDraft =
-    input.paymentMethod === 'cash'
-      ? // The driver holds it, so the platform's claim on them grows by the fare.
-        {
-          ownerType: 'driver',
-          ownerId: driverId,
-          entryType: 'cash_settlement',
-          amountCents: -split.totalCents,
-        }
-      : // The platform took it through Stripe.
-        {
-          ownerType: 'platform',
-          ownerId: null,
-          entryType: 'card_settlement',
-          amountCents: -split.totalCents,
-        };
+  const { split, riderId } = input;
+  const collector: LedgerEntryDraft = {
+    ownerType: 'platform',
+    ownerId: null,
+    entryType: 'card_settlement',
+    amountCents: -split.totalCents,
+  };
 
   return [
     collector,

@@ -31,7 +31,7 @@ const request = (over: Partial<RideRequest> = {}): RideRequest =>
     riderId: RIDER_ID,
     pickup: { location: { lat: 56.9512, lng: 24.1136 }, address: 'Brīvības 1' },
     destination: { location: { lat: 56.9236, lng: 23.9711 }, address: 'RIX' },
-    paymentMethod: 'cash',
+    paymentMethod: 'card',
     ...over,
   });
 
