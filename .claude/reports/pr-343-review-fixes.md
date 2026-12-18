@@ -12,8 +12,8 @@ Closing commands ran at 2026-12-18T09:59:46Z on the fixed tree, from the worktre
   `grep -c 'a Default does not answer it' piv-run-full-loop/SKILL.md` -> 1. **Not tried on a ticket**: it changes
   what a planner marks (round 2's #320 split marked five: `grep -c '(blocks' taxi-320-plan.md` -> 5).
 - **M2** after implementation starts, Acceptance and Expected size stay as approved.
-  `grep -c 'stay as approved' piv-plan-implementation/SKILL.md` -> 1. The finish plan's Expected size is back to
-  "about 6 (`expected`)"; the actual 8 is under the report's Deviations.
+  `grep -c 'stay as approved' piv-plan-implementation/SKILL.md` -> 1. Correction, round 2 M1: no committed plan held
+  "about 6"; the finish plan now says 8, set after the fix, and says so.
 - **M3** the phrase sits on one line, so `plan-cap-300-lines.md` task 5's check passes as written:
   `grep -c 'no task asked for' piv-fix-review-findings/SKILL.md` -> 1 (was 0).
 - **M4** the constraint grep adds `must not` and `leave alone` and covers both formats:

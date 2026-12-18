@@ -23,7 +23,7 @@ Create a new commit for all of our uncommitted changes.
    still names `countAttempts`) — into the plan text in place: its Tasks and Tests. No amendments log;
    git holds the history. Correct how requested work was done; do not add a task for code the plan never asked for, and
    do not change Acceptance or Expected size. Those stay under Deviations, where `piv-review-pr` checks them, and so
-   does each edit to a task's text, with the line as planned.
+   does each edit to a task's text: add that Deviations entry here, quoting the line as planned.
    An old-format plan is edited under its own headings. Staged here, not later. #120 lost 2 adherence points to this, #121 lost 1; Task C4 named a retired coupling on `main` days after the ticket shipped.
 3. Write an atomic commit message with an appropriate, descriptive summary.
 4. Add a tag such as `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, etc. that reflects our work.

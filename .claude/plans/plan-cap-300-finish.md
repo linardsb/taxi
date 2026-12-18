@@ -16,8 +16,9 @@ if that check finds a fault in the skill. Then run each changed repo's gate.
 - the existing checkouts `cloned_repos/taxi` and `cloned_repos/email-hub`; gilchrist
 
 ## Expected size
-About 6 lines of skill change (`expected`, set after round 1, before the fix was written): 3 lines in each planning
-skill (tasks 7 and 8). Round 1 found the fault that SHARED BLOCKS "no" requires before any skill change. This plan and
+About 8 lines of skill change: 4 in each planning skill (tasks 7 and 8), set from `git diff --stat` after the fix; no
+earlier figure was committed (review #343 round 2 M1). Round 1 found the fault that SHARED BLOCKS "no" requires
+before any skill change. This plan and
 its report are not counted. The review fixes (tasks 11 to 20) are tagged review fixes and not counted either.
 
 ## Decisions
@@ -94,12 +95,15 @@ Scratch root `S` = `/private/tmp/claude-501/s/580340241476/scratchpad/plan-cap-f
   ticket names nor the code has, as `plan-cap-300-lines.md` D4 decided, and a Default does not answer it; the Report
   section points at that line. After handover, Acceptance and Expected size are not edited; a change to them goes under
   the report's Deviations, as `piv-commit` already says.
+- **Review fixes** (review #343 round 2 M3): the Q1 line says which seam: a provider seam (an external service, or
+  its interface under `packages/shared/src/seams/`, that the code does not have yet), not a test seam.
 
 ### 8. email-hub `.claude/skills/piv-plan-implementation/SKILL.md` (change, 4 lines)
 - **Change**: the same text as task 7, at the same place.
 - **Watch**: as task 7.
 - **Check**: as task 7, from the email-hub worktree (AC3)
 - **Review fixes** (review #343 M1, M2): as task 7.
+- **Review fixes** (review #343 round 2 M3): as task 7, with email-hub's own wording for a provider seam.
 
 ### 9. Round 2 (re-test, once)
 - **Change**: copy round 1's four outputs to `-r1` names, then re-run tasks 2 to 5 with fresh agents and the round-1
@@ -117,9 +121,15 @@ Scratch root `S` = `/private/tmp/claude-501/s/580340241476/scratchpad/plan-cap-f
   answer it, and other questions carry a Default the build follows.
 - **Check**: `grep -c "a Default does not answer it" .claude/skills/piv-run-full-loop/SKILL.md` -> 1
 
+- **Review fixes** (review #343 round 2 H1, #537 round 2 M1): the Final Summary lists every Open question with the
+  Default the build followed, and marks each Default that does less than, or other than, the ticket. The loop does not
+  stop on them (`plan-cap-300-lines.md` D4). The STOP line says "provider seam" (round 2 M3).
+- **Check**: `grep -c 'Default the build followed' .claude/skills/piv-run-full-loop/SKILL.md` -> 1
+
 ### 12. email-hub `.claude/skills/piv-run-full-loop/SKILL.md` (review #343 M1)
 - **Change**: as task 11.
 - **Check**: as task 11, from the email-hub worktree
+- **Review fixes** (review #343 round 2 H1, #537 round 2 M1, M3 wording): as task 11.
 
 ### 13. taxi `.claude/skills/piv-fix-review-findings/SKILL.md` (review #343 M3)
 - **Change**: rewrap step 2 so "no task asked for" sits on one line and `plan-cap-300-lines.md` task 5's check passes.
@@ -135,28 +145,47 @@ Scratch root `S` = `/private/tmp/claude-501/s/580340241476/scratchpad/plan-cap-f
   task that points at another file. The log-line exemption stays: task 2 of `plan-cap-300-lines.md` asks for logging
   where `logging-standard.md` requires it.
 - **Check**: `grep -c 'leave alone' .claude/skills/piv-review-pr/SKILL.md` -> 1;
-  `grep -c 'points at another file\|last segment' .claude/skills/piv-review-pr/SKILL.md` -> 0
+  `grep -c 'points at another file' .claude/skills/piv-review-pr/SKILL.md` -> 0 (the last-segment matcher is back,
+  below)
+
+- **Review fixes** (review #343 round 2 M2; #537 round 2 M2): match the report on the head branch's last segment
+  again, as email-hub's skill does, because the base glob finds no report for a prefixed branch and the scope pass
+  then skips. In the scope pass, a task edited after planning is judged against its line as planned, quoted in the
+  report's Deviations.
+- **Check**: `grep -c 'last segment' .claude/skills/piv-review-pr/SKILL.md` -> 1;
+  `grep -c 'line as planned' .claude/skills/piv-review-pr/SKILL.md` -> 1
 
 ### 16. email-hub `.claude/skills/piv-review-pr/SKILL.md` (review #343 M4; review #537 H2)
 - **Change**: as task 15, except the report matcher, which was already there at `d9e83d7c` and stays.
 - **Check**: the first grep of task 15 -> 1; `grep -c 'points at another file'` -> 0
 
+- **Review fixes** (review #537 round 2 M2): as task 15's second half.
+- **Check**: `grep -c 'line as planned' .claude/skills/piv-review-pr/SKILL.md` -> 1
+
 ### 17. taxi `.claude/skills/piv-commit/SKILL.md` (review #343 M5)
 - **Change**: each edit to a task's text is also listed under the report's Deviations with the line as planned.
-- **Check**: `grep -c "with the line as planned" .claude/skills/piv-commit/SKILL.md` -> 1
+- **Check**: `grep -c "quoting the line as planned" .claude/skills/piv-commit/SKILL.md` -> 1
+
+- **Review fixes** (review #537 round 2 M2): says `piv-commit` writes that Deviations entry itself.
 
 ### 18. email-hub `.claude/skills/piv-commit/SKILL.md` (review #343 M5)
 - **Change**: as task 17.
 - **Check**: as task 17, from the email-hub worktree
+- **Review fixes** (review #537 round 2 M2): as task 17.
 
 ### 19. taxi `.claude/skills/piv-implement/SKILL.md` (review #537 H2)
 - **Change**: remove "add no test the table does not list" and "Take expected values from the table, never from what
   the code returns"; no task of `plan-cap-300-lines.md` asks for them.
 - **Check**: `grep -c "add no test\|Take expected values" .claude/skills/piv-implement/SKILL.md` -> 0
 
+- **Review fixes** (review #343 round 2 H2): also remove "where a task's Watch line forbids the shape its Change line
+  sketches, Watch wins and you say so under Deviations"; no task asks for it.
+- **Check**: `grep -c 'Watch line forbids' .claude/skills/piv-implement/SKILL.md` -> 0
+
 ### 20. email-hub `.claude/skills/piv-implement/SKILL.md` (review #537 H2)
 - **Change**: as task 19.
 - **Check**: as task 19, from the email-hub worktree
+- **Review fixes** (review #343 round 2 H2): as task 19.
 
 ## Tests
 **Seams**: the planning skill as an agent reads it; the comparer's reading of the ticket.
@@ -187,5 +216,5 @@ The length checks are `wc -l <file>` and `awk '!/^\|/ && length>120 || /^\|/ && 
 |---|---|---|---|
 | 2, 3 | planner reads the base, not origin/main | AC2 | task 1 and 1b checks, T1, T3 |
 | 4, 5 | comparer not told the verdict | AC3 | T2, T4 |
-| 7, 8 | a departure from the ticket is a question, not a Decision | AC3 | T2, T4 on round 2 |
+| 7, 8, 11, 12 | a departure from the ticket is a question, listed in the loop's Final Summary | AC3 | T2, T4 on round 2 |
 | 9 | one re-test at most | AC3 | T2, T4 |
