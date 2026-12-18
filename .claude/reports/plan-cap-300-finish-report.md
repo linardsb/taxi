@@ -69,8 +69,8 @@ All `observed`, 2026-12-18.
 
 ## Deviations from the plan
 - The plan first said 0 skill lines; round 1 found the fault, and the plan was edited in place before the fix: tasks 6
-  to 9 and D6 added, tasks 1 and 4 split to one block per file. An uncommitted draft set Expected size to about 6
-  (`expected`); the plan as committed says 8, 4 per skill, from `git diff --stat` after the fix (`observed`).
+  to 9 and D6 added, tasks 1 and 4 split to one block per file. `c71ca92` committed Expected size as 8, 4 per skill,
+  set after the fix (`observed`, `git show --numstat`); `cf292a4` changed it to 6; `7b2386b` restored 8.
 - The plan's awk wrap check counts bytes, so a line with `→` can read 122 when it is 120 characters. The counts above
   are characters.
 - Both email-hub planners and the round-1 email-hub comparer wrote small read-only corpus scripts under `S`
@@ -82,7 +82,8 @@ Tagged in the plan as tasks 7, 8 and 11 to 20, made after round 2's trial, so **
   ticket names nor the code has (`plan-cap-300-lines.md` D4), and a Default does not answer it; the Report section
   and `piv-run-full-loop` point at that line. This changes what a planner marks; round 2's #320 split marked five.
 - review #343 M2: after implementation starts, Acceptance and Expected size are not edited (planning skill). This
-  plan's Expected size is 8, set after the fix; no earlier figure was committed (corrected in round 2, M1).
+  plan's Expected size is 8, set after the fix in `c71ca92`; `cf292a4` changed it to 6 and `7b2386b` restored 8
+  (round 3 M2).
 - review #343 M3, M4, M5: the task 5 check phrase on one line; the constraint grep reads both formats; `piv-commit`
   lists each task edit under Deviations.
 - review #537 H2 and #343 M6: sentences no task asked for are removed from both repos' `piv-implement` and

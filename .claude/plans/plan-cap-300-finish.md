@@ -16,8 +16,9 @@ if that check finds a fault in the skill. Then run each changed repo's gate.
 - the existing checkouts `cloned_repos/taxi` and `cloned_repos/email-hub`; gilchrist
 
 ## Expected size
-About 8 lines of skill change: 4 in each planning skill (tasks 7 and 8), set from `git diff --stat` after the fix; no
-earlier figure was committed (review #343 round 2 M1). Round 1 found the fault that SHARED BLOCKS "no" requires
+About 8 lines of skill change: 4 in each planning skill (tasks 7 and 8; `observed`, `git show --numstat` on taxi
+`c71ca92` and email-hub `98bec5ba`, 4 added each). `c71ca92` committed 8, set after the fix; `cf292a4` changed it to
+6; `7b2386b` restored 8 (review #343 round 2 M1, round 3 M2). Round 1 found the fault that SHARED BLOCKS "no" requires
 before any skill change. This plan and
 its report are not counted. The review fixes (tasks 11 to 20) are tagged review fixes and not counted either.
 
@@ -97,6 +98,8 @@ Scratch root `S` = `/private/tmp/claude-501/s/580340241476/scratchpad/plan-cap-f
   the report's Deviations, as `piv-commit` already says.
 - **Review fixes** (review #343 round 2 M3): the Q1 line says which seam: a provider seam (an external service, or
   its interface under `packages/shared/src/seams/`, that the code does not have yet), not a test seam.
+- **Review fixes** (review #537 round 3 M2): an edit to a task's text after implementation starts also goes under the
+  report's Deviations, quoting the line as planned, as `piv-commit` and `piv-review-pr` already assume.
 
 ### 8. email-hub `.claude/skills/piv-plan-implementation/SKILL.md` (change, 4 lines)
 - **Change**: the same text as task 7, at the same place.
@@ -104,6 +107,7 @@ Scratch root `S` = `/private/tmp/claude-501/s/580340241476/scratchpad/plan-cap-f
 - **Check**: as task 7, from the email-hub worktree (AC3)
 - **Review fixes** (review #343 M1, M2): as task 7.
 - **Review fixes** (review #343 round 2 M3): as task 7, with email-hub's own wording for a provider seam.
+- **Review fixes** (review #537 round 3 M2): as task 7.
 
 ### 9. Round 2 (re-test, once)
 - **Change**: copy round 1's four outputs to `-r1` names, then re-run tasks 2 to 5 with fresh agents and the round-1
@@ -154,6 +158,9 @@ Scratch root `S` = `/private/tmp/claude-501/s/580340241476/scratchpad/plan-cap-f
   report's Deviations.
 - **Check**: `grep -c 'last segment' .claude/skills/piv-review-pr/SKILL.md` -> 1;
   `grep -c 'line as planned' .claude/skills/piv-review-pr/SKILL.md` -> 1
+- **Review fixes** (review #343 round 3 M1; #537 round 3 M1): the matcher takes the branch from `gh pr view`
+  in the same command, since nothing sets `BRANCH` and an unset one lists every report. A task edit with no
+  Deviations quote is judged against the plan as first committed on the branch.
 
 ### 16. email-hub `.claude/skills/piv-review-pr/SKILL.md` (review #343 M4; review #537 H2)
 - **Change**: as task 15, except the report matcher, which was already there at `d9e83d7c` and stays.
@@ -161,6 +168,8 @@ Scratch root `S` = `/private/tmp/claude-501/s/580340241476/scratchpad/plan-cap-f
 
 - **Review fixes** (review #537 round 2 M2): as task 15's second half.
 - **Check**: `grep -c 'line as planned' .claude/skills/piv-review-pr/SKILL.md` -> 1
+- **Review fixes** (review #343 round 3 M1; #537 round 3 M1): as task 15's round-3 line; this replaces the matcher
+  that was already there at `d9e83d7c`.
 
 ### 17. taxi `.claude/skills/piv-commit/SKILL.md` (review #343 M5)
 - **Change**: each edit to a task's text is also listed under the report's Deviations with the line as planned.

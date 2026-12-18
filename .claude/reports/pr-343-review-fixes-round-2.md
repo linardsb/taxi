@@ -11,7 +11,8 @@ the worktree root, against `.claude/skills/`.
   `grep -c 'Default the build followed' piv-run-full-loop/SKILL.md` -> 1.
 - **H2** "Watch wins" is removed from `piv-implement`: `grep -c 'Watch line forbids' piv-implement/SKILL.md` -> 0.
 - **M1** the finish plan's Expected size says 8, set after the fix, and that no earlier figure was committed; the
-  finish report and round 1's fix report no longer claim a "value before the fix".
+  finish report and round 1's fix report no longer claim a "value before the fix". Correction, round 3 M2: an
+  earlier figure was committed, `cf292a4`'s 6; `c71ca92` committed 8 first.
 - **M2** the report matcher matches the branch's last segment again, as a tagged review fix (not an issue): the base
   glob finds no report for `chore/plan-cap-300`, so the new scope pass would skip.
   `grep -c 'last segment' piv-review-pr/SKILL.md` -> 1.
