@@ -9,6 +9,12 @@ destroyed silently (the two gate scripts, see L2).
 
 Status verified: 2026-09-09 on `docs/remedy-ledger-apply` (`observed`). **3 open, 15 closed this loop.**
 
+**Amended 2026-12-17 (300-line plan cap).** `piv-plan-implementation` was rewritten in a shorter structure. The
+lessons moved to its section 7 and keep the wording the rows below grep for, so L1, L4, L5, L7, L13, L14, L22 and L26
+still verify; their line numbers do not. L7's second grep (the checkbox) is gone with the checklist. L8's locator is now
+`grep -in "Watch is binding" .claude/skills/piv-plan-implementation/SKILL.md`, and the template's `GOTCHA` and
+`VALIDATE` fields are now `Watch` and `Check`. No row changes status.
+
 **Amended 2026-09-21 (#136 / PR #245), the later of the two #136/#137 amendments below.** **L20 applied and closed — and, like L18 before it, it RECURRED in the loop that applied it**: PR #245's F1 probe used a same-shaped substitute for the review's ReDoS input and went **green on the vulnerable body in 8 ms**. The implementer caught it; the skill did not. L26 added as closed (new, applied same loop). L23, L24 and L25 appended as open. **Open is now 5: L17, L21, L23, L24, L25.** L25 is ranked first for the next apply slot — it is the #87 mechanism one layer earlier than #87 found it.
 
 **Amended 2026-09-21 (#137 / PR #241).** L18 applied and closed — *after recurring in the loop that applied it*, which is the ledger's own thesis observed rather than argued. L22 added as closed (new, applied same loop). L20 and L21 appended as open. **Open is now 3: L17, L20, L21.** L20 is ranked first for the next apply slot.

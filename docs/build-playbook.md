@@ -53,7 +53,7 @@ For **every** slice in the spec, fresh tab:
 1.  /prime-app <surface>                  # rider|driver|dispatch|api|shared
 2.  /piv-plan-implementation <ticket #N or one-sentence slice statement>
         → writes .claude/plans/<slice>.md; read it (5 min) — sanity-check
-          file list, patterns, validation commands
+          tasks, tests, acceptance commands
 3.  (new tab, or clear context)
     /piv-implement .claude/plans/<slice>.md
 4.  /piv-validate                         # or: pnpm check + targeted filter run
