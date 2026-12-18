@@ -6,7 +6,9 @@
 The final wording of both planning skills was tried on one fresh, real ticket per repo: taxi #320 and email-hub #434
 (CE-16). Round 1 found one fault in both skills: a plan could narrow or change a line of the ticket as a Decision, and
 a question the ticket asks lost its non-default branch. Both skills got the same 4-line rule in section 1. Round 2,
-with fresh agents and the same prompts, passed in both repos. No product code changed.
+with fresh agents and the same prompts, met the brief's pass rule in both repos (a sensible split; no requirement
+lost), with items still weakened or changed (table below). Each round is one run, so the change between rounds is not
+evidence for the rule. No product code changed.
 
 ## Tasks completed
 - Tasks 1, 1b → base exports at `S/taxi-base` (`3bb5431`) and `S/email-hub-base` (`d9e83d7c`), both checks pass
@@ -36,7 +38,7 @@ Round 1 losses, quoted from the comparers:
 - taxi: "If E1 = protected: skip the address null and add tables to the trigger set (the per-ride identity record lands
   in the rehearsal ticket, before the first real ride)" -> absent. The template's Open-question line has a `Default:`
   slot only.
-- email-hub: "Closes: R6, and the column-width part of R7" -> absent; the plan's Q4 said the R codes are not in the
+- email-hub: "the column-width part of R7" -> absent; the plan's Q4 said the R codes are not in the
   repo, but `.agents/plans/converter-epic-slices.md:350-352` maps them (`observed` in the export). A research miss,
   already covered by section 1, so no skill text for it. The plan also narrowed four ticket lines as Decisions
   (D2, D3, D5, D6 there), with no question.
@@ -67,11 +69,27 @@ All `observed`, 2026-12-18.
 
 ## Deviations from the plan
 - The plan first said 0 skill lines; round 1 found the fault, and the plan was edited in place before the fix: tasks 6
-  to 9 and D6 added, tasks 1 and 4 split to one block per file, Expected size set to 8 (`observed`, `git diff --stat`).
+  to 9 and D6 added, tasks 1 and 4 split to one block per file, Expected size set to about 6 (`expected`). The fix
+  came to 8 lines, 4 per skill (`observed`, `git diff --stat`).
 - The plan's awk wrap check counts bytes, so a line with `→` can read 122 when it is 120 characters. The counts above
   are characters.
 - Both email-hub planners and the round-1 email-hub comparer wrote small read-only corpus scripts under `S`
   (`tools/`, `scripts/`, `tools434/`), outside the one file they were told to write. Nothing in either repo changed.
+
+## Review fixes (PR #343 and #537, round 1)
+Tagged in the plan as tasks 7, 8 and 11 to 20, made after round 2's trial, so **not tried on a ticket**:
+- review #343 M1: in both planning skills the template's `Q1 (blocks)` line now means only a seam that neither the
+  ticket names nor the code has (`plan-cap-300-lines.md` D4), and a Default does not answer it; the Report section
+  and `piv-run-full-loop` point at that line. This changes what a planner marks; round 2's #320 split marked five.
+- review #343 M2: after implementation starts, Acceptance and Expected size are not edited (planning skill); this
+  plan's Expected size is back to its value before the fix.
+- review #343 M3, M4, M5: the task 5 check phrase on one line; the constraint grep reads both formats; `piv-commit`
+  lists each task edit under Deviations.
+- review #537 H2 and #343 M6: sentences no task asked for are removed from both repos' `piv-implement` and
+  `piv-review-pr`. Follow-up: taxi's report matcher is back to `*{branch}*`, which never matches a prefixed branch;
+  a ticket can bring back the last-segment match that email-hub already has.
+- Not fixed here: #537 H1, the Trivy check, red on 5 HIGH CVEs in the `pgvector:pg16` image and on unrelated
+  Dependabot PRs too; the fix belongs on `main`. Every Low of both reviews.
 
 ## Issues encountered
 - One planner run took about 21 minutes (email-hub, both rounds).

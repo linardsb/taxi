@@ -16,8 +16,9 @@ if that check finds a fault in the skill. Then run each changed repo's gate.
 - the existing checkouts `cloned_repos/taxi` and `cloned_repos/email-hub`; gilchrist
 
 ## Expected size
-About 8 lines of skill change (`observed`, `git diff --stat`): 4 lines in each planning skill (tasks 7 and 8). Round 1
-found the fault that SHARED BLOCKS "no" requires before any skill change. This plan and its report are not counted.
+About 6 lines of skill change (`expected`, set after round 1, before the fix was written): 3 lines in each planning
+skill (tasks 7 and 8). Round 1 found the fault that SHARED BLOCKS "no" requires before any skill change. This plan and
+its report are not counted. The review fixes (tasks 11 to 20) are tagged review fixes and not counted either.
 
 ## Decisions
 - D1: taxi trial is **#320** (staff access log, rider erasure, retention runbook). It is open, its one dependency #316
@@ -89,11 +90,16 @@ Scratch root `S` = `/private/tmp/claude-501/s/580340241476/scratchpad/plan-cap-f
 - **Watch**: do not write `(blocks)` into the rule; the template's own definition decides that (`plan-cap-300-lines.md`
   D4: otherwise `piv-run-full-loop` stops on every ticket).
 - **Check**: `grep -c "The ticket's words bind" .claude/skills/piv-plan-implementation/SKILL.md` -> 1 (AC3)
+- **Review fixes** (review #343 M1, M2): the template's `Q1 (blocks)` line is defined as only a seam that neither the
+  ticket names nor the code has, as `plan-cap-300-lines.md` D4 decided, and a Default does not answer it; the Report
+  section points at that line. After handover, Acceptance and Expected size are not edited; a change to them goes under
+  the report's Deviations, as `piv-commit` already says.
 
 ### 8. email-hub `.claude/skills/piv-plan-implementation/SKILL.md` (change, 4 lines)
 - **Change**: the same text as task 7, at the same place.
 - **Watch**: as task 7.
 - **Check**: as task 7, from the email-hub worktree (AC3)
+- **Review fixes** (review #343 M1, M2): as task 7.
 
 ### 9. Round 2 (re-test, once)
 - **Change**: copy round 1's four outputs to `-r1` names, then re-run tasks 2 to 5 with fresh agents and the round-1
@@ -105,6 +111,52 @@ Scratch root `S` = `/private/tmp/claude-501/s/580340241476/scratchpad/plan-cap-f
 - **Change**: `piv-implement`'s report: per repo and round the ticket, the output path, its line count and wrap check,
   the comparer's lost requirements quoted, pass or fail, the skill change, the gate results.
 - **Check**: AC4
+
+### 11. taxi `.claude/skills/piv-run-full-loop/SKILL.md` (review #343 M1)
+- **Change**: the STOP line stops on a question marked `(blocks)` as the template defines it; a Default does not
+  answer it, and other questions carry a Default the build follows.
+- **Check**: `grep -c "a Default does not answer it" .claude/skills/piv-run-full-loop/SKILL.md` -> 1
+
+### 12. email-hub `.claude/skills/piv-run-full-loop/SKILL.md` (review #343 M1)
+- **Change**: as task 11.
+- **Check**: as task 11, from the email-hub worktree
+
+### 13. taxi `.claude/skills/piv-fix-review-findings/SKILL.md` (review #343 M3)
+- **Change**: rewrap step 2 so "no task asked for" sits on one line and `plan-cap-300-lines.md` task 5's check passes.
+- **Check**: `grep -c "no task asked for" .claude/skills/piv-fix-review-findings/SKILL.md` -> 1
+
+### 14. email-hub `.claude/skills/piv-fix-review-findings/SKILL.md` (review #343 M3)
+- **Change**: as task 13.
+- **Check**: as task 13, from the email-hub worktree
+
+### 15. taxi `.claude/skills/piv-review-pr/SKILL.md` (review #343 M4, M6; review #537 H2)
+- **Change**: the constraint grep also matches `must not` and `leave alone` and applies to both plan formats. Remove
+  the two additions no task asked for: the branch-segment report matcher (restore the base text) and the rule for a
+  task that points at another file. The log-line exemption stays: task 2 of `plan-cap-300-lines.md` asks for logging
+  where `logging-standard.md` requires it.
+- **Check**: `grep -c 'leave alone' .claude/skills/piv-review-pr/SKILL.md` -> 1;
+  `grep -c 'points at another file\|last segment' .claude/skills/piv-review-pr/SKILL.md` -> 0
+
+### 16. email-hub `.claude/skills/piv-review-pr/SKILL.md` (review #343 M4; review #537 H2)
+- **Change**: as task 15, except the report matcher, which was already there at `d9e83d7c` and stays.
+- **Check**: the first grep of task 15 -> 1; `grep -c 'points at another file'` -> 0
+
+### 17. taxi `.claude/skills/piv-commit/SKILL.md` (review #343 M5)
+- **Change**: each edit to a task's text is also listed under the report's Deviations with the line as planned.
+- **Check**: `grep -c "with the line as planned" .claude/skills/piv-commit/SKILL.md` -> 1
+
+### 18. email-hub `.claude/skills/piv-commit/SKILL.md` (review #343 M5)
+- **Change**: as task 17.
+- **Check**: as task 17, from the email-hub worktree
+
+### 19. taxi `.claude/skills/piv-implement/SKILL.md` (review #537 H2)
+- **Change**: remove "add no test the table does not list" and "Take expected values from the table, never from what
+  the code returns"; no task of `plan-cap-300-lines.md` asks for them.
+- **Check**: `grep -c "add no test\|Take expected values" .claude/skills/piv-implement/SKILL.md` -> 0
+
+### 20. email-hub `.claude/skills/piv-implement/SKILL.md` (review #537 H2)
+- **Change**: as task 19.
+- **Check**: as task 19, from the email-hub worktree
 
 ## Tests
 **Seams**: the planning skill as an agent reads it; the comparer's reading of the ticket.

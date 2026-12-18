@@ -37,9 +37,8 @@ it is `check`, High otherwise), and the review does not wait for the flip.
 ## Phase 2 — Load the context (so you review against the right bar)
 
 - **`CLAUDE.md`** + any `.claude/references/` — the project's standards are the review rubric.
-- **The implementation report** (if `piv-implement` wrote one) + its plan. Branches carry a prefix (`feature/<slug>`), so
-  match the report on the head branch's last segment (`.claude/reports/*<slug>*`), and fall back to a report or plan
-  path named in the PR body. Read the **documented deviations**. A documented deviation is an *intentional decision*, **not** an issue — only flag
+- **The implementation report** (if `piv-implement` wrote one — `.claude/reports/*{branch}*`) + its plan: read the
+  **documented deviations**. A documented deviation is an *intentional decision*, **not** an issue — only flag
   *undocumented* divergences, plus the two scope flags in Phase 4, which no deviation removes. (No report? Review
   normally and note its absence.)
 - The PR's own intent (title/body): what problem it claims to solve.
@@ -80,15 +79,15 @@ Do this yourself after the agent returns. A documented deviation does not remove
   from `gh pr diff {N}`; leave out docs, plans, reports, generated files and
   tagged review fixes.
 
-A plan in the old format has no Expected size: skip that flag and say so. Its AMENDMENTS count as asked for, and where a
-task points at another file for its content, read that file; if it is gone, report that instead of a High. No plan → skip
-both and say so.
+A plan in the old format has no Expected size: skip that flag and say so. Its AMENDMENTS count as asked for. No plan →
+skip both and say so.
 
 ### The constraint pass — before you recommend a fix
 
 For each proposed fix, grep the plan Phase 2 loaded, then read every hit — Acceptance, Out of scope and
 Read first, then each task's Watch line, which is where the template puts constraints and which is binding. An
-old-format plan names these ACCEPTANCE CRITERIA, CONTEXT REFERENCES and `GOTCHA`: `grep -in "do not modify\|do not edit\|read-only\|no changes to\|frozen" <plan>`.
+old-format plan names these ACCEPTANCE CRITERIA, CONTEXT REFERENCES and `GOTCHA`: `grep -in "do not modify\|do not edit\|read-only\|no changes to\|frozen\|must not\|leave alone" <plan>`
+covers both formats.
 #87's M2 prescribed a log line in a file AC #5 froze ("no changes to … CachingMapsProvider"); only the
 fix pass's triage caught it. A fix that breaks the PR's own AC gets `gh issue create` and its number in
 the report, not an inline recommendation. No plan loaded → skip.
