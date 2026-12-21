@@ -22,6 +22,17 @@ The repo's own rules apply in full: `CLAUDE.md` with its hard rules and its defi
 - The gate's database is the one the repo's docker compose starts (the api's `pretest`). This replaces the pack's rule to start your own server on a socket. Connect to no other database.
 - One gate at a time. When a gate fails because another run holds the shared test database, say so; do not change the code for it.
 
+## The PIV rules
+
+The stages follow the rules of the repo's PIV skills in `.claude/skills/`, but never run a `piv-*` skill: the stages commit and open the pull request themselves.
+
+- **Plan.** Write the plan in the template of `.claude/skills/piv-plan-implementation/SKILL.md`, inside the `plan` field: one task block per file, the Tests table, the Acceptance lines and the Coverage table, about 300 lines at most. Cite code as `file:line`, read on the base. Write no file under `.claude/plans/`: the plan stage changes nothing. A blocking question ends `ask`. A plan that would pass the cap ends `stop` with a proposed split.
+- **Gate.** The builder runs the gate as `.claude/skills/piv-validate/SKILL.md` runs it: `docker compose up -d --wait` first, then `pnpm turbo run typecheck lint test build --force --concurrency=4` with `REDIS_TEST_URL=redis://localhost:6379` exported (the `REDIS_PORT` in `.env.example`), or the Redis suites skip. `pnpm check` is not the gate. Fewer turbo tasks than the graph is a short gate, not a pass. Classify a failure by the skill's step 3 before changing the diff. The review and tests rounds do not run the gate again.
+- **Commits and titles.** Commit subjects follow `commit` in `.claude/references/conventions.md`: `type(scope): imperative`, 72 characters or fewer, with `#N` when there is an issue. The pull request title has the same shape. No `wip:` prefix.
+- **Pull request body.** `## Summary`, `## What changed`, `## Validation` (the gate command, its task count and its result, and every deviation from the plan), then the pack's `## Proof` last.
+- **Branches.** Use the branch the stage gives you. The branch names in `conventions.md` do not apply.
+- Write no files under `.claude/reports/` or `.claude/code-reviews/`.
+
 ## Never
 
 - Deploy, start `deploy.yml` or any other `workflow_dispatch` run, or call a live system.
