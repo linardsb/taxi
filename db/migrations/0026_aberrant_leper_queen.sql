@@ -1,0 +1,1 @@
+ALTER TYPE "public"."driver_approval_status" ADD VALUE 'suspended' BEFORE 'rejected';

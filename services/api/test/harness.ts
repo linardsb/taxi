@@ -20,6 +20,7 @@ import type {
   SmsProvider,
   UserRole,
 } from '@taxi/shared';
+import { eq } from 'drizzle-orm';
 import { io, type Socket } from 'socket.io-client';
 import { AppModule } from '../src/app.module';
 import { DRIZZLE } from '../src/common/db/db.module';
@@ -706,6 +707,12 @@ export async function insertUser(
  * Marks a driver approved (#20) so they may go online. An UPSERT, so it works
  * whether or not the lazily-created `drivers` row exists yet — call it any time
  * after sign-in, before the status PUT.
+ *
+ * It writes no decision (#319), so it only ever touches a still-PENDING row:
+ * no move leads back to `pending`, so such a row has no decision to disagree
+ * with, and the result is the "approved, never decided" shape migration 0016
+ * left. A driver already decided through `PUT /admin/drivers/:id/approval` is
+ * left as it is. Use that route to test any other move.
  */
 export async function approveDriver(db: Db, userId: string): Promise<void> {
   await db
@@ -714,6 +721,7 @@ export async function approveDriver(db: Db, userId: string): Promise<void> {
     .onConflictDoUpdate({
       target: drivers.userId,
       set: { approvalStatus: 'approved' },
+      setWhere: eq(drivers.approvalStatus, 'pending'),
     });
 }
 

@@ -69,12 +69,6 @@ export const adminDriverUpdateSchema = driverProfileUpdateFieldsSchema
   .refine(nonEmpty, { message: 'empty update' });
 export type AdminDriverUpdate = z.infer<typeof adminDriverUpdateSchema>;
 
-/** `PUT /admin/drivers/:id/approval`. */
-export const driverApprovalUpdateSchema = z.object({
-  status: z.enum(DRIVER_APPROVAL_STATUSES),
-});
-export type DriverApprovalUpdate = z.infer<typeof driverApprovalUpdateSchema>;
-
 /**
  * `PATCH /admin/vehicles/:id`. Unlike the driver's `vehicleUpdateSchema`, this
  * one carries `category` (the pricing tier) and, since #319, the carrier link,

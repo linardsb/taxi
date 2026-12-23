@@ -1,4 +1,4 @@
-import type { CarrierStatus } from './enums';
+import type { CarrierStatus, DriverApprovalStatus } from './enums';
 import type { MessageKey } from './i18n/lv';
 
 /**
@@ -102,7 +102,8 @@ export function isApprovalReasonFor(
 /**
  * THE allowed moves, keyed by the subject's current status. Any decision not
  * listed, a repeat of the current one included, is refused. Read only through
- * `approvalMove()`; no caller keeps a transition check of its own.
+ * `approvalMove()`, or for drivers `driverApprovalMove()`/`driverDecisionsFrom()`;
+ * no caller keeps a transition check of its own.
  */
 export const ALLOWED_DECISIONS: Record<
   CarrierStatus,
@@ -130,6 +131,34 @@ export function approvalMove(
   return ALLOWED_DECISIONS[from].includes(decision)
     ? STATUS_AFTER_DECISION[decision]
     : null;
+}
+
+/**
+ * A driver's approval status in the carrier's names: drivers say `approved`
+ * where carriers say `active` (#20 predates K3). The one table above serves
+ * both through this map; there is no driver copy of it.
+ */
+const DRIVER_STANDING: Record<DriverApprovalStatus, CarrierStatus> = {
+  pending: 'pending',
+  approved: 'active',
+  suspended: 'suspended',
+  rejected: 'rejected',
+};
+
+/** The decisions `ALLOWED_DECISIONS` permits from a driver's status. */
+export function driverDecisionsFrom(
+  from: DriverApprovalStatus,
+): readonly StatusDecision[] {
+  return ALLOWED_DECISIONS[DRIVER_STANDING[from]];
+}
+
+/** `approvalMove` for a driver: the status `decision` moves `from` to, or `null`. */
+export function driverApprovalMove(
+  from: DriverApprovalStatus,
+  decision: StatusDecision,
+): DriverApprovalStatus | null {
+  const to = approvalMove(DRIVER_STANDING[from], decision);
+  return to === 'active' ? 'approved' : to;
 }
 
 /** Label key per code. A code without a string is a compile error here. */

@@ -10,12 +10,12 @@ import {
 import {
   adminDriverListQuerySchema,
   adminDriverUpdateSchema,
-  driverApprovalUpdateSchema,
+  approvalDecisionBodySchema,
   type AdminDriverDetail,
   type AdminDriverListQuery,
   type AdminDriverSummary,
   type AdminDriverUpdate,
-  type DriverApprovalUpdate,
+  type ApprovalDecisionBody,
   type JwtClaims,
 } from '@taxi/shared';
 import { z } from 'zod';
@@ -67,9 +67,9 @@ export class AdminDriversController {
   setApproval(
     @CurrentUser() user: JwtClaims,
     @Param('id', new ZodValidationPipe(driverIdSchema)) id: string,
-    @Body(new ZodValidationPipe(driverApprovalUpdateSchema))
-    body: DriverApprovalUpdate,
+    @Body(new ZodValidationPipe(approvalDecisionBodySchema))
+    body: ApprovalDecisionBody,
   ): Promise<AdminDriverDetail> {
-    return this.admin.setApproval(user.sub, id, body.status);
+    return this.admin.setApproval(user.sub, id, body);
   }
 }
