@@ -22,11 +22,14 @@ import {
   PROTECTED_TABLES,
 } from '../src/protected-tables';
 import {
+  carriers,
+  carrierVersions,
   drivers,
   rideEvents,
   rideOffers,
   rides,
   users,
+  vehicleVersions,
   vehicles,
 } from '../src/schema';
 import { closeTestDb, getTestDb, getTestPool } from './helpers';
@@ -61,6 +64,18 @@ const PROTECTED: Record<
     set: { sentAt: new Date() },
     rawUpdate: `UPDATE ride_offers SET sent_at = now() WHERE id = $1`,
   },
+  carrier_versions: {
+    table: carrierVersions,
+    where: () => eq(carrierVersions.id, ids.carrier_versions),
+    set: { previous: {} },
+    rawUpdate: `UPDATE carrier_versions SET previous = '{}'::jsonb WHERE id = $1`,
+  },
+  vehicle_versions: {
+    table: vehicleVersions,
+    where: () => eq(vehicleVersions.id, ids.vehicle_versions),
+    set: { previous: {} },
+    rawUpdate: `UPDATE vehicle_versions SET previous = '{}'::jsonb WHERE id = $1`,
+  },
 };
 
 const BLOCKED: Record<
@@ -76,6 +91,12 @@ const BLOCKED: Record<
     table: rides,
     where: () => eq(rides.id, ids.rides),
     set: { totalCents: 1 },
+    key: 'id',
+  },
+  carriers: {
+    table: carriers,
+    where: () => eq(carriers.id, ids.carriers),
+    set: { legalName: 'edited' },
     key: 'id',
   },
   drivers: {
@@ -226,6 +247,43 @@ beforeAll(async () => {
   ids.vehicles = vehicle!.id;
   ids.ride_offers = offer!.id;
   ids.ride_events = event!.id;
+
+  // #319: the version rows come from the triggers, never from an INSERT here —
+  // one UPDATE each of the carrier and the car (values unlike `BLOCKED.set`,
+  // so the ordinary-UPDATE case below still changes its row).
+  const [carrier] = await db
+    .insert(carriers)
+    .values({
+      legalName: 'SIA Protected 319',
+      registerNumber: '31900000001',
+      vatStatus: 'registered',
+      licenceNumber: 'ATD-319',
+      licenceExpiresOn: '2027-03-31',
+      licenceVerifiedBy: 'admin_document_check',
+      licenceDocumentRef: 'scan-319.pdf',
+    })
+    .returning();
+  await db
+    .update(carriers)
+    .set({ legalName: 'SIA Protected 319 (corrected)' })
+    .where(eq(carriers.id, carrier!.id));
+  await db
+    .update(vehicles)
+    .set({ model: 'Prius+' })
+    .where(eq(vehicles.id, vehicle!.id));
+  const carrierRows = await db
+    .select({ id: carrierVersions.id })
+    .from(carrierVersions)
+    .where(eq(carrierVersions.carrierId, carrier!.id));
+  const vehicleRows = await db
+    .select({ id: vehicleVersions.id })
+    .from(vehicleVersions)
+    .where(eq(vehicleVersions.vehicleId, vehicle!.id));
+  expect(carrierRows).toHaveLength(1);
+  expect(vehicleRows).toHaveLength(1);
+  ids.carriers = carrier!.id;
+  ids.carrier_versions = carrierRows[0]!.id;
+  ids.vehicle_versions = vehicleRows[0]!.id;
 });
 
 describe.each(PROTECTED_TABLES.map((p) => p.table))(

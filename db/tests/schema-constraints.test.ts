@@ -9,6 +9,8 @@ import path from 'node:path';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  carriers,
+  carrierVersions,
   cities,
   drivers,
   ledgerAccounts,
@@ -16,9 +18,10 @@ import {
   rides,
   rideTariffs,
   users,
+  vehicles,
 } from '../src/schema';
 import { MIGRATIONS_DIR } from '../src/migrate';
-import { RIGA_CITY_ID } from '../src/seed/riga';
+import { RIGA_CARRIER_ID, RIGA_CITY_ID, seedRiga } from '../src/seed/riga';
 import { closeTestDb, getTestDb } from './helpers';
 
 afterAll(closeTestDb);
@@ -274,6 +277,114 @@ describe('schema constraints', () => {
     );
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]!.convalidated).toBe(false);
+  });
+
+  describe('carriers and vehicle licence cards (#319)', () => {
+    /** A carrier row with every NOT NULL column; each test passes its own register number. */
+    const carrierValues = (registerNumber: string, legalName: string) => ({
+      legalName,
+      registerNumber,
+      vatStatus: 'registered' as const,
+      licenceNumber: 'ATD-1',
+      licenceExpiresOn: '2027-03-31',
+      licenceVerifiedBy: 'admin_document_check' as const,
+      licenceDocumentRef: 'scan-1.pdf',
+    });
+
+    const versionsOf = async (carrierId: string) =>
+      (
+        await getTestDb().execute<{ legal_name: string }>(
+          sql`SELECT previous->>'legal_name' AS legal_name FROM carrier_versions
+              WHERE carrier_id = ${carrierId} ORDER BY seq`,
+        )
+      ).rows;
+
+    it('refuses a car whose licence card has only its number — vehicles_licence_card_ck (failure)', async () => {
+      const db = getTestDb();
+      const [driverUser] = await db
+        .insert(users)
+        .values({ phone: '+37120319001', role: 'driver' })
+        .returning();
+      await db.insert(drivers).values({ userId: driverUser!.id });
+      const [car] = await db
+        .insert(vehicles)
+        .values({
+          driverId: driverUser!.id,
+          plate: 'SC3191',
+          make: 'Toyota',
+          model: 'Prius',
+          year: 2020,
+          passengerSeats: 4,
+        })
+        .returning();
+      const err: unknown = await db
+        .update(vehicles)
+        .set({ licenceCardNumber: 'KK-1' })
+        .where(eq(vehicles.id, car!.id))
+        .then(() => null)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect(String((err as Error).cause)).toMatch(/vehicles_licence_card_ck/);
+    });
+
+    it('a raw-SQL rename writes one version row with the old name; the same save again writes none (expected + edge)', async () => {
+      const db = getTestDb();
+      const [carrier] = await db
+        .insert(carriers)
+        .values(carrierValues('31900000101', 'A'))
+        .returning();
+
+      await db.execute(
+        sql`UPDATE carriers SET legal_name = 'B' WHERE id = ${carrier!.id}`,
+      );
+      // No-op: the row does not change, so the trigger's WHEN keeps it silent.
+      await db.execute(
+        sql`UPDATE carriers SET legal_name = 'B' WHERE id = ${carrier!.id}`,
+      );
+
+      expect(await versionsOf(carrier!.id)).toEqual([{ legal_name: 'A' }]);
+      const [now] = await db
+        .select()
+        .from(carriers)
+        .where(eq(carriers.id, carrier!.id));
+      expect(now!.legalName).toBe('B');
+    });
+
+    it('a re-seed keeps a corrected seed carrier as corrected (edge — onConflictDoNothing)', async () => {
+      const db = getTestDb();
+      const [seeded] = await db
+        .select()
+        .from(carriers)
+        .where(eq(carriers.id, RIGA_CARRIER_ID));
+      expect(seeded).toBeDefined();
+      const seedName = seeded!.legalName;
+
+      await db
+        .update(carriers)
+        .set({ legalName: 'Corrected by an admin' })
+        .where(eq(carriers.id, RIGA_CARRIER_ID));
+      await seedRiga(db);
+
+      const rows = await db
+        .select()
+        .from(carriers)
+        .where(eq(carriers.registerNumber, '00000000000'));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        id: RIGA_CARRIER_ID,
+        status: 'pending',
+        legalName: 'Corrected by an admin',
+      });
+      // One version row, from the rename; the re-seed wrote none.
+      const versions = await db
+        .select()
+        .from(carrierVersions)
+        .where(eq(carrierVersions.carrierId, RIGA_CARRIER_ID));
+      expect(versions).toHaveLength(1);
+      expect((versions[0]!.previous as { legal_name: string }).legal_name).toBe(
+        seedName,
+      );
+    });
   });
 
   describe('migration 0019 in-flight guard', () => {

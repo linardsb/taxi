@@ -22,7 +22,7 @@ function build(result: SetApprovalResult) {
     status: 'offline',
     approvalStatus: 'rejected',
     spokenLanguages: ['lv'],
-    fleetId: null,
+    carrierId: null,
     balanceCents: 0,
     commissionPctOverride: null,
   };
