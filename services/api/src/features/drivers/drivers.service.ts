@@ -13,6 +13,11 @@ import { APP_ENV, type Env } from '../../common/config/env.schema';
 import type { DbTx } from '../../common/db/db.module';
 import { PUSH_PROVIDER } from '../push';
 import {
+  assignmentRefusal,
+  goOnlineRefusal,
+  lockEligibility,
+} from './driver-eligibility';
+import {
   DriversRepository,
   type DriverBoardContact,
   type DriverRosterContact,
@@ -196,25 +201,18 @@ export class DriversService {
     let updated: DriverProfile;
 
     if (status === 'online') {
-      // `auto_match` filters on `category` and `hasChildSeat`, both vehicle
-      // attributes — an online driver with no vehicle is a candidate #10 can
-      // only ever discard.
-      //
-      // The vehicle check is INSIDE the update (L8). Counting first and setting
-      // after left a window for a concurrent retire of the last vehicle to slip
-      // between them, which is how a driver ended up online with no car.
+      // The eligibility rule (#319) is INSIDE the update (L8): reading first
+      // and setting after left a window for a revocation or the retire of the
+      // last licensed car to slip between them.
       const online = await this.drivers.setOnlineIfEligible(userId);
       if (!online) {
         // The UPDATE said no; these reads only pick the message. #61 chain A: an
         // active ride outranks the rest — `vehicle_required` would send a
-        // mid-ride driver to the garage. Unapproved (#20) outranks a missing car,
-        // because adding one will not help.
+        // mid-ride driver to the garage. Then `goOnlineRefusal`'s order.
         throw new ConflictException(
           (await this.drivers.hasActiveRide(userId))
             ? 'driver_on_ride'
-            : profile.approvalStatus !== 'approved'
-              ? 'driver_not_approved'
-              : 'vehicle_required',
+            : goOnlineRefusal(await this.drivers.readEligibility(userId)),
         );
       }
       updated = online;
@@ -483,13 +481,18 @@ export class DriversService {
     return this.drivers.findBoardContacts(driverIds);
   }
 
-  /** #19's entry point: every APPROVED driver, offline ones included — the override picker. */
+  /** #19's entry point: every ELIGIBLE driver, offline ones included — the override picker. */
   findRosterContacts(limit: number): Promise<DriverRosterContact[]> {
     return this.drivers.findRosterContacts(limit);
   }
 
-  /** Accept/force-assign's in-transaction approval check (#20); see the repository. */
-  lockApprovedForAssignment(driverId: string, tx: DbTx): Promise<boolean> {
-    return this.drivers.lockApprovedForAssignment(driverId, tx);
+  /** Accept/force-assign's in-transaction eligibility check (#319); see `lockEligibility`. */
+  async lockEligibleForAssignment(
+    driverId: string,
+    tx: DbTx,
+  ): Promise<'driver_not_approved' | 'licence_invalid' | null> {
+    return assignmentRefusal(
+      (await lockEligibility(tx, driverId)) ?? ['approved'],
+    );
   }
 }

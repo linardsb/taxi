@@ -35,7 +35,7 @@ const attrs = (
 ): DriverMatchAttributes => ({
   driverId: id(n),
   status: 'online',
-  approvalStatus: 'approved',
+  eligibility: [],
   isFemale: null,
   balanceCents: 0,
   commissionPctOverride: null,
@@ -102,16 +102,16 @@ describe('toCandidates', () => {
     expect(found.map((c) => c.driverId)).toEqual([id(2)]);
   });
 
-  it('excludes a pending, suspended (T13, #319) or rejected driver even when online (edge, #20)', () => {
-    // Unreachable through the API today; the filter checks approval itself so
-    // a path that writes `online` without the go-online gate stays harmless.
+  it('excludes an unapproved (pending, suspended T13 #319, rejected) driver even when online (edge, #20)', () => {
+    // The filter checks eligibility itself, so a path that writes `online`
+    // without the go-online gate stays harmless.
     const found = toCandidates(
       [nearby(1, 100), nearby(2, 200), nearby(3, 300), nearby(4, 150)],
       [
-        attrs(1, { approvalStatus: 'pending' }),
-        attrs(2, { approvalStatus: 'rejected' }),
+        attrs(1, { eligibility: ['approved'] }),
+        attrs(2, { eligibility: ['approved'] }),
         attrs(3),
-        attrs(4, { approvalStatus: 'suspended' }),
+        attrs(4, { eligibility: ['approved'] }),
       ],
       request(),
       DEBT_LIMIT,

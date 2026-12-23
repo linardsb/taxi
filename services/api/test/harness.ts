@@ -1,10 +1,11 @@
 import { INestApplication, type Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { drivers, users, type Db } from '@taxi/db';
+import { drivers, users, vehicles, type Db } from '@taxi/db';
 import type {
   AddressPoint,
   AddressSearchOptions,
   AddressSuggestion,
+  AdminDriverUpdate,
   GeocodeResult,
   Language,
   LatLng,
@@ -20,12 +21,16 @@ import type {
   SmsProvider,
   UserRole,
 } from '@taxi/shared';
-import { eq } from 'drizzle-orm';
+import { randomInt } from 'node:crypto';
+import { and, eq, isNull } from 'drizzle-orm';
 import { io, type Socket } from 'socket.io-client';
 import { AppModule } from '../src/app.module';
+import { loadEnv } from '../src/common/config/env.schema';
+import { PersonalDataCipher } from '../src/common/crypto/personal-data-cipher';
 import { DRIZZLE } from '../src/common/db/db.module';
 import { KV_STORE, type KeyValueStore } from '../src/common/kv/kv.store';
 import { SMS_PROVIDER } from '../src/features/auth';
+import { CarriersRepository } from '../src/features/carriers/carriers.repository';
 import {
   DISPATCH_QUEUE_STORE,
   type DispatchQueueStore,
@@ -37,6 +42,8 @@ import {
   type NearbyDriver,
   type OnlineDriver,
 } from '../src/features/drivers';
+import { AdminDriversRepository } from '../src/features/drivers/admin/admin-drivers.repository';
+import { DriverLicenceRepository } from '../src/features/drivers/licence/driver-licence.repository';
 import { MAPS_PROVIDER_SOURCE } from '../src/features/geo';
 import { PAYMENTS_PROVIDER } from '../src/features/payments';
 import { PUSH_PROVIDER } from '../src/features/push';
@@ -703,10 +710,90 @@ export async function insertUser(
   return { id: row!.id };
 }
 
+/** A licence that outlives every test run; `2099-12-31` is its last valid day. */
+const TEST_LICENCE = { expiresOn: '2099-12-31', documentRef: 'test-fixture' };
+
+/** `n` random digits — jest workers share the test DB, so nothing fixed. */
+const digits = (n: number) =>
+  Array.from({ length: n }, () => randomInt(10)).join('');
+
 /**
- * Marks a driver approved (#20) so they may go online. An UPSERT, so it works
- * whether or not the lazily-created `drivers` row exists yet — call it any time
- * after sign-in, before the status PUT.
+ * Makes a driver licensed (#319) through the owners of each record, so
+ * `driver-eligibility.ts` passes everything but approval. Idempotent; each
+ * step runs only where the record is missing:
+ *
+ * - no carrier: one is created (`CarriersRepository.create`) and approved
+ *   (`decide`) by a fresh admin, then linked;
+ * - no register number: licence data with a made-up person code
+ *   (`DriverLicenceRepository.writeColumns`, encrypted like any other);
+ * - every car in service without a card gets one (`updateVehicle`).
+ *
+ * A car added after the call has no card: call it again after the car.
+ */
+export async function licenceDriver(db: Db, userId: string): Promise<void> {
+  await db.insert(drivers).values({ userId }).onConflictDoNothing();
+  const [row] = await db
+    .select({
+      carrierId: drivers.carrierId,
+      registerNumber: drivers.taxiRegisterNumber,
+    })
+    .from(drivers)
+    .where(eq(drivers.userId, userId));
+  const admin = new AdminDriversRepository(
+    db,
+    new DriverLicenceRepository(db, new PersonalDataCipher(loadEnv())),
+  );
+
+  // Carrier link and licence data in ONE update: one history row (0023).
+  const patch: AdminDriverUpdate = {};
+  if (!row!.carrierId) {
+    const carriers = new CarriersRepository(db);
+    const carrier = await carriers.create({
+      legalName: 'Test carrier SIA',
+      registerNumber: `4${digits(10)}`,
+      vatStatus: 'registered',
+      licence: { number: `ATD-${digits(6)}`, ...TEST_LICENCE },
+    });
+    const approver = await insertUser(db, {
+      phone: `+3712${digits(7)}`,
+      role: 'admin',
+    });
+    await carriers.decide(carrier.id, approver.id, {
+      decision: 'approve',
+      reasonCode: 'approve_checks_passed',
+      reasonText: null,
+    });
+    patch.carrierId = carrier.id;
+  }
+  if (row!.registerNumber === null)
+    patch.licence = {
+      registerNumber: `TR-${digits(6)}`,
+      personCode: digits(11),
+      documentRef: TEST_LICENCE.documentRef,
+    };
+  if (Object.keys(patch).length > 0) await admin.update(userId, patch);
+
+  const cars = await db
+    .select({ id: vehicles.id })
+    .from(vehicles)
+    .where(
+      and(
+        eq(vehicles.driverId, userId),
+        isNull(vehicles.retiredAt),
+        isNull(vehicles.licenceCardNumber),
+      ),
+    );
+  for (const car of cars)
+    await admin.updateVehicle(car.id, {
+      licenceCard: { number: `LK-${digits(6)}`, ...TEST_LICENCE },
+    });
+}
+
+/**
+ * Makes a driver able to work: licensed (`licenceDriver`), then approved
+ * (#20). The approval is an UPSERT, so it works whether or not the
+ * lazily-created `drivers` row exists yet — call it any time after sign-in,
+ * before the status PUT, and after the driver's cars are added.
  *
  * It writes no decision (#319), so it only ever touches a still-PENDING row:
  * no move leads back to `pending`, so such a row has no decision to disagree
@@ -715,6 +802,7 @@ export async function insertUser(
  * left as it is. Use that route to test any other move.
  */
 export async function approveDriver(db: Db, userId: string): Promise<void> {
+  await licenceDriver(db, userId);
   await db
     .insert(drivers)
     .values({ userId, approvalStatus: 'approved' })

@@ -58,7 +58,7 @@ const quote: FareQuote = {
 const attrs = (): DriverMatchAttributes => ({
   driverId: DRIVER_ID,
   status: 'offline',
-  approvalStatus: 'approved',
+  eligibility: [],
   isFemale: null,
   balanceCents: 0,
   commissionPctOverride: null,
@@ -197,9 +197,11 @@ function build(
       findMatchAttributes: jest.fn(() =>
         Promise.resolve(over.driverAttrs ?? [attrs()]),
       ),
-      lockApprovedForAssignment: jest.fn(() => {
+      lockEligibleForAssignment: jest.fn(() => {
         events.push('lock:approval');
-        return Promise.resolve(over.approvedAtLock ?? true);
+        return Promise.resolve(
+          over.approvedAtLock === false ? 'driver_not_approved' : null,
+        );
       }),
     } as unknown as DriversService,
     new DispatchNotifier(realtime, transitions, {
@@ -378,16 +380,20 @@ describe('ForceAssignService', () => {
     expect(emitStatus).not.toHaveBeenCalled();
   });
 
-  it.each(['pending', 'suspended'] as const)(
-    '409s driver_not_approved before the transaction for a %s driver (failure, #20, T14 #319)',
-    async (approvalStatus) => {
+  it.each([
+    [['approved'], 'driver_not_approved'],
+    [['approved', 'vehicle_licence'], 'driver_not_approved'],
+    [['vehicle_licence'], 'licence_invalid'],
+  ] as const)(
+    '409s before the transaction for a driver missing %j: %s (failure, #20, T14 #319)',
+    async (eligibility, code) => {
       const { service, events, emitToRide } = build({
-        driverAttrs: [{ ...attrs(), approvalStatus }],
+        driverAttrs: [{ ...attrs(), eligibility: [...eligibility] }],
       });
 
       const attempt = service.forceAssign(input());
       await expect(attempt).rejects.toBeInstanceOf(ConflictException);
-      await expect(attempt).rejects.toThrow('driver_not_approved');
+      await expect(attempt).rejects.toThrow(code);
       expect(events).toEqual([]);
       expect(emitToRide).not.toHaveBeenCalled();
     },

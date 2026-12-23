@@ -9,5 +9,6 @@ export type BannerKind =
   | 'vehicle_required'
   | 'driver_on_ride'
   | 'driver_not_approved'
+  | 'licence_invalid'
   | 'battery'
   | 'generic';

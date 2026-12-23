@@ -96,7 +96,7 @@ function build(
   const findMatchAttributes = jest.fn(() =>
     Promise.resolve(
       over.matchAttributes ?? [
-        { driverId: NEW_DRIVER, status: 'online', approvalStatus: 'approved' },
+        { driverId: NEW_DRIVER, status: 'online', eligibility: [] },
       ],
     ),
   );
@@ -355,21 +355,26 @@ describe('ReassignService', () => {
     expect(t.unassignDriver).not.toHaveBeenCalled();
   });
 
-  it.each(['pending', 'suspended'] as const)(
-    '409s a %s INCOMING driver before the release commits (failure, T15 #319)',
-    async (approvalStatus) => {
+  it.each([
+    [['approved'], 'driver_not_approved'],
+    [['vehicle_licence'], 'licence_invalid'],
+  ] as const)(
+    '409s an INCOMING driver missing %j before the release commits: %s (failure, T15 #319)',
+    async (eligibility, code) => {
       const t = build({
         matchAttributes: [
-          { driverId: NEW_DRIVER, status: 'online', approvalStatus },
+          {
+            driverId: NEW_DRIVER,
+            status: 'online',
+            eligibility: [...eligibility],
+          },
         ],
-        forceAssignError: new ConflictException('driver_not_approved'),
+        forceAssignError: new ConflictException(code),
       });
 
-      // #20 made `forceAssign` refuse an unapproved driver — the same late throw
+      // #20 made `forceAssign` refuse an ineligible driver — the same late throw
       // as the 404 above, so the pre-flight has to refuse it first (PR #309 M1).
-      await expect(t.service.reassign(input())).rejects.toThrow(
-        'driver_not_approved',
-      );
+      await expect(t.service.reassign(input())).rejects.toThrow(code);
       expect(t.events).toEqual([]);
       expect(t.unassignDriver).not.toHaveBeenCalled();
     },

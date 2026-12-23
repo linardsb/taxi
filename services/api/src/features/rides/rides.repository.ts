@@ -14,6 +14,7 @@ import {
 } from '@taxi/shared';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../../common/db/db.module';
+import { licensedVehicle } from '../drivers';
 import {
   boardFlagsOf,
   boardPickupSchema,
@@ -321,8 +322,9 @@ export class RidesRepository {
    *
    * The sole writer of BOTH assignment columns: `driver_id` and, since #86,
    * `vehicle_id`. The vehicle-resolution rule lives here and nowhere else —
-   * the driver's active vehicle in the ride's category, else their first
-   * active vehicle by plate (deterministic), else NULL.
+   * the driver's licensed car (`licensedVehicle`, #319) in the ride's
+   * category, else their first licensed car by plate (deterministic). Callers
+   * lock eligibility first (`lockEligibleForAssignment`), so one exists.
    *
    * `tx` composes this into the accept path's transaction, where the offer
    * accept, the status change, this write and the audit row must commit or roll
@@ -341,14 +343,13 @@ export class RidesRepository {
       .set({
         driverId,
         // The vehicle the rider will match at the kerb, frozen at assignment:
-        // the driver's active vehicle in the ride's category, else their first
-        // active one by plate (deterministic), else NULL — a force-assigned
-        // driver may own no active car at all, and refusing the assignment for
-        // that would break S9-2.
+        // a licensed car in the ride's category, else the first licensed one
+        // by plate — the fallback is force-assign's, which bypasses matching
+        // (S9-2). A car with an expired card is never recorded (#319).
         vehicleId: sql`(
-          select v.id from ${vehicles} as v
-          where v.driver_id = ${driverId} and v.retired_at is null
-          order by (v.category = ${rides.category}) desc, v.plate asc
+          select ${vehicles.id} from ${vehicles}
+          where ${licensedVehicle(driverId)}
+          order by (${vehicles.category} = ${rides.category}) desc, ${vehicles.plate} asc
           limit 1
         )`,
       })

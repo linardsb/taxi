@@ -19,6 +19,7 @@ import {
   approveDriver,
   createTestApp,
   insertUser,
+  licenceDriver,
   phoneFor,
   type TestApp,
 } from '../../../../test/harness';
@@ -111,7 +112,11 @@ describe('admin drivers (#20, integration)', () => {
   let plateSeq = 0;
   const nextPlate = () => `AD${String(++plateSeq).padStart(4, '0')}`;
 
-  /** A self-registered driver with one car — `pending`, as sign-up leaves them. */
+  /**
+   * A self-registered driver with one car — `pending`, as sign-up leaves them
+   * — whose carrier, licence data and card are on record (#319), so approval
+   * is refused for nothing but the case under test.
+   */
   async function pendingDriver(n: number) {
     const session = await signIn(p(n), 'driver');
     const auth = `Bearer ${session.accessToken}`;
@@ -126,6 +131,7 @@ describe('admin drivers (#20, integration)', () => {
         passengerSeats: 4,
       })
       .expect(201);
+    await licenceDriver(ctx.db, session.user.id);
     usedDrivers.push(session.user.id);
     return { id: session.user.id, auth, car: vehicleSchema.parse(res.body) };
   }

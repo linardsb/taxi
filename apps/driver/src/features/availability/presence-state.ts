@@ -380,7 +380,8 @@ export function decide(state: PresenceState, event: PresenceEvent): Decision {
         event.code === 'vehicle_required' ||
         event.code === 'driver_on_ride' ||
         // #20: an admin has not approved (or has revoked) this driver.
-        event.code === 'driver_not_approved'
+        event.code === 'driver_not_approved' ||
+        event.code === 'licence_invalid' // #319: licence, card or carrier
       ) {
         return flipOffline(state, { kind: event.code });
       }

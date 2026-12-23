@@ -9,7 +9,7 @@ import type { Db } from '@taxi/db';
 import type { RideStatus } from '@taxi/shared';
 import { APP_ENV, type Env } from '../../common/config/env.schema';
 import { DRIZZLE } from '../../common/db/db.module';
-import { DriversService } from '../drivers';
+import { assignmentRefusal, DriversService } from '../drivers';
 import { PlatformConfigService } from '../platform-config';
 import {
   RideLifecycleService,
@@ -67,15 +67,16 @@ export class ForceAssignService {
       input.driverId,
     ]);
     if (!driverAttrs) throw new NotFoundException('driver_not_found');
-    // The one rule an override does not bypass (#20): an unvetted driver is
-    // never put on a ride. This read gives Dina the clear message; the
-    // in-transaction lock below is what decides.
-    if (driverAttrs.approvalStatus !== 'approved')
-      throw new ConflictException('driver_not_approved');
+    // The one rule an override does not bypass (#20, #319): an unvetted or
+    // unlicensed driver is never put on a ride. This read gives Dina the clear
+    // message; the in-transaction lock below is what decides.
+    const refusal = assignmentRefusal(driverAttrs.eligibility);
+    if (refusal) throw new ConflictException(refusal);
 
-    // Otherwise deliberately NOT filtered through the eligibility rules:
-    // overriding the algorithm — including onto an offline driver — is the
-    // feature, not a hole in it. The audit row is what makes that safe.
+    // Otherwise deliberately NOT filtered through the matching rules:
+    // overriding the algorithm — onto an offline driver, or one with no car in
+    // the ride's category — is the feature, not a hole in it. The audit row is
+    // what makes that safe.
     const offer = buildOffer({
       rideId: input.rideId,
       request: found.ride.request,
@@ -125,6 +126,17 @@ export class ForceAssignService {
 
       await this.offers.insertOffer(offer, tx);
 
+      // The eligibility lock (#319) BEFORE `assignDriver`: a suspension or
+      // licence correction committing after the read above is either read
+      // here or waits, and the car `assignDriver` records is one this lock
+      // holds. The ride is already locked by the transitions, so the order
+      // stays rides → drivers → carriers → vehicles.
+      const locked = await this.drivers.lockEligibleForAssignment(
+        input.driverId,
+        tx,
+      );
+      if (locked) throw new ConflictException(locked);
+
       if (
         !(await this.rides.assignDriver(
           input.rideId,
@@ -138,14 +150,8 @@ export class ForceAssignService {
 
       // `false` here is the ORDINARY outcome for a driver Dina overrode onto
       // the ride while offline — the override is "deliberately NOT filtered
-      // through the eligibility rules", so throwing would break S9-2. They stay
+      // through the matching rules", so throwing would break S9-2. They stay
       // offline for the whole ride and the release correctly does nothing.
-      //
-      // The approval lock first (#20): a revocation committing after the read
-      // above would otherwise put an unapproved driver on the ride. Taken here,
-      // where the claim locks this row anyway, so the order stays rides → drivers.
-      if (!(await this.drivers.lockApprovedForAssignment(input.driverId, tx)))
-        throw new ConflictException('driver_not_approved');
       await this.lifecycle.claimDriver(tx, input.driverId);
 
       await this.offers.insertAudit(

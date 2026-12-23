@@ -8,7 +8,7 @@ import {
 import type { Db } from '@taxi/db';
 import type { RideStatus } from '@taxi/shared';
 import { DRIZZLE } from '../../common/db/db.module';
-import { DriversService } from '../drivers';
+import { assignmentRefusal, DriversService } from '../drivers';
 import { RealtimeService } from '../realtime';
 import { RidesRepository, RideTransitionService } from '../rides';
 import { DispatchRepository } from './dispatch.repository';
@@ -101,13 +101,13 @@ export class ReassignService {
     // `forceAssign` throws `driver_not_found` after the release has committed,
     // so a stale roster row would read to Dina as "nothing happened" while the
     // ride had already lost its car (#120 review M2). The same holds for an
-    // unapproved driver, which `forceAssign` refuses since #20. `forceAssign`
+    // ineligible driver, which `forceAssign` refuses (#20, #319). `forceAssign`
     // still makes both checks — this narrows the window, it does not own the
     // guard.
     const [incoming] = await this.drivers.findMatchAttributes([input.driverId]);
     if (!incoming) throw new NotFoundException('driver_not_found');
-    if (incoming.approvalStatus !== 'approved')
-      throw new ConflictException('driver_not_approved');
+    const refusal = assignmentRefusal(incoming.eligibility);
+    if (refusal) throw new ConflictException(refusal);
 
     let supersededOffer = false;
     const actor = { kind: input.actorKind, id: input.dispatcherId };

@@ -37,7 +37,7 @@ const attrs = (
 ): DriverMatchAttributes => ({
   driverId: id(n),
   status: 'online',
-  approvalStatus: 'approved',
+  eligibility: [],
   isFemale: null,
   balanceCents: 0,
   commissionPctOverride: null,

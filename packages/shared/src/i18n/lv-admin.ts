@@ -69,6 +69,13 @@ export const lvAdmin = {
   'admin.error.invalid_input': 'Pārbaudiet ievadītos datus',
   'admin.error.decision_not_allowed':
     'Šo lēmumu vairs nevar pieņemt: statuss ir mainījies',
+  'admin.error.carrier_not_active': 'Šoferim nav aktīva pārvadātāja',
+  'admin.error.carrier_licence_expired':
+    'Pārvadātāja ATD licences derīguma termiņš ir beidzies',
+  'admin.error.driver_licence_incomplete':
+    'Trūkst šofera reģistra numura vai personas koda',
+  'admin.error.no_licensed_vehicle':
+    'Šoferim nav lietošanā esoša auto ar derīgu licences kartīti',
   'admin.error.offline': 'Nav interneta savienojuma. Mēģiniet vēlreiz.',
   'admin.decision.title_approve': 'Apstiprināt šoferi {name}',
   'admin.decision.title_reject': 'Noraidīt šoferi {name}',

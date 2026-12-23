@@ -64,6 +64,12 @@ export const enAdmin = {
   'admin.error.invalid_input': 'Check the values you entered',
   'admin.error.decision_not_allowed':
     'This decision is no longer possible: the status has changed',
+  'admin.error.carrier_not_active': 'The driver has no active carrier',
+  'admin.error.carrier_licence_expired': "The carrier's ATD licence has expired",
+  'admin.error.driver_licence_incomplete':
+    "The driver's register number or person code is missing",
+  'admin.error.no_licensed_vehicle':
+    'The driver has no car in service with a valid licence card',
   'admin.error.offline': 'No internet connection. Please try again.',
   'admin.decision.title_approve': 'Approve driver {name}',
   'admin.decision.title_reject': 'Reject driver {name}',

@@ -11,6 +11,7 @@ import request from 'supertest';
 import {
   approveDriver,
   createTestApp,
+  licenceDriver,
   phoneFor,
   type TestApp,
 } from '../../../test/harness';
@@ -85,13 +86,16 @@ describe('drivers (integration)', () => {
   let plateSeq = 0;
   const nextPlate = () => `TS${String(++plateSeq).padStart(4, '0')}`;
 
+  /** A car with a licence card (#319), so it counts towards going online. */
   const addCar = async (auth: string) => {
     const res = await http
       .post('/drivers/me/vehicles')
       .set('authorization', auth)
       .send({ ...CAR, plate: nextPlate() })
       .expect(201);
-    return vehicleSchema.parse(res.body);
+    const car = vehicleSchema.parse(res.body);
+    await licenceDriver(ctx.db, car.driverId);
+    return car;
   };
 
   it('provisions the drivers row on first read and returns schema defaults (expected)', async () => {
@@ -180,7 +184,16 @@ describe('drivers (integration)', () => {
   it('creates a vehicle and lists it back (expected)', async () => {
     const d = await driver(2);
 
-    const created = await addCar(d.auth);
+    // Not `addCar`: its licence card would make the listed car differ.
+    const created = vehicleSchema.parse(
+      (
+        await http
+          .post('/drivers/me/vehicles')
+          .set('authorization', d.auth)
+          .send({ ...CAR, plate: nextPlate() })
+          .expect(201)
+      ).body,
+    );
     expect(created.driverId).toBe(d.id);
     expect(created.hasChildSeat).toBe(true);
     expect(created.category).toBe('standard'); // the column default (#20: admin-set)
@@ -680,6 +693,7 @@ describe('drivers (integration)', () => {
         .set('authorization', d.auth)
         .send({ ...CAR, plate: 'STD002', hasChildSeat: false }) // a second `standard`
         .expect(201);
+      await licenceDriver(ctx.db, d.id); // cards on the two cars added above
 
       const [attrs] = await service().findMatchAttributes([d.id]);
 

@@ -19,6 +19,7 @@ import { DRIZZLE } from '../../../common/db/db.module';
 import { violatesConstraint } from '../../../common/db/pg-error';
 import { insertApprovalDecision } from '../../approval-decisions';
 import { adminLicence } from '../../carriers';
+import { lockEligibility, type EligibilityItem } from '../driver-eligibility';
 import { DriverLicenceRepository } from '../licence/driver-licence.repository';
 import { toVehicle } from '../vehicles.repository';
 
@@ -53,6 +54,7 @@ export type SetApprovalResult =
   | { outcome: 'not_found' }
   | { outcome: 'not_allowed' }
   | { outcome: 'on_ride' }
+  | { outcome: 'not_eligible'; item: Exclude<EligibilityItem, 'approved'> }
   | {
       outcome: 'ok';
       previousStatus: DriverStatus;
@@ -214,7 +216,12 @@ export class AdminDriversRepository {
    * while this waited on the lock. The `rides` reads are plain SELECTs and the
    * only writes are this `drivers` row and its decision — it never locks a
    * ride, which is what keeps it cycle-free against accept/force-assign
-   * (rides → drivers).
+   * (rides → drivers → carriers → vehicles).
+   *
+   * A move to `approved` (approve, reinstate) is refused unless the driver is
+   * licensed (#319): `lockEligibility` share-locks the carrier and the cars,
+   * and the first failing item other than approval is the answer. Before any
+   * write, so a refusal records nothing.
    */
   async setApproval(
     userId: string,
@@ -247,6 +254,10 @@ export class AdminDriversRepository {
           )
           .limit(1);
         if (active) return { outcome: 'on_ride' };
+      } else {
+        const gaps = (await lockEligibility(tx, userId)) ?? [];
+        const item = gaps.find((g) => g !== 'approved');
+        if (item) return { outcome: 'not_eligible', item };
       }
 
       const status: DriverStatus =

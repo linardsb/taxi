@@ -11,7 +11,7 @@ import {
 import { inspect } from 'node:util';
 import request from 'supertest';
 import {
-  approveDriver,
+  licenceDriver,
   createTestApp,
   insertUser,
   phoneFor,
@@ -119,7 +119,12 @@ describe('driver licence data (#319, integration)', () => {
     Logger.overrideLogger(new ConsoleLogger());
   });
 
-  /** An approved driver with one car, so the presence route accepts them. */
+  /**
+   * An approved driver with one car and no licence data: these cases count
+   * history rows from an empty start, so the harness's `approveDriver`, which
+   * licenses the driver (#319), is not used. The approval-only upsert it ends
+   * with, inline.
+   */
   async function driver(n: number) {
     const phone = p(n);
     await http
@@ -144,7 +149,13 @@ describe('driver licence data (#319, integration)', () => {
         passengerSeats: 4,
       })
       .expect(201);
-    await approveDriver(ctx.db, id);
+    await ctx.db
+      .insert(drivers)
+      .values({ userId: id, approvalStatus: 'approved' })
+      .onConflictDoUpdate({
+        target: drivers.userId,
+        set: { approvalStatus: 'approved' },
+      });
 
     const columns = async () =>
       (
@@ -208,7 +219,7 @@ describe('driver licence data (#319, integration)', () => {
         vatStatus: 'registered',
         licence: {
           number: 'ATD-0001',
-          expiresOn: '2027-03-31',
+          expiresOn: '2099-12-31',
           documentRef: 'scan-0001.pdf',
         },
       })
@@ -286,7 +297,22 @@ describe('driver licence data (#319, integration)', () => {
   });
 
   it('a shift, a ride, the balance, the push token and the same licence saved again write no history (edge)', async () => {
-    const d = await licensedDriver(12);
+    // `licensedDriver`, plus what going online needs since #319: an active
+    // carrier in the same first write (no history), and a card on the car.
+    const d = await driver(12);
+    const carrier = await createCarrier();
+    await http
+      .put(`/admin/carriers/${carrier}/approval`)
+      .set('authorization', adminAuth)
+      .send({ decision: 'approve', reasonCode: 'approve_checks_passed' })
+      .expect(200);
+    await d
+      .adminPatch({
+        carrierId: carrier,
+        licence: { ...entry(), personCode: A },
+      })
+      .expect(200);
+    await licenceDriver(ctx.db, d.id);
     await d.adminPatch({ licence: entry('T-2') }).expect(200);
     expect(await d.versions()).toHaveLength(1);
 
@@ -432,6 +458,7 @@ describe('driver licence data (#319, integration)', () => {
     const write = await d
       .adminPatch({ licence: { ...entry(), personCode: A } })
       .expect(200);
+    await licenceDriver(ctx.db, d.id); // a carrier and a card, to go online (#319)
     const responses = {
       'admin write': write,
       'admin list': await adminGet('/admin/drivers'),

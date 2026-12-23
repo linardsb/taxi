@@ -126,6 +126,8 @@ export const ru = {
   'console.assign_error_driver_not_found': 'Водитель не найден',
   'console.assign_error_driver_not_approved':
     'Водитель не одобрен — назначить нельзя',
+  'console.assign_error_licence_invalid':
+    'Лицензионные данные водителя отсутствуют или просрочены',
   'console.assign_error_ride_not_assignable':
     'Поездка уже назначена или отменена — список обновится сам',
   'console.assign_error_ride_already_assigned':
@@ -226,6 +228,8 @@ export const ru = {
   'driver.error.driver_on_ride': 'Вы сейчас выполняете поездку.',
   'driver.error.driver_not_approved':
     'Ваш профиль ещё ждёт одобрения. Мы с вами свяжемся.',
+  'driver.error.licence_invalid':
+    'Ваша лицензия, лицензионная карточка автомобиля или перевозчик недействительны. Свяжитесь с диспетчером.',
   'driver.error.plate_taken': 'Этот номер уже зарегистрирован.',
   'driver.error.offline': 'Нет связи с сервером.',
   'driver.error.generic': 'Что-то пошло не так. Попробуйте ещё раз.',

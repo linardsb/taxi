@@ -18,6 +18,7 @@ import {
   haversineMeters,
   phoneFor,
   insertUser,
+  licenceDriver,
   type TestApp,
 } from '../../../../test/harness';
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
@@ -529,6 +530,7 @@ describe('tracking + ride SMS (integration)', () => {
       .update(vehicles)
       .set({ category: 'limo' })
       .where(eq(vehicles.id, limo.id));
+    await licenceDriver(ctx.db, d.id); // the limo's licence card (#319)
 
     const r = await rider(55);
     const ride = await bookByPhone(r.id, {
@@ -578,6 +580,7 @@ describe('tracking + ride SMS (integration)', () => {
       .update(vehicles)
       .set({ category: 'limo' })
       .where(eq(vehicles.id, limo.id));
+    await licenceDriver(ctx.db, d.id); // the limo's licence card (#319)
 
     const r = await rider(61);
     const ride = await bookByPhone(r.id, {
@@ -613,14 +616,17 @@ describe('tracking + ride SMS (integration)', () => {
     expect(assigned.vehiclePlate).not.toBe(d.plate);
   });
 
-  it('force-assigning a vehicle-less driver stamps NULL and blocks nothing (edge — #86 AC #1)', async () => {
+  it('force-assigning a vehicle-less driver is refused and the ride stays unassigned (failure — #319, was #86 AC #1 "stamps NULL")', async () => {
     // A driver with a `drivers` row but NO vehicle: force-assign's
     // findMatchAttributes 404s without the row, so GET /drivers/me creates it.
+    // Until #319 the override put them on the ride with a NULL car; a driver
+    // with no licensed car is now ineligible, and the override does not
+    // bypass eligibility.
     const session = await signIn(p(4), 'driver');
     const auth = `Bearer ${session.accessToken}`;
     const driverId = session.user.id;
     await http.get('/drivers/me').set('authorization', auth).expect(200);
-    await approveDriver(ctx.db, driverId); // force-assign refuses the unvetted (#20)
+    await approveDriver(ctx.db, driverId); // approved and licensed, but no car
     await ctx.db
       .update(users)
       .set({ displayName: 'Jānis Bērziņš' })
@@ -636,22 +642,26 @@ describe('tracking + ride SMS (integration)', () => {
     const r = await rider(56);
     const ride = await bookByPhone(r.id);
 
-    await http
+    const refused = await http
       .post(`/dispatch/rides/${ride.id}/assign`)
       .set('authorization', dispatcherAuth)
       .send({ driverId })
-      .expect(201);
+      .expect(409);
+    expect((refused.body as { message?: string }).message).toBe(
+      'licence_invalid',
+    );
 
     const [row] = await ctx.db
       .select()
       .from(rides)
       .where(eq(rides.id, ride.id));
+    expect(row!.status).toBe('requested');
+    expect(row!.driverId).toBeNull();
     expect(row!.vehicleId).toBeNull();
 
-    const assigned = await view(ride.trackingToken!);
-    expect(assigned.state).toBe('assigned');
-    expect(assigned.driverName).toBe('Jānis');
-    expect(assigned.vehiclePlate).toBeNull();
+    const pooled = await view(ride.trackingToken!);
+    expect(pooled.state).not.toBe('assigned');
+    expect(pooled.vehiclePlate).toBeNull();
   });
 
   it('vehicle retired after the ride: the ride keeps its car and the receipt keeps the plate (#86 AC #3, inverted by #316 — G2)', async () => {
