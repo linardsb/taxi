@@ -202,6 +202,10 @@ describe('OsrmMapsProvider', () => {
       reason: 'source_rejected',
       errorName: 'OsrmNoRoute',
     });
-    expect(JSON.stringify(payload)).not.toMatch(COORDINATE_TEXT);
+    // `at` is excluded on purpose: an ISO timestamp's seconds and milliseconds
+    // can spell a coordinate's digits by chance.
+    const withoutTimestamp = { ...payload };
+    delete withoutTimestamp.at;
+    expect(JSON.stringify(withoutTimestamp)).not.toMatch(COORDINATE_TEXT);
   });
 });
