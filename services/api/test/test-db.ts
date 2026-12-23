@@ -3,9 +3,10 @@
  * `globalSetup` runs in its own process and never sees `setupFiles`. If these
  * were derived separately the two could disagree about which database to drop.
  *
- * `taxi_api_test`, NOT `taxi_test`: turbo runs @taxi/db:test and @taxi/api:test
- * in parallel and both global-setups DROP their database. Different names
- * cannot race.
+ * `taxi_api_test`, NOT `taxi_test`: both global-setups DROP their database, and
+ * two direct runs (`pnpm --filter @taxi/db test` beside `--filter @taxi/api`)
+ * still overlap even though turbo now runs api after db (#355). Different
+ * names cannot race.
  */
 export const TEST_DB_NAME = 'taxi_api_test';
 
