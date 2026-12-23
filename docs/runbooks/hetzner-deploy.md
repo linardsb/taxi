@@ -228,6 +228,7 @@ compose hostnames, so the database password lives in one place.
 | `API_PORT` | `3001` | Must match the healthcheck in `compose.prod.yml` and `reverse_proxy api:3001` in the `Caddyfile`. |
 | `JWT_SECRET` | `openssl rand -hex 32` | **Production refuses** the committed dev value, anything under 32 chars, and equality with `OTP_PEPPER`. A published signing key mints `admin` tokens with no revocation. |
 | `OTP_PEPPER` | `openssl rand -hex 32`, **different** | Peppers OTP hashes and nothing else, so rotating the JWT key does not invalidate every OTP in flight. |
+| `PERSONAL_DATA_KEY` | `openssl rand -hex 32` | Encrypts drivers' person codes in the database (#319). **Required in every environment**, exactly 64 lowercase hex characters, and production refuses the value committed to `.env.example`. Unlike the two above it must not be rotated casually: read §3.1 and store the copy it asks for **before** the first deploy that needs it. |
 | `JWT_EXPIRES_IN` | `30d` | Schema default; listed so it is a decision, not an accident. |
 | `DEFAULT_CITY_ID` | `00000000-0000-4000-8000-000000000001` | Rīga, as seeded. Dispatchers join `dispatch:<this>`. |
 | `CORS_ORIGINS` | `https://<dispatch app origin>` | Single source of truth for REST **and** the Socket.IO handshake. A missing origin fails the handshake in a way that looks like an auth error. Native apps do not send an Origin; the dispatch app's browser does. |
@@ -254,6 +255,7 @@ API_DOMAIN=api.example.lv
 API_PORT=3001
 JWT_SECRET=
 OTP_PEPPER=
+PERSONAL_DATA_KEY=
 JWT_EXPIRES_IN=30d
 DEFAULT_CITY_ID=00000000-0000-4000-8000-000000000001
 # Same origin as PUBLIC_TRACKING_BASE_URL — the dispatch app serves both.
@@ -273,11 +275,11 @@ STRIPE_WEBHOOK_SECRET=
 
 Every one of these gates was exercised against the built image on a laptop
 before a server existed (§8.3) — a wrong value fails the container at boot with
-a message naming the variable, and `up -d --wait` fails the deploy. **Three
-exceptions, added by #246 and not yet booted against an image**: the scheme
-rule, the breaker-character rule and the whitespace rule on
-`PUBLIC_TRACKING_BASE_URL`. They are `derived` from `envSchema` and pinned by
-its spec; §8.3's table marks the same three and says how to promote them. That second
+a message naming the variable, and `up -d --wait` fails the deploy. **Four
+exceptions, not yet booted against an image**: the scheme rule, the
+breaker-character rule and the whitespace rule on `PUBLIC_TRACKING_BASE_URL`
+(#246), and `PERSONAL_DATA_KEY` (#319). They are `derived` from `envSchema` and
+pinned by its spec; §8.3's table marks the same four and says how to promote them. That second
 half is `observed` too, not inferred: 2026-09-03, docker 29.2.1 / compose 5.1.0,
 this overlay and an image built from the round-2 head, `up -d --wait
 --wait-timeout 45 api` on this table's values — **exit 0 in 12 s**, api healthy;
@@ -287,6 +289,39 @@ than parking on it. #134 changed the overlay (the api now waits on `osrm`
 healthy); the healthy half was re-observed on the changed overlay on
 2026-09-29 — §5.5 has the run. (Times vary — 8–15 s over the runs; what is stable is the
 exit code and that neither case reaches 45 s.)
+
+### 3.1 `PERSONAL_DATA_KEY` — what it protects, where it lives, what a loss means (#319)
+
+**What it encrypts.** Each driver's person code or VID taxpayer code, in
+`drivers.person_code_encrypted` and in every `driver_licence_versions` row
+(AES-256-GCM, `services/api/src/common/crypto/personal-data-cipher.ts`). VID
+reporting (#327) will encrypt its report body with the same key. Everything
+else in the database, names and phone numbers included, is not covered by it.
+
+**Where it lives.** In two places: this host's env file, and the copy a person
+keeps in the password manager. Never in the repo, the database or a backup. A
+dump holds only the encrypted codes, so a restored backup (§6.3) needs the key
+that was in use when each code was written.
+
+**If it is lost or changed.** Every code written under the old key is
+unreadable for good, history included: history rows cannot be updated, so they
+can never be re-encrypted. The api keeps running. A driver's own profile shows
+no code, `driver.licence.person_code_unreadable` is logged at error level on
+each such read, and `hasPersonCode` in the admin API still says `true`, because
+it means "stored", not "readable".
+
+**Recovery.** If the old key exists anywhere, put it back. If not, generate a
+new one, then re-enter the code of every driver through
+`PATCH /admin/drivers/:id`. The old history stays unreadable.
+
+**Changing it on purpose.** The api reads one key at a time, so a change has
+the same effect as a loss for the values already stored. Keep the old key for
+as long as the records are kept. Each stored value names its key: in
+`v1.<key id>.…` the id is the first 8 hex characters of SHA-256 over the 32 key
+bytes, so an old key can be matched to the values it wrote.
+
+Handing the key over to VID (MK 541 p. 10, lawyer question D5) is #320's
+procedure and is not written yet.
 
 ## 4 · First deploy
 
@@ -491,6 +526,29 @@ the commission and the debt limit (§4 step 3), and production does not need
 the placeholder. Real carriers go in through `POST /admin/carriers` with an
 admin token; a carrier can then be corrected (`PATCH /admin/carriers/:id`)
 but never deleted.
+
+#### Migrations 0022 and 0023 (#319) — driver licence data, `PERSONAL_DATA_KEY`
+
+```
+LIVE CHANGE
+Site / system:   Hetzner box, compose stack (api + Postgres)
+Target folder:   /opt/taxi
+Files written:   .env (already there) — one added line, PERSONAL_DATA_KEY, by hand, BEFORE the deploy
+Files never touched: compose.prod.yml, Caddyfile
+Backup first:    BACKUP_RCLONE_REMOTE=r2crypt: scripts/backup-db.sh (note the time)
+Rollback:        image rollback (§5.2); the new columns and the added line stay
+Check after:     api /health green; GET /admin/drivers answers 200 with an admin token
+```
+
+**Set the key first.** Generate it (`openssl rand -hex 32`), store it in the
+password manager, then add it to the env file (§3, §3.1). Without it the new
+api does not start and the deploy fails, naming the variable.
+
+0022 adds four columns to `drivers` and the `driver_licence_versions` table.
+It is additive: an older api image ignores both, so an image rollback works.
+0023 adds the trigger that copies a driver's previous licence data and carrier
+into `driver_licence_versions` when one of them changes. No SQL is run on the
+box by hand.
 
 The `Caddyfile` is bind-mounted and Caddy reads it at start only; `up` does
 not recreate a service because a mounted file's *content* changed. The
@@ -1072,6 +1130,7 @@ the provider factory, during `InstanceLoader`.
 | Break | Refusal |
 |---|---|
 | `JWT_SECRET=dev-only-change-me` | `JWT_SECRET is the value committed to .env.example and is public` |
+| no `PERSONAL_DATA_KEY`, or one that is not 64 lowercase hex characters (#319, **`derived`**) | `PERSONAL_DATA_KEY must be 64 lowercase hex characters (32 bytes): openssl rand -hex 32` — from `envSchema`, so every environment |
 | no `OSRM_URL` — with #13's old switch line still `true`, without it, and blank (#134, `observed` 2026-09-29, three boots) | `No production MapsProvider is bound: no OSRM_URL is set, so routes would fall back to StubMapsProvider, which prices rides off straight-line distance and returns no polyline (#134; compose.prod.yml sets it to the osrm service). Fix every gap named before running with NODE_ENV=production.` — exit 1 all three times. The overlay sets `OSRM_URL`, so on the box this row is reached only by editing `compose.prod.yml` |
 | `PUBLIC_TRACKING_BASE_URL=http://localhost:3000` | `PUBLIC_TRACKING_BASE_URL is a localhost origin` |
 | `PUBLIC_TRACKING_BASE_URL=https://u@sakta.lv` (#246, **`derived`** — see the note under this table) | `PUBLIC_TRACKING_BASE_URL would put "u@sakta.lv" in the rider SMS (#136), and the "@" breaks the link: everything before it is read as userinfo, so the link resolves to a different host than the one it reads as. Configure a bare origin, optionally with a path prefix: https://<domain> or https://<domain>/<prefix>.` |
@@ -1085,14 +1144,15 @@ the provider factory, during `InstanceLoader`.
 | `PUSH_PROVIDER` unset | `No production PushProvider is bound: StubPushProvider delivers nothing. Set PUSH_PROVIDER=expo (#14) …` |
 | `SMS_PROVIDER=bulkgate` with its group incomplete (#137, `observed`) | Three issues in one `ZodError`: `BULKGATE_APPLICATION_TOKEN is missing: BULKGATE_* must be set all together or not at all (a partial config silently binds the stub).`, the same for `BULKGATE_SENDER_ID_VALUE`, then `SMS_PROVIDER=bulkgate needs BULKGATE_APPLICATION_TOKEN, BULKGATE_SENDER_ID_VALUE.` The last issue names **only the keys actually missing** — this run set `BULKGATE_APPLICATION_ID` and omitted the other two, so it lists two, not the whole group. From `envSchema`, so every environment |
 
-**The three `#246` rows are `derived`, not `observed`, and that is the whole
-difference from every other row here.** Their text is the exact string
-`envSchema` emits — read out of the compiled
+**The `#319` row and the three `#246` rows are `derived`, not `observed`, and
+that is the whole difference from every other row here.** The `#319` text is the
+message `personal-data-env.schema.ts` holds, pinned by the same spec. The `#246`
+text is the exact string `envSchema` emits — read out of the compiled
 `services/api/dist/common/config/env.schema.js` on 2026-09-21 by parsing each
 value under `NODE_ENV=production`, and pinned by
 `services/api/src/common/config/env.schema.spec.ts` — but **no container was
-booted on them**. The rows above them were copied from `docker logs`. These
-three say what the schema returns; whoever next boots the image should run
+booted on them**. The other rows were copied from `docker logs`. These
+four say what the schema returns; whoever next boots the image should run
 them and promote the rows to `observed`, exactly as the #137 rows were
 promoted on 2026-09-21. The refusal reaches `docker logs` by the same
 `ConfigModule.forRoot` `validate` path as the localhost and length rows

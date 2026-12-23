@@ -18,6 +18,7 @@ import {
   type DriverRosterContact,
   type DriverMatchAttributes,
 } from './drivers.repository';
+import { DriverLicenceRepository } from './licence/driver-licence.repository';
 import {
   NUDGE_BATCH_LIMIT,
   OFFLINE_NUDGE_DELAY_SECONDS,
@@ -45,6 +46,7 @@ export class DriversService {
     private readonly locations: DriverLocationStore,
     @Inject(PUSH_PROVIDER) private readonly push: PushProvider,
     @Inject(APP_ENV) private readonly env: Env,
+    private readonly licences: DriverLicenceRepository,
   ) {}
 
   /**
@@ -63,11 +65,12 @@ export class DriversService {
       (await this.drivers.findOrCreate(userId));
     // `activeRideId` comes from the RIDES table, never `profile.status` — see
     // `driverMeSchema` (#15) and `hasActiveRide` for why the cache lies.
-    const [vehicles, activeRideId] = await Promise.all([
+    const [vehicles, activeRideId, licence] = await Promise.all([
       this.vehicles.listForDriver(userId),
       this.drivers.findActiveRideId(userId),
+      this.licences.findOwn(userId),
     ]);
-    return { profile, vehicles, activeRideId };
+    return { profile, vehicles, activeRideId, licence };
   }
 
   /**

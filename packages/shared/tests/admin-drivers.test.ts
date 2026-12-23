@@ -33,6 +33,33 @@ describe('adminDriverUpdateSchema (#20)', () => {
   });
 });
 
+describe('adminDriverUpdateSchema licence (#319)', () => {
+  const entry = { registerNumber: 'T-1', documentRef: 'scan-1.pdf' };
+
+  it.each([
+    ['11 characters', '01019012345'],
+    ['12 characters', '010190-12345'],
+  ])('accepts a person code of %s as entered (expected)', (_label, code) => {
+    expect(
+      adminDriverUpdateSchema.parse({
+        licence: { ...entry, personCode: code },
+      }),
+    ).toEqual({ licence: { ...entry, personCode: code } });
+  });
+
+  it.each([
+    ['10 characters', '010190-123'],
+    ['13 characters', '010190-123456'],
+    ['11 characters with a space inside', '010190 1234'],
+  ])('refuses a person code of %s (failure)', (_label, code) => {
+    expect(
+      adminDriverUpdateSchema.safeParse({
+        licence: { ...entry, personCode: code },
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe('adminVehicleUpdateSchema (#20)', () => {
   it('accepts a category-only patch (expected — the pricing tier is admin-set)', () => {
     expect(adminVehicleUpdateSchema.parse({ category: 'limo' })).toEqual({

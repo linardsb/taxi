@@ -387,6 +387,26 @@ describe('schema constraints', () => {
     });
   });
 
+  describe('driver licence data (#319)', () => {
+    it('refuses a person code with no register number — drivers_licence_ck (failure)', async () => {
+      const db = getTestDb();
+      const [driverUser] = await db
+        .insert(users)
+        .values({ phone: '+37120319002', role: 'driver' })
+        .returning();
+      await db.insert(drivers).values({ userId: driverUser!.id });
+      const err: unknown = await db
+        .execute(
+          sql`UPDATE drivers SET person_code_encrypted = 'v1.a.b.c.d'
+              WHERE user_id = ${driverUser!.id}`,
+        )
+        .then(() => null)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect(String((err as Error).cause)).toMatch(/drivers_licence_ck/);
+    });
+  });
+
   describe('migration 0019 in-flight guard', () => {
     // Replays every statement of 0019 in file order, as the migrator does, in a
     // transaction that always rolls back — the dropped constraint never commits.

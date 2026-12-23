@@ -3,6 +3,7 @@ import { drivers, rides, users, vehicles, type Db } from '@taxi/db';
 import {
   ACTIVE_DRIVER_RIDE_STATUSES,
   readDisplayName,
+  type AdminDriverLicence,
   type AdminDriverSummary,
   type AdminDriverUpdate,
   type AdminVehicleUpdate,
@@ -15,6 +16,7 @@ import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../../../common/db/db.module';
 import { violatesConstraint } from '../../../common/db/pg-error';
 import { adminLicence } from '../../carriers';
+import { DriverLicenceRepository } from '../licence/driver-licence.repository';
 import { toVehicle } from '../vehicles.repository';
 
 /**
@@ -53,11 +55,12 @@ export type SetApprovalResult =
       previousApproval: DriverApprovalStatus;
     };
 
-/** The `users` half of a driver, which the drivers slice's profile does not carry. */
-export interface DriverUserFields {
+/** What the admin detail adds to the drivers slice's profile: the `users` half and the licence data. */
+export interface DriverDetailFields {
   displayName: string | null;
   phone: string;
   createdAt: Date;
+  licence: AdminDriverLicence | null;
 }
 
 /**
@@ -67,7 +70,10 @@ export interface DriverUserFields {
  */
 @Injectable()
 export class AdminDriversRepository {
-  constructor(@Inject(DRIZZLE) private readonly db: Db) {}
+  constructor(
+    @Inject(DRIZZLE) private readonly db: Db,
+    private readonly licences: DriverLicenceRepository,
+  ) {}
 
   async list(approval?: DriverApprovalStatus): Promise<AdminDriverSummary[]> {
     const rows = await this.db
@@ -113,26 +119,53 @@ export class AdminDriversRepository {
     }));
   }
 
-  async userFields(userId: string): Promise<DriverUserFields | undefined> {
+  /**
+   * The object is spread into the response, so it is built key by key. The
+   * person code is selected only as "is one stored", never as its ciphertext:
+   * an admin can write it but not read it back (#319).
+   */
+  async detailFields(userId: string): Promise<DriverDetailFields | undefined> {
     const [row] = await this.db
       .select({
         displayName: users.displayName,
         phone: users.phone,
         createdAt: users.createdAt,
+        registerNumber: drivers.taxiRegisterNumber,
+        documentRef: drivers.licenceDocumentRef,
+        verifiedBy: drivers.licenceVerifiedBy,
+        hasPersonCode: sql<boolean>`${drivers.personCodeEncrypted} IS NOT NULL`,
       })
-      .from(users)
-      .where(eq(users.id, userId))
+      .from(drivers)
+      .innerJoin(users, eq(users.id, drivers.userId))
+      .where(eq(drivers.userId, userId))
       .limit(1);
-    return row && { ...row, displayName: readDisplayName(row.displayName) };
+    if (!row) return undefined;
+    const { registerNumber, documentRef, verifiedBy, hasPersonCode } = row;
+    return {
+      displayName: readDisplayName(row.displayName),
+      phone: row.phone,
+      createdAt: row.createdAt,
+      // All three or none (`drivers_licence_ck`).
+      licence:
+        registerNumber !== null && documentRef !== null && verifiedBy !== null
+          ? { registerNumber, documentRef, verifiedBy, hasPersonCode }
+          : null,
+    };
   }
 
   /**
    * `false` when there is no drivers row. Each column is written only when its
-   * key is present: `commissionPctOverride: null` clears the override and
-   * `carrierId: null` unlinks the carrier; `undefined` leaves either.
+   * key is present: `commissionPctOverride: null` clears the override,
+   * `carrierId: null` unlinks the carrier and `licence: null` clears the
+   * licence data; `undefined` leaves each. Carrier and licence go in ONE
+   * UPDATE, so a correction of both leaves one history row (migration 0023).
    */
   async update(userId: string, patch: AdminDriverUpdate): Promise<boolean> {
     return this.db.transaction(async (tx) => {
+      const licence =
+        patch.licence === undefined
+          ? {}
+          : await this.licences.writeColumns(tx, userId, patch.licence);
       const [row] = await tx
         .update(drivers)
         // An explicit allowlist, like `DriversRepository.updateProfile`. The
@@ -149,6 +182,7 @@ export class AdminDriversRepository {
           ...(patch.carrierId === undefined
             ? {}
             : { carrierId: patch.carrierId }),
+          ...licence,
         })
         .where(eq(drivers.userId, userId))
         .returning({ userId: drivers.userId });

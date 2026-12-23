@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { envSchema } from './env.schema';
 
 /**
@@ -14,6 +16,8 @@ const STRONG_PEPPER = 'c'.repeat(16) + 'd'.repeat(16);
 const base = {
   DATABASE_URL: 'postgres://taxi:taxi@localhost:5432/taxi',
   REDIS_URL: 'redis://localhost:6379',
+  // Required in every environment since #319: there is no default to fall to.
+  PERSONAL_DATA_KEY: 'ef'.repeat(32),
 };
 
 const prod = (over: Record<string, string> = {}) => ({
@@ -720,5 +724,58 @@ describe('envSchema SMS_PROVIDER and the bake-off credential groups (#137)', () 
     ).toThrow(/BUDGETSMS_USERID must be numeric/);
 
     expect(() => envSchema.parse(dev({ SMS_PROVIDER: 'vonage' }))).toThrow();
+  });
+});
+
+describe('envSchema PERSONAL_DATA_KEY (#319)', () => {
+  const { PERSONAL_DATA_KEY: _omitted, ...withoutKey } = base;
+  const dev = (over: Record<string, string> = {}) => ({
+    ...withoutKey,
+    NODE_ENV: 'development',
+    JWT_SECRET: STRONG_JWT,
+    ...over,
+  });
+
+  /** Read from the template, so the refused value and the published one cannot drift apart. */
+  const publishedKey = (): string => {
+    const template = readFileSync(
+      join(__dirname, '../../../../../.env.example'),
+      'utf8',
+    );
+    const key = /^PERSONAL_DATA_KEY=(\S+)$/m.exec(template)?.[1];
+    if (!key) throw new Error('the template has no PERSONAL_DATA_KEY line');
+    return key;
+  };
+
+  it.each([
+    ['missing', undefined],
+    ['blank', ''],
+    ['63 characters', 'a'.repeat(63)],
+    ['upper-case', 'AB'.repeat(32)],
+  ])(
+    'refuses a key that is %s, even in development, without repeating it (failure)',
+    (_label, key) => {
+      const parsed = envSchema.safeParse(
+        dev(key === undefined ? {} : { PERSONAL_DATA_KEY: key }),
+      );
+
+      if (parsed.success) throw new Error('the key was accepted, not refused');
+      expect(parsed.error.message).toContain('PERSONAL_DATA_KEY must be 64');
+      if (key) expect(parsed.error.message).not.toContain(key);
+    },
+  );
+
+  it('refuses the key committed to .env.example in production (failure)', () => {
+    expect(() =>
+      envSchema.parse(prod({ PERSONAL_DATA_KEY: publishedKey() })),
+    ).toThrow(/PERSONAL_DATA_KEY is the value committed to \.env\.example/);
+  });
+
+  it('accepts the key committed to .env.example in development (expected)', () => {
+    const key = publishedKey();
+
+    expect(
+      envSchema.parse(dev({ PERSONAL_DATA_KEY: key })).PERSONAL_DATA_KEY,
+    ).toBe(key);
   });
 });

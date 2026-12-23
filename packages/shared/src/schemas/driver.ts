@@ -10,6 +10,7 @@ import {
   commissionPctSchema,
   nonNegativeCentsSchema,
 } from '../money';
+import { ownDriverLicenceSchema } from './licence';
 import { vehicleSchema } from './vehicle';
 
 export const driverProfileSchema = z.object({
@@ -81,6 +82,12 @@ export const driverMeSchema = z.object({
    * `.default(null)` keeps every pre-#15 payload parsing.
    */
   activeRideId: z.string().uuid().nullable().default(null),
+  /**
+   * The driver's own licence data (#319), person code included. It sits here
+   * and not on `driverProfileSchema`, which admins also receive. `null` until
+   * an admin records it; the default keeps an older api's payload parsing.
+   */
+  licence: ownDriverLicenceSchema.nullable().default(null),
 });
 export type DriverMe = z.infer<typeof driverMeSchema>;
 

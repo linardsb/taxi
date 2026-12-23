@@ -1,9 +1,10 @@
 /**
  * K1: the tables 35.² (5) protects, with the triggers that protect them
- * (migration 0018, #316; migration 0021, #319). `db/tests/protected-tables.test.ts`
+ * (migration 0018, #316; migrations 0021 and 0023, #319). `db/tests/protected-tables.test.ts`
  * is driven by these lists and checks every named trigger exists and is
  * enabled — including the `*_record_version` triggers, which write the
- * history of a corrected carrier or car, so switching history off fails it too.
+ * history of a corrected carrier, car or driver licence, so switching history
+ * off fails it too.
  *
  * A table added here is also added to the `no-restricted-syntax` list in
  * `services/api/eslint.config.mjs`. Later tickets add theirs (#327).
@@ -27,6 +28,13 @@ export const PROTECTED_TABLES = [
     table: 'vehicle_versions',
     triggers: ['vehicle_versions_protect', 'vehicle_versions_protect_truncate'],
   },
+  {
+    table: 'driver_licence_versions',
+    triggers: [
+      'driver_licence_versions_protect',
+      'driver_licence_versions_protect_truncate',
+    ],
+  },
 ] as const;
 
 /** Mutable for lifecycle (AP1) or correction, but DELETE and TRUNCATE raise. */
@@ -40,7 +48,14 @@ export const DELETE_BLOCKED_TABLES = [
       'carriers_record_version',
     ],
   },
-  { table: 'drivers', triggers: ['drivers_no_delete', 'drivers_no_truncate'] },
+  {
+    table: 'drivers',
+    triggers: [
+      'drivers_no_delete',
+      'drivers_no_truncate',
+      'drivers_record_version',
+    ],
+  },
   {
     table: 'vehicles',
     triggers: [

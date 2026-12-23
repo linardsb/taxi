@@ -29,7 +29,7 @@ function build(result: SetApprovalResult) {
   const service = new AdminDriversService(
     {
       setApproval: jest.fn(() => Promise.resolve(result)),
-      userFields: () =>
+      detailFields: () =>
         Promise.resolve({
           displayName: null,
           phone: '+37120000001',

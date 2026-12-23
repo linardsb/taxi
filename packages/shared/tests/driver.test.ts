@@ -302,8 +302,10 @@ describe('driverMeSchema', () => {
     expect(parsed.profile.status).toBe('offline');
     expect(parsed.vehicles).toHaveLength(2);
     expect(parsed.vehicles[1]!.category).toBe('vip');
-    // A pre-#15 payload carries no `activeRideId` and still parses.
+    // A pre-#15 payload carries no `activeRideId` and still parses; nor does
+    // a pre-#319 one carry `licence`.
     expect(parsed.activeRideId).toBeNull();
+    expect(parsed.licence).toBeNull();
   });
 
   it('carries the active ride id when the api sets one (#15, edge)', () => {

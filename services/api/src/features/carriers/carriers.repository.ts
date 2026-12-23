@@ -25,7 +25,9 @@ const LIST_LIMIT = 500;
  * lawyer answers B1, an admin's entry is `admin_document_check`. Never read
  * from a request body; an ATD lookup becomes a second writer, not a reshape.
  */
-export function adminLicence(entry: LicenceEntry): Licence {
+export function adminLicence<T extends object>(
+  entry: T,
+): T & Pick<Licence, 'verifiedBy'> {
   return { ...entry, verifiedBy: 'admin_document_check' };
 }
 
