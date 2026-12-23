@@ -31,6 +31,13 @@
     "test": {
       "dependsOn": ["^build"]
     },
+    // Both @taxi/db and @taxi/api run `docker compose up -d --wait db` as
+    // `pretest`; two creating the container at once fail with "container name
+    // already in use" (#355). api waits for db, so its pretest finds the
+    // container running. A `pkg#task` key replaces `test` above: keep ^build.
+    "@taxi/api#test": {
+      "dependsOn": ["^build", "@taxi/db#test"]
+    },
     "dev": {
       "cache": false,
       "persistent": true
