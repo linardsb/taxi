@@ -14,6 +14,9 @@ export { CancelDialog } from './cancel-dialog';
  */
 export { DialogShell, dialogButtonStyle } from './dialog-shell';
 export { PinDialog } from './pin-dialog';
+/** The required-reason dialog: ride cancels here, the admin's driver decisions (#319). */
+export { ReasonDialog } from './reason-dialog';
+export type { ReasonDialogText } from './reason-dialog';
 export { RideRowActions } from './row-actions';
 export { useAssign } from './use-assign';
 export { usePickupPin } from './use-pickup-pin';

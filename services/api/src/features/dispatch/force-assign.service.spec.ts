@@ -378,17 +378,20 @@ describe('ForceAssignService', () => {
     expect(emitStatus).not.toHaveBeenCalled();
   });
 
-  it('409s driver_not_approved before the transaction for a pending driver (failure, #20)', async () => {
-    const { service, events, emitToRide } = build({
-      driverAttrs: [{ ...attrs(), approvalStatus: 'pending' }],
-    });
+  it.each(['pending', 'suspended'] as const)(
+    '409s driver_not_approved before the transaction for a %s driver (failure, #20, T14 #319)',
+    async (approvalStatus) => {
+      const { service, events, emitToRide } = build({
+        driverAttrs: [{ ...attrs(), approvalStatus }],
+      });
 
-    const attempt = service.forceAssign(input());
-    await expect(attempt).rejects.toBeInstanceOf(ConflictException);
-    await expect(attempt).rejects.toThrow('driver_not_approved');
-    expect(events).toEqual([]);
-    expect(emitToRide).not.toHaveBeenCalled();
-  });
+      const attempt = service.forceAssign(input());
+      await expect(attempt).rejects.toBeInstanceOf(ConflictException);
+      await expect(attempt).rejects.toThrow('driver_not_approved');
+      expect(events).toEqual([]);
+      expect(emitToRide).not.toHaveBeenCalled();
+    },
+  );
 
   it('409s driver_not_approved when a revocation lands between the read and the lock (failure, #20)', async () => {
     // The early read said approved; the in-transaction lock is what decides.

@@ -61,6 +61,7 @@ import {
   type LatLng,
   type MapsProvider,
 } from '@taxi/shared';
+import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
@@ -566,7 +567,10 @@ async function main(): Promise<void> {
     // ── driver setup ──────────────────────────────────────────────────────
     await ensureVehicle(driver.accessToken);
     // #20: only an approved driver may go online. This stands in for the
-    // admin's click at /admin/drivers — the same upsert as the test harness.
+    // admin's decision at /admin/drivers — the same upsert as the test
+    // harness, and like it, it touches only a still-pending driver (#319): a
+    // driver an admin suspended or rejected stays so, and go-online below
+    // fails loudly.
     await app
       .get<Db>(DRIZZLE)
       .insert(drivers)
@@ -574,6 +578,7 @@ async function main(): Promise<void> {
       .onConflictDoUpdate({
         target: drivers.userId,
         set: { approvalStatus: 'approved' },
+        setWhere: eq(drivers.approvalStatus, 'pending'),
       });
     expectStatus(
       await api('PUT', '/drivers/me/status', {

@@ -4,16 +4,19 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type {
   AdminDriverDetail,
   AdminDriverSummary,
   AdminDriverUpdate,
   AdminVehicleUpdate,
+  ApprovalDecisionBody,
   DriverApprovalStatus,
   Vehicle,
 } from '@taxi/shared';
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
+import { isUnknownActor } from '../../approval-decisions';
 import { DriversRepository } from '../drivers.repository';
 import {
   DRIVER_LOCATION_STORE,
@@ -87,30 +90,48 @@ export class AdminDriversService {
    * `candidate-filter` rejects on both counts — still undispatchable.
    *
    * Not `markOfflineByServer`: that stamps the "you've gone offline, come
-   * back" nudge, the wrong push for a rejected driver.
+   * back" nudge, the wrong push for a suspended or rejected driver.
+   *
+   * A move `ALLOWED_DECISIONS` does not list, a repeat included, is a 409 and
+   * records nothing. Every branch below reads the move's RESULT, not the
+   * decision: approve and reinstate both lead to `approved`.
    */
   async setApproval(
     actorId: string,
     userId: string,
-    to: DriverApprovalStatus,
+    body: ApprovalDecisionBody,
   ): Promise<AdminDriverDetail> {
-    const result = await this.admin.setApproval(userId, to);
+    const result = await this.admin
+      .setApproval(userId, actorId, body)
+      .catch((err: unknown) => {
+        // A signed token naming no user. Unmapped, Nest's error log would
+        // print the failed insert's parameters, the note among them.
+        if (isUnknownActor(err))
+          throw new UnauthorizedException('invalid_token');
+        throw err;
+      });
     if (result.outcome === 'not_found')
       throw new NotFoundException('driver_not_found');
+    if (result.outcome === 'not_allowed')
+      throw new ConflictException('decision_not_allowed');
     if (result.outcome === 'on_ride')
       throw new ConflictException('driver_on_ride');
 
+    const approved = result.approval === 'approved';
     // Idempotent, and also drops a stale member for an already-offline row.
-    if (to !== 'approved')
+    if (!approved)
       await this.locations.markOffline(this.env.DEFAULT_CITY_ID, userId);
 
+    // The note (`reasonText`) is never logged.
     this.logger.log({
       event: 'driver.approval.status_changed',
       driverId: userId,
       actorId,
+      decision: body.decision,
+      reasonCode: body.reasonCode,
       from: result.previousApproval,
-      to,
-      forcedOffline: to !== 'approved' && result.previousStatus === 'online',
+      to: result.approval,
+      forcedOffline: !approved && result.previousStatus === 'online',
       at: new Date().toISOString(),
     });
     return this.detail(userId);

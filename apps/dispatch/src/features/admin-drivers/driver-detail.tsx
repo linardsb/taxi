@@ -1,18 +1,19 @@
 'use client';
 
 import {
-  DRIVER_APPROVAL_STATUSES,
+  driverDecisionsFrom,
   formatMessage,
-  type DriverApprovalStatus,
   type Language,
+  type StatusDecision,
 } from '@taxi/shared';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { dialogButtonStyle } from '@/features/override';
 import { APPROVAL_ACTION, APPROVAL_LABEL } from './approval-labels';
+import { DecisionDialog } from './decision-dialog';
 import { alertStyle, fieldsetStyle, statusStyle } from './form-styles';
 import { ProfileForm } from './profile-form';
-import { useDriverDetail, type Outcome } from './use-drivers';
+import { useDriverDetail } from './use-drivers';
 import { VehicleEditor } from './vehicle-editor';
 
 const LANG: Language = 'lv';
@@ -28,14 +29,17 @@ export function DriverDetail({
   id,
   backHref,
 }: Readonly<{ id: string; /** The list, with the filter the admin came from. */ backHref: string }>) {
-  const { detail, busy, retry, saveProfile, moveTo, saveVehicle, retireVehicle } =
+  const { detail, busy, retry, saveProfile, decide, saveVehicle, retireVehicle } =
     useDriverDetail(id);
-  const [approvalFeedback, setApprovalFeedback] = useState<Outcome | null>(null);
+  const [decision, setDecision] = useState<StatusDecision | null>(null);
+  const [saved, setSaved] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const approvalHeading = useRef<HTMLHeadingElement>(null);
-  // Set by a successful delete or approval change: the button that had focus
-  // (the deleted car's, or the status just chosen, which is no longer offered)
-  // is gone only once the new detail renders, so focus moves then.
+  // Set by a successful delete or decision: the button that had focus (the
+  // deleted car's, or the decision just made, which is no longer offered) is
+  // gone only once the new detail renders, so focus moves then. After a
+  // decision this runs after the dialog's own focus restore, because React
+  // runs unmount cleanups before mount effects.
   const focusOnRender = useRef<HTMLHeadingElement | null>(null);
 
   useEffect(() => {
@@ -43,7 +47,7 @@ export function DriverDetail({
     if (target === null) return;
     focusOnRender.current = null;
     target.focus();
-  }, [detail, approvalFeedback]);
+  }, [detail, decision, saved]);
 
   const back = (
     <Link
@@ -89,13 +93,6 @@ export function DriverDetail({
     );
   }
 
-  async function decide(to: DriverApprovalStatus) {
-    setApprovalFeedback(null);
-    const outcome = await moveTo(to);
-    if (outcome.ok) focusOnRender.current = approvalHeading.current;
-    setApprovalFeedback(outcome);
-  }
-
   return (
     <section style={{ display: 'grid', gap: 'var(--spacing-lg)', maxWidth: 880 }}>
       {back}
@@ -115,27 +112,39 @@ export function DriverDetail({
           {t('admin.driver.approval')}: {t(APPROVAL_LABEL[detail.approvalStatus])}
         </h2>
         <div style={{ display: 'flex', gap: 'var(--spacing-sm)', flexWrap: 'wrap' }}>
-          {DRIVER_APPROVAL_STATUSES.filter((s) => s !== detail.approvalStatus).map(
-            (to) => (
-              <button
-                key={to}
-                type="button"
-                disabled={busy}
-                onClick={() => void decide(to)}
-                style={dialogButtonStyle(to === 'approved' ? 'primary' : 'secondary')}
-              >
-                {t(APPROVAL_ACTION[to])}
-              </button>
-            ),
-          )}
+          {driverDecisionsFrom(detail.approvalStatus).map((d) => (
+            <button
+              key={d}
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setSaved(false);
+                setDecision(d);
+              }}
+              style={dialogButtonStyle(
+                d === 'approve' || d === 'reinstate' ? 'primary' : 'secondary',
+              )}
+            >
+              {t(APPROVAL_ACTION[d])}
+            </button>
+          ))}
         </div>
         <p role="status" style={statusStyle}>
-          {approvalFeedback?.ok === true ? t('admin.saved') : ''}
+          {saved ? t('admin.saved') : ''}
         </p>
-        {approvalFeedback?.ok === false && (
-          <p role="alert" style={alertStyle}>
-            {t(approvalFeedback.key)}
-          </p>
+        {decision !== null && (
+          <DecisionDialog
+            decision={decision}
+            driverName={detail.displayName ?? t('admin.drivers.no_name')}
+            busy={busy}
+            onDecide={decide}
+            onDecided={() => {
+              focusOnRender.current = approvalHeading.current;
+              setDecision(null);
+              setSaved(true);
+            }}
+            onClose={() => setDecision(null)}
+          />
         )}
       </section>
 

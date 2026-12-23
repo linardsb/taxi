@@ -52,12 +52,15 @@ export type DriverStatus = (typeof DRIVER_STATUSES)[number];
 /**
  * Vetting state of a driver (#20), orthogonal to presence (`DRIVER_STATUSES`).
  * A self-registered driver starts `pending`; only `approved` may go online, be
- * offered a ride or be force-assigned one. `rejected` stays out of the review
- * queue without deleting the row (rides hold FKs to it).
+ * offered a ride or be assigned one. `suspended` (#319) and `rejected` keep the
+ * row (rides hold FKs to it). Only `PUT /admin/drivers/:id/approval` moves it,
+ * writing the status and its `approval_decisions` row in one transaction; the
+ * allowed moves are `driverDecisionsFrom` (`approval.ts`).
  */
 export const DRIVER_APPROVAL_STATUSES = [
   'pending',
   'approved',
+  'suspended',
   'rejected',
 ] as const;
 export type DriverApprovalStatus = (typeof DRIVER_APPROVAL_STATUSES)[number];

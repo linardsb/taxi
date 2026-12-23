@@ -183,6 +183,13 @@
       "when": 1798032372043,
       "tag": "0025_approval_decisions_protect",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798040019519,
+      "tag": "0026_aberrant_leper_queen",
+      "breakpoints": true
     }
   ]
 }

@@ -77,7 +77,8 @@ export const offerDeclineSchema = z.preprocess(
 export type OfferDecline = z.infer<typeof offerDeclineSchema>;
 
 /**
- * The `PUT /admin/carriers/:id/approval` body (#319, K3). Required, so no
+ * The `PUT /admin/carriers/:id/approval` and `PUT /admin/drivers/:id/approval`
+ * body (#319, K3). Required, so no
  * `bodyOrEmpty`. The deciding user is absent: it comes from the token. Only
  * the four status-moving decisions; `review_requested` is not an admin's.
  * A code that belongs to another decision is a 400.

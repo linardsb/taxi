@@ -1,4 +1,4 @@
-import { formatMessage } from '@taxi/shared';
+import { formatMessage, type MessageKey } from '@taxi/shared';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DriverDetail } from './driver-detail';
@@ -217,7 +217,45 @@ describe('DriverDetail — profile', () => {
 });
 
 describe('DriverDetail — approval', () => {
-  it('approves in one tap and shows the new status (expected)', async () => {
+  const approvalHeading = (status: MessageKey) =>
+    screen.getByRole('heading', {
+      level: 2,
+      name: `${lv('admin.driver.approval')}: ${lv(status)}`,
+    });
+  const dialogOf = (title: MessageKey) =>
+    screen.getByRole('dialog', { name: formatMessage('lv', title, { name: 'Jānis Ozols' }) });
+  /** Focus first (jsdom's click does not move focus), so the dialog captures its opener. */
+  const open = (verb: MessageKey) => {
+    const button = screen.getByRole('button', { name: lv(verb) });
+    button.focus();
+    fireEvent.click(button);
+    return button;
+  };
+  const approveWithReason = () => {
+    const dialog = dialogOf('admin.decision.title_approve');
+    fireEvent.change(within(dialog).getByLabelText(lv('admin.decision.reason')), {
+      target: { value: 'approve_checks_passed' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: lv('admin.action.approve') }));
+    return dialog;
+  };
+
+  it('offers an approved driver only suspend and reject (expected)', async () => {
+    // T24
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ approvalStatus: 'approved' }) },
+    ]);
+    await loaded();
+
+    const section = approvalHeading('admin.approval.approved').closest('section') as HTMLElement;
+    expect(within(section).getAllByRole('button').map((b) => b.textContent)).toEqual([
+      lv('admin.action.suspend'),
+      lv('admin.action.reject'),
+    ]);
+  });
+
+  it('approves through the reason dialog and shows the new status (expected)', async () => {
+    // T25
     routeFetch([
       { path: `/admin/drivers/${DRIVER_A}`, body: detail() },
       {
@@ -228,7 +266,8 @@ describe('DriverDetail — approval', () => {
     ]);
     await loaded();
 
-    fireEvent.click(screen.getByRole('button', { name: lv('admin.action.approve') }));
+    open('admin.action.approve');
+    approveWithReason();
 
     expect(
       await screen.findByRole('heading', {
@@ -236,12 +275,19 @@ describe('DriverDetail — approval', () => {
         name: `${lv('admin.driver.approval')}: ${lv('admin.approval.approved')}`,
       }),
     ).toBeInTheDocument();
-    expect(lastBody('PUT')).toEqual({ status: 'approved' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByText(lv('admin.saved'))).toBeInTheDocument();
+    expect(lastBody('PUT')).toEqual({
+      decision: 'approve',
+      reasonCode: 'approve_checks_passed',
+      reasonText: null,
+    });
   });
 
   it('moves focus to the approval heading when the chosen button goes (expected)', async () => {
-    // «Apstiprināt» is not offered to an approved driver, so the button that
-    // had focus leaves the page; focus must not fall to <body> (#312 M3).
+    // T25. «Apstiprināt» is not offered to an approved driver, so the button
+    // that opened the dialog leaves the page; focus must not fall to <body>
+    // (#312 M3).
     routeFetch([
       { path: `/admin/drivers/${DRIVER_A}`, body: detail() },
       {
@@ -251,17 +297,66 @@ describe('DriverDetail — approval', () => {
       },
     ]);
     await loaded();
-    const approve = screen.getByRole('button', { name: lv('admin.action.approve') });
-    approve.focus();
+    const approve = open('admin.action.approve');
 
-    fireEvent.click(approve);
+    approveWithReason();
 
     const heading = await screen.findByRole('heading', {
       level: 2,
       name: `${lv('admin.driver.approval')}: ${lv('admin.approval.approved')}`,
     });
     await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(heading).toHaveAttribute('id', 'approval-heading');
     expect(approve.isConnected).toBe(false);
+  });
+
+  it('[Back] closes the dialog, sends nothing, focus back on the opening button (edge)', async () => {
+    // T25
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ approvalStatus: 'approved' }) },
+    ]);
+    await loaded();
+    const suspend = open('admin.action.suspend');
+    const dialog = dialogOf('admin.decision.title_suspend');
+
+    // The dialog's Back, not the page's Back link.
+    fireEvent.click(within(dialog).getByRole('button', { name: lv('admin.decision.keep') }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(suspend);
+    expect(calls().filter(([m]) => m === 'PUT')).toHaveLength(0);
+    expect(approvalHeading('admin.approval.approved')).toBeInTheDocument();
+  });
+
+  it('on decision_not_allowed alerts inside the dialog and refetches the real status (failure)', async () => {
+    // T26: another admin approved Jānis while this page was open.
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail() },
+      {
+        method: 'PUT',
+        path: '/approval',
+        status: 409,
+        body: { message: 'decision_not_allowed', statusCode: 409 },
+      },
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ approvalStatus: 'approved' }) },
+    ]);
+    await loaded();
+
+    open('admin.action.approve');
+    const dialog = approveWithReason();
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      lv('admin.error.decision_not_allowed'),
+    );
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await vi.waitFor(() =>
+      expect(calls().filter(([m]) => m === 'GET')).toHaveLength(2),
+    );
+    expect(await screen.findByRole('heading', {
+      level: 2,
+      name: `${lv('admin.driver.approval')}: ${lv('admin.approval.approved')}`,
+    })).toBeInTheDocument();
+    expect(dialog.isConnected).toBe(true);
   });
 });
 

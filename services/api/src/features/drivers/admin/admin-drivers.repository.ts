@@ -2,11 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import { drivers, rides, users, vehicles, type Db } from '@taxi/db';
 import {
   ACTIVE_DRIVER_RIDE_STATUSES,
+  driverApprovalMove,
   readDisplayName,
   type AdminDriverLicence,
   type AdminDriverSummary,
   type AdminDriverUpdate,
   type AdminVehicleUpdate,
+  type ApprovalDecisionBody,
   type DriverApprovalStatus,
   type DriverStatus,
   type LicenceEntry,
@@ -15,6 +17,7 @@ import {
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../../../common/db/db.module';
 import { violatesConstraint } from '../../../common/db/pg-error';
+import { insertApprovalDecision } from '../../approval-decisions';
 import { adminLicence } from '../../carriers';
 import { DriverLicenceRepository } from '../licence/driver-licence.repository';
 import { toVehicle } from '../vehicles.repository';
@@ -48,11 +51,13 @@ function licenceCardColumns(entry: LicenceEntry | null) {
 
 export type SetApprovalResult =
   | { outcome: 'not_found' }
+  | { outcome: 'not_allowed' }
   | { outcome: 'on_ride' }
   | {
       outcome: 'ok';
       previousStatus: DriverStatus;
       previousApproval: DriverApprovalStatus;
+      approval: DriverApprovalStatus;
     };
 
 /** What the admin detail adds to the drivers slice's profile: the `users` half and the licence data. */
@@ -197,17 +202,24 @@ export class AdminDriversRepository {
   }
 
   /**
-   * One transaction, row-locked, deciding everything from the locked read.
+   * The one writer of `drivers.approval_status` in the app (#319, K3). One
+   * transaction, row-locked, deciding everything from the locked read: check
+   * the move against `ALLOWED_DECISIONS` (through `driverApprovalMove`), refuse
+   * a driver on a ride, write the status, append the decision. The move check
+   * runs under the lock and before the ride reads, so two identical requests
+   * are one 200 and one 409 and a refused move reads no ride.
    *
    * The active-ride check is a SEPARATE statement after the lock: under READ
    * COMMITTED it takes a fresh snapshot, so it sees a ride an accept committed
    * while this waited on the lock. The `rides` reads are plain SELECTs and the
-   * only write is this `drivers` row — it never locks a ride, which is what
-   * keeps it cycle-free against accept/force-assign (rides → drivers).
+   * only writes are this `drivers` row and its decision — it never locks a
+   * ride, which is what keeps it cycle-free against accept/force-assign
+   * (rides → drivers).
    */
   async setApproval(
     userId: string,
-    to: DriverApprovalStatus,
+    actorId: string,
+    body: ApprovalDecisionBody,
   ): Promise<SetApprovalResult> {
     return this.db.transaction(async (tx) => {
       const [row] = await tx
@@ -219,6 +231,8 @@ export class AdminDriversRepository {
         .where(eq(drivers.userId, userId))
         .for('update');
       if (!row) return { outcome: 'not_found' };
+      const to = driverApprovalMove(row.approvalStatus, body.decision);
+      if (!to) return { outcome: 'not_allowed' };
 
       if (to !== 'approved') {
         if (row.status === 'on_ride') return { outcome: 'on_ride' };
@@ -241,10 +255,18 @@ export class AdminDriversRepository {
         .update(drivers)
         .set({ approvalStatus: to, status })
         .where(eq(drivers.userId, userId));
+      await insertApprovalDecision(tx, {
+        subject: { kind: 'driver', id: userId },
+        decision: body.decision,
+        reasonCode: body.reasonCode,
+        reasonText: body.reasonText,
+        actorId,
+      });
       return {
         outcome: 'ok',
         previousStatus: row.status,
         previousApproval: row.approvalStatus,
+        approval: to,
       };
     });
   }
