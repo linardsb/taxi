@@ -2,13 +2,15 @@
 
 import {
   DRIVER_APPROVAL_STATUSES,
+  driverDecisionsFrom,
   formatMessage,
   type AdminDriverSummary,
   type DriverApprovalStatus,
   type Language,
+  type StatusDecision,
 } from '@taxi/shared';
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { dialogButtonStyle } from '@/features/override';
 import {
   APPROVAL_ACTION,
@@ -16,19 +18,17 @@ import {
   CATEGORY_LABEL,
   EMPTY_LIST,
 } from './approval-labels';
+import { DecisionDialog } from './decision-dialog';
 import {
   alertStyle,
   checkRowStyle,
   fieldsetStyle,
   statusStyle,
 } from './form-styles';
-import { useDriverList, type Outcome } from './use-drivers';
+import { useDriverList } from './use-drivers';
 
 const LANG: Language = 'lv';
 const t = (key: Parameters<typeof formatMessage>[1]) => formatMessage(LANG, key);
-
-/** The review decisions a row offers: the two terminal statuses it is not in. */
-const ROW_ACTIONS: readonly DriverApprovalStatus[] = ['approved', 'rejected'];
 
 const cellStyle: React.CSSProperties = {
   padding: 'var(--spacing-sm)',
@@ -41,8 +41,9 @@ const registeredOf = (date: Date) =>
   date.toLocaleDateString('lv-LV', { timeZone: 'Europe/Riga' });
 
 /**
- * The review queue (#20): one tap per decision, the plate and category on the
- * row so the admin decides without opening the driver. The filter is the
+ * The review queue (#20): the decisions `driverDecisionsFrom` allows on each
+ * row, each through the reason dialog (#319), with the plate and category on
+ * the row so the admin decides without opening the driver. The filter is the
  * caller's (it lives in the URL), so returning from a driver keeps it.
  */
 export function DriverList({
@@ -52,18 +53,24 @@ export function DriverList({
   filter: DriverApprovalStatus;
   onFilterChange: (next: DriverApprovalStatus) => void;
 }>) {
-  const { drivers, busy, retry, moveTo } = useDriverList(filter);
-  const [feedback, setFeedback] = useState<Outcome | null>(null);
+  const { drivers, busy, retry, decide } = useDriverList(filter);
+  const [open, setOpen] = useState<{
+    driver: AdminDriverSummary;
+    decision: StatusDecision;
+  } | null>(null);
+  const [saved, setSaved] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  // Set by a decision: the row left the list and took the button that opened
+  // the dialog with it, so focus parks on the heading and the next Tab starts
+  // from the top of the queue. An effect, so it runs after the dialog's own
+  // focus restore (React runs unmount cleanups before mount effects).
+  const focusHeading = useRef(false);
 
-  async function decide(driver: AdminDriverSummary, to: DriverApprovalStatus) {
-    setFeedback(null);
-    const outcome = await moveTo(driver.userId, to);
-    setFeedback(outcome);
-    // The row just left the list and took the focused button with it; park
-    // focus on the heading so the next Tab starts from the top of the queue.
-    if (outcome.ok) heading.current?.focus();
-  }
+  useEffect(() => {
+    if (!focusHeading.current) return;
+    focusHeading.current = false;
+    heading.current?.focus();
+  }, [open]);
 
   return (
     <section style={{ display: 'grid', gap: 'var(--spacing-md)' }}>
@@ -85,7 +92,7 @@ export function DriverList({
               value={status}
               checked={filter === status}
               onChange={() => {
-                setFeedback(null);
+                setSaved(false);
                 onFilterChange(status);
               }}
             />
@@ -95,13 +102,8 @@ export function DriverList({
       </fieldset>
 
       <p role="status" style={statusStyle}>
-        {feedback?.ok === true ? t('admin.saved') : ''}
+        {saved ? t('admin.saved') : ''}
       </p>
-      {feedback?.ok === false && (
-        <p role="alert" style={alertStyle}>
-          {t(feedback.key)}
-        </p>
-      )}
 
       {drivers === 'loading' && (
         <p role="status" style={statusStyle}>
@@ -159,16 +161,23 @@ export function DriverList({
                   <td style={cellStyle}>{registeredOf(driver.createdAt)}</td>
                   <td style={cellStyle}>
                     <div style={{ display: 'flex', gap: 'var(--spacing-sm)', flexWrap: 'wrap' }}>
-                      {ROW_ACTIONS.filter((to) => to !== driver.approvalStatus).map((to) => (
+                      {driverDecisionsFrom(driver.approvalStatus).map((decision) => (
                         <button
-                          key={to}
+                          key={decision}
                           type="button"
                           disabled={busy}
                           aria-describedby={nameId}
-                          onClick={() => void decide(driver, to)}
-                          style={dialogButtonStyle(to === 'approved' ? 'primary' : 'secondary')}
+                          onClick={() => {
+                            setSaved(false);
+                            setOpen({ driver, decision });
+                          }}
+                          style={dialogButtonStyle(
+                            decision === 'approve' || decision === 'reinstate'
+                              ? 'primary'
+                              : 'secondary',
+                          )}
                         >
-                          {t(APPROVAL_ACTION[to])}
+                          {t(APPROVAL_ACTION[decision])}
                         </button>
                       ))}
                       <Link
@@ -191,6 +200,21 @@ export function DriverList({
             })}
           </tbody>
         </table>
+      )}
+
+      {open !== null && (
+        <DecisionDialog
+          decision={open.decision}
+          driverName={open.driver.displayName ?? t('admin.drivers.no_name')}
+          busy={busy}
+          onDecide={(body) => decide(open.driver.userId, body)}
+          onDecided={() => {
+            focusHeading.current = true;
+            setOpen(null);
+            setSaved(true);
+          }}
+          onClose={() => setOpen(null)}
+        />
       )}
     </section>
   );

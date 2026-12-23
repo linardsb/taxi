@@ -3,6 +3,7 @@ import type {
   Language,
   MessageKey,
   RideCategory,
+  StatusDecision,
 } from '@taxi/shared';
 
 /**
@@ -13,19 +14,33 @@ import type {
 export const APPROVAL_LABEL: Record<DriverApprovalStatus, MessageKey> = {
   pending: 'admin.approval.pending',
   approved: 'admin.approval.approved',
+  suspended: 'admin.approval.suspended',
   rejected: 'admin.approval.rejected',
 };
 
-/** The verb that MOVES a driver to that status. */
-export const APPROVAL_ACTION: Record<DriverApprovalStatus, MessageKey> = {
-  pending: 'admin.action.reset',
-  approved: 'admin.action.approve',
-  rejected: 'admin.action.reject',
+/**
+ * The verb of each decision: the action button and the reason dialog's
+ * confirm. Which ones a driver is offered is `driverDecisionsFrom` (#319).
+ */
+export const APPROVAL_ACTION: Record<StatusDecision, MessageKey> = {
+  approve: 'admin.action.approve',
+  reject: 'admin.action.reject',
+  suspend: 'admin.action.suspend',
+  reinstate: 'admin.action.reinstate',
+};
+
+/** The reason dialog's title per decision; each takes the driver's `{name}`. */
+export const DECISION_TITLE: Record<StatusDecision, MessageKey> = {
+  approve: 'admin.decision.title_approve',
+  reject: 'admin.decision.title_reject',
+  suspend: 'admin.decision.title_suspend',
+  reinstate: 'admin.decision.title_reinstate',
 };
 
 export const EMPTY_LIST: Record<DriverApprovalStatus, MessageKey> = {
   pending: 'admin.drivers.empty_pending',
   approved: 'admin.drivers.empty_approved',
+  suspended: 'admin.drivers.empty_suspended',
   rejected: 'admin.drivers.empty_rejected',
 };
 

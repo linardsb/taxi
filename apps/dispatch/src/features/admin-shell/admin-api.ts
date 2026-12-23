@@ -30,7 +30,7 @@ export class AdminAuthExpiredError extends Error {
   }
 }
 
-/** Carries the api's snake_case error code (`plate_taken`, `driver_on_ride`). */
+/** Carries the api's snake_case error code (`plate_taken`, `driver_on_ride`), or `offline`. */
 export class AdminApiError extends Error {
   constructor(readonly code: string | undefined) {
     super(code ?? 'api_error');
@@ -52,6 +52,8 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   const session = loadSession();
   if (session === null) throw new AdminAuthExpiredError();
 
+  // A rejected fetch is no network (or the api is unreachable): `offline`, so
+  // a screen can say so and keep what the admin typed.
   const res = await fetch(`${apiUrl()}${path}`, {
     ...init,
     headers: {
@@ -60,6 +62,8 @@ async function send(path: string, init: RequestInit): Promise<Response> {
       authorization: `Bearer ${session.accessToken}`,
     },
     cache: 'no-store',
+  }).catch(() => {
+    throw new AdminApiError('offline');
   });
   if (res.status === 401 || res.status === 403) throw new AdminAuthExpiredError();
   if (!res.ok) throw await apiErrorOf(res);

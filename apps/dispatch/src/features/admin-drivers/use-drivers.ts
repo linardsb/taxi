@@ -5,6 +5,7 @@ import type {
   AdminDriverSummary,
   AdminDriverUpdate,
   AdminVehicleUpdate,
+  ApprovalDecisionBody,
   DriverApprovalStatus,
   MessageKey,
 } from '@taxi/shared';
@@ -15,6 +16,13 @@ import { clearSession } from '@/features/auth';
 import * as api from './drivers-api';
 
 export type Outcome = { ok: true } | { ok: false; key: MessageKey };
+
+/**
+ * The driver's status changed under the admin (another tab, another admin):
+ * the screen refetches so it shows the real status behind the dialog.
+ */
+const isStale = (outcome: Outcome) =>
+  !outcome.ok && outcome.key === 'admin.error.decision_not_allowed';
 
 /**
  * Effects for the two driver screens (#20). Loads run in an effect and write
@@ -80,7 +88,7 @@ export function useDriverList(filter: DriverApprovalStatus): {
   drivers: AdminDriverSummary[] | 'loading' | 'error';
   busy: boolean;
   retry: () => void;
-  moveTo: (userId: string, to: DriverApprovalStatus) => Promise<Outcome>;
+  decide: (userId: string, body: ApprovalDecisionBody) => Promise<Outcome>;
 } {
   const { busy, run, onLoadError } = useRunner();
   const [nonce, setNonce] = useState(0);
@@ -108,10 +116,10 @@ export function useDriverList(filter: DriverApprovalStatus): {
     result.filter !== filter ||
     (result.drivers === 'error' && result.nonce !== nonce);
 
-  const moveTo = useCallback(
-    (userId: string, to: DriverApprovalStatus) =>
-      run(
-        () => api.setApproval(userId, to),
+  const decide = useCallback(
+    async (userId: string, body: ApprovalDecisionBody) => {
+      const outcome = await run(
+        () => api.setApproval(userId, body),
         () => {
           // The row no longer matches the filter: drop it now, then refetch
           // so a change made in another tab shows up too.
@@ -122,7 +130,10 @@ export function useDriverList(filter: DriverApprovalStatus): {
           );
           setNonce((n) => n + 1);
         },
-      ),
+      );
+      if (isStale(outcome)) setNonce((n) => n + 1);
+      return outcome;
+    },
     [run],
   );
 
@@ -130,7 +141,7 @@ export function useDriverList(filter: DriverApprovalStatus): {
     drivers: stale ? 'loading' : result.drivers,
     busy,
     retry: () => setNonce((n) => n + 1),
-    moveTo,
+    decide,
   };
 }
 
@@ -146,7 +157,7 @@ export function useDriverDetail(id: string): {
   busy: boolean;
   retry: () => void;
   saveProfile: (patch: AdminDriverUpdate) => Promise<Outcome>;
-  moveTo: (to: DriverApprovalStatus) => Promise<Outcome>;
+  decide: (body: ApprovalDecisionBody) => Promise<Outcome>;
   saveVehicle: (vehicleId: string, patch: AdminVehicleUpdate) => Promise<Outcome>;
   retireVehicle: (vehicleId: string) => Promise<Outcome>;
 } {
@@ -186,7 +197,11 @@ export function useDriverDetail(id: string): {
     busy,
     retry: () => setNonce((n) => n + 1),
     saveProfile: (patch) => run(() => api.updateDriver(id, patch), replace),
-    moveTo: (to) => run(() => api.setApproval(id, to), replace),
+    decide: async (body) => {
+      const outcome = await run(() => api.setApproval(id, body), replace);
+      if (isStale(outcome)) setNonce((n) => n + 1);
+      return outcome;
+    },
     saveVehicle: (vehicleId, patch) =>
       run(
         () => api.updateVehicle(vehicleId, patch),

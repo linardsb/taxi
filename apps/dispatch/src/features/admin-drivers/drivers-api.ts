@@ -8,6 +8,7 @@ import {
   type AdminDriverSummary,
   type AdminDriverUpdate,
   type AdminVehicleUpdate,
+  type ApprovalDecisionBody,
   type DriverApprovalStatus,
   type Vehicle,
 } from '@taxi/shared';
@@ -50,14 +51,15 @@ export function updateDriver(
   );
 }
 
+/** A decision with its reason (#319); the deciding admin comes from the token. */
 export function setApproval(
   id: string,
-  status: DriverApprovalStatus,
+  body: ApprovalDecisionBody,
 ): Promise<AdminDriverDetail> {
   return adminFetch(
     `/admin/drivers/${encodeURIComponent(id)}/approval`,
     adminDriverDetailSchema,
-    { method: 'PUT', body: JSON.stringify({ status }) },
+    { method: 'PUT', body: JSON.stringify(body) },
   );
 }
 
