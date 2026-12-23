@@ -65,7 +65,8 @@ export const enAdmin = {
   'admin.error.decision_not_allowed':
     'This decision is no longer possible: the status has changed',
   'admin.error.carrier_not_active': 'The driver has no active carrier',
-  'admin.error.carrier_licence_expired': "The carrier's ATD licence has expired",
+  'admin.error.carrier_licence_expired':
+    "The carrier's ATD licence has expired",
   'admin.error.driver_licence_incomplete':
     "The driver's register number or person code is missing",
   'admin.error.no_licensed_vehicle':
