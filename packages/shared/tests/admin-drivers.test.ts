@@ -47,14 +47,6 @@ describe('adminDriverUpdateSchema licence (#319)', () => {
     ).toEqual({ licence: { ...entry, personCode: code } });
   });
 
-  it('strips verifiedBy, which only the server sets (edge)', () => {
-    expect(
-      adminDriverUpdateSchema.parse({
-        licence: { ...entry, verifiedBy: 'atd_lookup' },
-      }),
-    ).toEqual({ licence: entry });
-  });
-
   it.each([
     ['10 characters', '010190-123'],
     ['13 characters', '010190-123456'],

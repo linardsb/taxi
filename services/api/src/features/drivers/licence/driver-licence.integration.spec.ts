@@ -23,9 +23,11 @@ import { AuthTokenService } from '../../auth';
 /** `+371370` is this spec file's E.164 range — see phoneFor(). */
 const p = (n: number) => phoneFor('+371370', n);
 
-/** The one person code every case uses, so one search of the log covers them all. */
+/** The only full-length person codes any case sends, so one search of the log covers them all. */
 const A = '010190-12345';
-const BARE = A.replace('-', '');
+const B = '020290-54321';
+/** Both codes, with and without the hyphen: what must never be found in clear. */
+const CLEAR = [A, B].flatMap((code) => [code, code.replace('-', '')]);
 
 const entry = (registerNumber = 'T-1') => ({
   registerNumber,
@@ -234,11 +236,10 @@ describe('driver licence data (#319, integration)', () => {
     });
     const stored = await d.stored();
     expect(stored).toMatch(/^v1\./);
-    expect(stored).not.toContain(A);
-    expect(stored).not.toContain(BARE);
+    for (const code of CLEAR) expect(stored).not.toContain(code);
   });
 
-  it('a register number corrected without the person code keeps the code and writes one version row, still encrypted (expected)', async () => {
+  it('correcting the register number, the person code or the document writes one version row each, the code still encrypted (expected)', async () => {
     const d = await licensedDriver(11);
     const stored = await d.stored();
 
@@ -259,6 +260,29 @@ describe('driver licence data (#319, integration)', () => {
       registerNumber: 'T-2',
       personCode: A,
     });
+
+    // One PATCH per column: the trigger names each by hand, and a change of
+    // two at once would hide a column it had stopped watching.
+    await d
+      .adminPatch({ licence: { ...entry('T-2'), personCode: B } })
+      .expect(200);
+    const second = await d.versions();
+    expect(second).toHaveLength(2);
+    expect(second[1]).toHaveProperty('person_code_encrypted', stored);
+    const corrected = await d.stored();
+    for (const code of CLEAR) expect(corrected).not.toContain(code);
+
+    await d
+      .adminPatch({
+        licence: { ...entry('T-2'), documentRef: 'licence-0002.pdf' },
+      })
+      .expect(200);
+    const third = await d.versions();
+    expect(third).toHaveLength(3);
+    expect(third[2]).toHaveProperty(
+      'licence_document_ref',
+      entry().documentRef,
+    );
   });
 
   it('a shift, a ride, the balance, the push token and the same licence saved again write no history (edge)', async () => {
@@ -389,7 +413,7 @@ describe('driver licence data (#319, integration)', () => {
   it('a driver sending licence fields on their own profile changes nothing (failure)', async () => {
     const d = await licensedDriver(41);
     const before = await d.columns();
-    const licence = { ...entry('T-9'), personCode: '020290-54321' };
+    const licence = { ...entry('T-9'), personCode: B };
 
     const beside = await d.patchMe({ isFemale: true, licence }).expect(200);
     expect(beside.body).toHaveProperty('isFemale', true);
@@ -430,7 +454,7 @@ describe('driver licence data (#319, integration)', () => {
     );
     const leaks = [...searched, ['logs', logTextSince(0)] as const].flatMap(
       ([name, text]) =>
-        [A, BARE, ciphertext]
+        [...CLEAR, ciphertext]
           .filter((secret) => text.includes(secret))
           .map((secret) => `${name}: ${secret}`),
     );
