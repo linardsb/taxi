@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import type {
   ApprovalDecisionBody,
@@ -13,6 +14,7 @@ import type {
 import {
   CarriersRepository,
   isRegisterNumberConflict,
+  isUnknownActor,
 } from './carriers.repository';
 
 /** Carrier records for the admin (#319). Every caller is `@Roles('admin')`. */
@@ -50,7 +52,15 @@ export class CarriersService {
     id: string,
     body: ApprovalDecisionBody,
   ): Promise<Carrier> {
-    const result = await this.carriers.decide(id, actorId, body);
+    const result = await this.carriers
+      .decide(id, actorId, body)
+      .catch((err: unknown) => {
+        // A signed token naming no user. Unmapped, Nest's error log would
+        // print the failed insert's parameters, the note among them.
+        if (isUnknownActor(err))
+          throw new UnauthorizedException('invalid_token');
+        throw err;
+      });
     if (result.outcome === 'not_found')
       throw new NotFoundException('carrier_not_found');
     if (result.outcome === 'not_allowed')

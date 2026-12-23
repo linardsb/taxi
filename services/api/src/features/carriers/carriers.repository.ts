@@ -45,6 +45,11 @@ export function isRegisterNumberConflict(err: unknown): boolean {
   return violatesConstraint(err, 'carriers_register_number_uix');
 }
 
+/** The deciding user is not in `users` (`approval_decisions_actor_id_users_id_fk`). */
+export function isUnknownActor(err: unknown): boolean {
+  return violatesConstraint(err, 'approval_decisions_actor_id_users_id_fk');
+}
+
 /** The four licence columns, written together so provenance sits beside its values. */
 function licenceColumns(entry: LicenceEntry) {
   const l = adminLicence(entry);

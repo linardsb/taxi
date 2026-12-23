@@ -22,6 +22,7 @@ import {
   PROTECTED_TABLES,
 } from '../src/protected-tables';
 import {
+  approvalDecisions,
   carriers,
   carrierVersions,
   driverLicenceVersions,
@@ -82,6 +83,12 @@ const PROTECTED: Record<
     where: () => eq(driverLicenceVersions.id, ids.driver_licence_versions),
     set: { previous: {} },
     rawUpdate: `UPDATE driver_licence_versions SET previous = '{}'::jsonb WHERE id = $1`,
+  },
+  approval_decisions: {
+    table: approvalDecisions,
+    where: () => eq(approvalDecisions.id, ids.approval_decisions),
+    set: { reasonText: 'edited' },
+    rawUpdate: `UPDATE approval_decisions SET reason_text = 'edited' WHERE id = $1`,
   },
 };
 
@@ -312,6 +319,22 @@ beforeAll(async () => {
     .where(eq(driverLicenceVersions.driverId, driverUser!.id));
   expect(licenceRows).toHaveLength(1);
   ids.driver_licence_versions = licenceRows[0]!.id;
+
+  // #319: one approval decision about the carrier, by a deciding admin.
+  const [admin] = await db
+    .insert(users)
+    .values({ phone: '+37120316003', role: 'admin' })
+    .returning();
+  const [decision] = await db
+    .insert(approvalDecisions)
+    .values({
+      carrierId: carrier!.id,
+      decision: 'approve',
+      reasonCode: 'approve_checks_passed',
+      actorId: admin!.id,
+    })
+    .returning();
+  ids.approval_decisions = decision!.id;
 });
 
 describe.each(PROTECTED_TABLES.map((p) => p.table))(
