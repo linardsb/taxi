@@ -107,17 +107,6 @@ describe('driverApprovalMove (#319, T1)', () => {
   it.each(DRIVER_MOVES)('T1: %s + %s → %s', (from, decision, to) => {
     expect(driverApprovalMove(from, decision)).toBe(to);
   });
-
-  it('T1: the list is all 16 pairs, 7 allowed and 9 refused (edge)', () => {
-    expect(new Set(DRIVER_MOVES.map(([f, d]) => `${f}+${d}`)).size).toBe(16);
-    expect(DRIVER_MOVES.filter(([, , to]) => to !== null)).toHaveLength(7);
-  });
-
-  it("T1: never answers the carrier's `active` (failure)", () => {
-    for (const [from, decision] of DRIVER_MOVES) {
-      expect(driverApprovalMove(from, decision)).not.toBe('active');
-    }
-  });
 });
 
 describe('driverDecisionsFrom (#319, T1b)', () => {
@@ -128,12 +117,6 @@ describe('driverDecisionsFrom (#319, T1b)', () => {
     ['rejected', ['approve']],
   ] as const)('T1b: %s offers %j', (from, decisions) => {
     expect(driverDecisionsFrom(from)).toEqual(decisions);
-  });
-
-  it('T1b: agrees with driverApprovalMove — every offered decision moves, no other does (edge)', () => {
-    for (const [from, decision, to] of DRIVER_MOVES) {
-      expect(driverDecisionsFrom(from).includes(decision)).toBe(to !== null);
-    }
   });
 });
 

@@ -662,19 +662,11 @@ describe('admin drivers (#20, integration)', () => {
 
   it('T5: a body without a reason, the old `{ status }` body, and `*_other` without a note are 400s that record nothing (failure, AC3)', async () => {
     const d = await pendingDriver(26);
+    // The schema's other refusals are @taxi/shared's tests' (approval.test.ts).
     const bodies = [
       { decision: 'approve' },
       { status: 'pending' },
-      { status: 'approved' },
-      { decision: 'reject', reasonCode: 'reject_other' },
       { decision: 'reject', reasonCode: 'reject_other', reasonText: '   ' },
-      // A code from another decision.
-      { decision: 'approve', reasonCode: 'reject_safety_concern' },
-      // Not an admin's decision.
-      {
-        decision: 'review_requested',
-        reasonCode: 'review_requested_by_subject',
-      },
     ];
     for (const body of bodies) {
       const res = await putApproval(d.id, body);
