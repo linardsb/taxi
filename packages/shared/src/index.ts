@@ -15,6 +15,8 @@ export * from './schemas/address-search';
 export * from './schemas/geo';
 export * from './schemas/user';
 export * from './schemas/auth';
+export * from './schemas/licence';
+export * from './schemas/carrier';
 export * from './schemas/driver';
 export * from './schemas/vehicle';
 export * from './schemas/admin-drivers';

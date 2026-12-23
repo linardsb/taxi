@@ -6,6 +6,7 @@ import {
 } from '../enums';
 import { commissionPctSchema } from '../money';
 import { driverProfileSchema, driverProfileUpdateFieldsSchema } from './driver';
+import { licenceEntrySchema } from './licence';
 import { displayNameSchema, phoneSchema } from './user';
 import { vehicleSchema } from './vehicle';
 
@@ -44,15 +45,17 @@ export const adminDriverDetailSchema = adminDriverSummarySchema.extend({
 export type AdminDriverDetail = z.infer<typeof adminDriverDetailSchema>;
 
 /**
- * `PATCH /admin/drivers/:id`. The driver's own fields plus the two only an
+ * `PATCH /admin/drivers/:id`. The driver's own fields plus the three only an
  * admin writes. `commissionPctOverride: null` CLEARS the override (platform
- * base applies) and is distinct from absent (leave it alone) — the repository
- * writes the column only when the key is not `undefined`.
+ * base applies) and `carrierId: null` unlinks the carrier (#319); both are
+ * distinct from absent (leave it alone) — the repository writes the column
+ * only when the key is not `undefined`.
  */
 export const adminDriverUpdateSchema = driverProfileUpdateFieldsSchema
   .extend({
     displayName: displayNameSchema.optional(),
     commissionPctOverride: commissionPctSchema.nullable().optional(),
+    carrierId: z.string().uuid().nullable().optional(),
   })
   .refine(nonEmpty, { message: 'empty update' });
 export type AdminDriverUpdate = z.infer<typeof adminDriverUpdateSchema>;
@@ -65,10 +68,14 @@ export type DriverApprovalUpdate = z.infer<typeof driverApprovalUpdateSchema>;
 
 /**
  * `PATCH /admin/vehicles/:id`. Unlike the driver's `vehicleUpdateSchema`, this
- * one carries `category`: the pricing tier is the admin's to set.
+ * one carries `category` (the pricing tier) and, since #319, the carrier link,
+ * the wheelchair flag and the licence card: all the admin's to set. The card
+ * is an entry replaced whole; the server stamps its provenance. `null` clears
+ * the link or the card.
  */
 export const adminVehicleUpdateSchema = vehicleSchema
-  .omit({ id: true, driverId: true })
+  .omit({ id: true, driverId: true, licenceCard: true })
+  .extend({ licenceCard: licenceEntrySchema.nullable() })
   .partial()
   .refine(nonEmpty, { message: 'empty update' });
 export type AdminVehicleUpdate = z.infer<typeof adminVehicleUpdateSchema>;

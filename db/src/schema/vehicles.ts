@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
+  date,
   integer,
   pgTable,
   text,
@@ -8,7 +10,8 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { rideCategoryEnum } from './enums';
+import { carriers } from './carriers';
+import { licenceVerificationEnum, rideCategoryEnum } from './enums';
 import { drivers } from './drivers';
 
 /** Mirrors `vehicleSchema` (@taxi/shared). `has_child_seat` is the vehicle attribute; `is_female` lives on the driver. */
@@ -32,6 +35,21 @@ export const vehicles = pgTable(
      * `retired_at IS NULL` everywhere except reads of a past ride's car.
      */
     retiredAt: timestamp('retired_at', { withTimezone: true }),
+    /**
+     * #319 (K3). The carrier link, the licence card and the wheelchair flag
+     * are written only by the admin (`PATCH /admin/vehicles/:id`); the
+     * driver's own routes cannot reach them. Every UPDATE copies the previous
+     * row into `vehicle_versions` (migration 0021).
+     */
+    carrierId: uuid('carrier_id').references(() => carriers.id),
+    /** The expiry is the last valid day, Europe/Riga (`licenceExpirySchema`). */
+    licenceCardNumber: text('licence_card_number'),
+    licenceCardExpiresOn: date('licence_card_expires_on', { mode: 'string' }),
+    licenceCardVerifiedBy: licenceVerificationEnum('licence_card_verified_by'),
+    licenceCardDocumentRef: text('licence_card_document_ref'),
+    wheelchairAccessible: boolean('wheelchair_accessible')
+      .notNull()
+      .default(false),
   },
   (t) => [
     /**
@@ -45,5 +63,10 @@ export const vehicles = pgTable(
     uniqueIndex('vehicles_plate_uix')
       .on(sql`upper(${t.plate})`)
       .where(sql`${t.retiredAt} IS NULL`),
+    /** A licence card is all four columns or none, so provenance always sits beside its values. */
+    check(
+      'vehicles_licence_card_ck',
+      sql`num_nulls(${t.licenceCardNumber}, ${t.licenceCardExpiresOn}, ${t.licenceCardVerifiedBy}, ${t.licenceCardDocumentRef}) IN (0, 4)`,
+    ),
   ],
 );

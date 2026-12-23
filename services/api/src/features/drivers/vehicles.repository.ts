@@ -3,33 +3,20 @@ import { vehicles, type Db } from '@taxi/db';
 import type { Vehicle, VehicleCreate, VehicleUpdate } from '@taxi/shared';
 import { and, count, eq, isNull, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../../common/db/db.module';
+import { violatesConstraint } from '../../common/db/pg-error';
 
 type VehicleRow = typeof vehicles.$inferSelect;
 
-/** Postgres `unique_violation`. */
-const UNIQUE_VIOLATION = '23505';
 /** The index from migration 0004, on `upper(plate)`; partial (active cars only) since 0017. */
 const PLATE_INDEX = 'vehicles_plate_uix';
 
 /**
  * A plate collision surfaces as a driver error (409), not a 500. Matched on the
- * CONSTRAINT NAME rather than the bare SQLSTATE: `vehicles` gains more unique
- * indexes eventually, and a second one reported as `plate_taken` would send a
- * driver chasing the wrong field.
+ * constraint name: a second unique index reported as `plate_taken` would send
+ * a driver chasing the wrong field.
  */
 export function isPlateConflict(err: unknown): boolean {
-  // Walks `cause`, because Drizzle 0.44 wraps driver errors in a
-  // DrizzleQueryError and the pg fields live one level down. Reading only the
-  // top-level object silently matches nothing, which surfaces as the 500 this
-  // exists to replace — and the tests would still pass on the happy path.
-  for (let e: unknown = err, depth = 0; e !== null && depth < 5; depth++) {
-    if (typeof e !== 'object') return false;
-    const pg = e as { code?: unknown; constraint?: unknown; cause?: unknown };
-    if (pg.code === UNIQUE_VIOLATION && pg.constraint === PLATE_INDEX)
-      return true;
-    e = pg.cause;
-  }
-  return false;
+  return violatesConstraint(err, PLATE_INDEX);
 }
 
 export function toVehicle(row: VehicleRow): Vehicle {
@@ -43,6 +30,19 @@ export function toVehicle(row: VehicleRow): Vehicle {
     category: row.category,
     passengerSeats: row.passengerSeats,
     hasChildSeat: row.hasChildSeat,
+    wheelchairAccessible: row.wheelchairAccessible,
+    carrierId: row.carrierId,
+    // `vehicles_licence_card_ck` keeps the four card columns all set or all
+    // null, so the number alone decides.
+    licenceCard:
+      row.licenceCardNumber === null
+        ? null
+        : {
+            number: row.licenceCardNumber,
+            expiresOn: row.licenceCardExpiresOn!,
+            verifiedBy: row.licenceCardVerifiedBy!,
+            documentRef: row.licenceCardDocumentRef!,
+          },
   };
 }
 
@@ -77,9 +77,11 @@ export class VehiclesRepository {
    *
    * The `set` object is an explicit ALLOWLIST, exactly as
    * `DriversRepository.updateProfile` is — `id` and `driverId` are never in it,
-   * so no request shape can re-parent a car onto another driver. Today
-   * `vehicleUpdateSchema` also omits them, but that is one `.omit()` away in a
-   * different package; do not replace this with a spread of the patch.
+   * so no request shape can re-parent a car onto another driver, and neither
+   * are the admin-only carrier link, licence card and wheelchair flag (#319).
+   * Today `vehicleUpdateSchema` also leaves them out, but that is one schema
+   * edit away in a different package; do not replace this with a spread of
+   * the patch.
    */
   async update(
     driverId: string,

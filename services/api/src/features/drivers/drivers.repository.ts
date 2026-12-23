@@ -91,7 +91,7 @@ function toProfile(row: DriverRow): DriverProfile {
     // it, so this is a genuine narrowing. The update path is the only writer
     // and it validates through zod first.
     spokenLanguages: row.spokenLanguages as Language[],
-    fleetId: row.fleetId,
+    carrierId: row.carrierId,
     balanceCents: row.balanceCents,
     commissionPctOverride: row.commissionPctOverride,
     ...(row.isFemale === null ? {} : { isFemale: row.isFemale }),
@@ -143,7 +143,7 @@ export class DriversRepository {
 
   /**
    * The `set` object is an explicit two-column ALLOWLIST, and the omission is
-   * the point: `balanceCents`, `commissionPctOverride`, `rating`, `fleetId` and
+   * the point: `balanceCents`, `commissionPctOverride`, `rating`, `carrierId` and
    * `status` are never in it, so no request shape can reach them. This is the
    * second half of the defence `driverProfileUpdateSchema` starts — do not
    * replace it with a spread of the patch.

@@ -50,7 +50,7 @@ export const detail = (overrides: Record<string, unknown> = {}) => ({
     status: 'offline',
     approvalStatus: 'pending',
     spokenLanguages: ['lv'],
-    fleetId: null,
+    carrierId: null,
     balanceCents: 0,
     commissionPctOverride: 12,
   },

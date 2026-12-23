@@ -2,10 +2,12 @@ import { pgEnum } from 'drizzle-orm/pg-core';
 import {
   ASSIGNMENT_SOURCES,
   BOOKING_CHANNELS,
+  CARRIER_STATUSES,
   COMMISSION_SOURCES,
   DISPATCH_MODES,
   DRIVER_APPROVAL_STATUSES,
   DRIVER_STATUSES,
+  LICENCE_VERIFICATIONS,
   OFFER_STATUSES,
   PAYMENT_METHOD_TYPES,
   PRICING_MODELS,
@@ -16,6 +18,7 @@ import {
   RIDE_STATUSES,
   SAVED_PLACE_KINDS,
   USER_ROLES,
+  VAT_STATUSES,
 } from '@taxi/shared';
 
 // Every value list below comes FROM @taxi/shared — never retyped here (AC:
@@ -52,6 +55,13 @@ export const rideEventKindEnum = pgEnum('ride_event_kind', RIDE_EVENT_KINDS);
 export const rideEventActorEnum = pgEnum('ride_event_actor', RIDE_EVENT_ACTORS);
 /** Cancel and decline codes share one enum; stored codes can never be removed (protected rows). */
 export const rideReasonCodeEnum = pgEnum('ride_reason_code', RIDE_REASON_CODES);
+/** #319 carrier and licence records — see `carriers.ts`. */
+export const carrierStatusEnum = pgEnum('carrier_status', CARRIER_STATUSES);
+export const vatStatusEnum = pgEnum('vat_status', VAT_STATUSES);
+export const licenceVerificationEnum = pgEnum(
+  'licence_verification',
+  LICENCE_VERIFICATIONS,
+);
 
 /** Mirrors `fareQuoteSchema.breakdown` keys — the normalized fare-lines table (#11/#12 consume). */
 export const fareLineTypeEnum = pgEnum('fare_line_type', [

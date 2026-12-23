@@ -34,7 +34,7 @@ describe('driverProfileSchema', () => {
     expect(parsed.spokenLanguages).toEqual(['lv']);
     expect(parsed.balanceCents).toBe(0);
     expect(parsed.commissionPctOverride).toBeNull();
-    expect(parsed.fleetId).toBeNull();
+    expect(parsed.carrierId).toBeNull();
   });
 
   it('allows a negative balance — it is a signed ledger, not a counter (edge)', () => {
@@ -105,7 +105,7 @@ describe('driverProfileUpdateSchema', () => {
       commissionPctOverride: 0,
       balanceCents: 999999,
       rating: 5,
-      fleetId: uuid,
+      carrierId: uuid,
       status: 'online',
     });
     expect(parsed).toEqual({ isFemale: true });
@@ -222,6 +222,58 @@ describe('vehicleUpdateSchema', () => {
     expect(vehicleUpdateSchema.safeParse({ category: 'limo' }).success).toBe(
       false,
     );
+  });
+});
+
+describe('admin-only fields on the driver bodies (#319)', () => {
+  /** The carrier link, licence card and wheelchair flag: written only by an admin. */
+  const adminOnly = {
+    carrierId: uuid,
+    licenceCard: {
+      number: 'KK-0001',
+      expiresOn: '2027-03-31',
+      verifiedBy: 'admin_document_check',
+      documentRef: 'card-0001.pdf',
+    },
+    wheelchairAccessible: true,
+  };
+  const car = {
+    plate: 'AB1234',
+    make: 'Skoda',
+    model: 'Octavia',
+    year: 2019,
+    passengerSeats: 4,
+  };
+  const expectStripped = (parsed: object) => {
+    expect(parsed).not.toHaveProperty('carrierId');
+    expect(parsed).not.toHaveProperty('licenceCard');
+    expect(parsed).not.toHaveProperty('wheelchairAccessible');
+  };
+
+  it('vehicleCreateSchema keeps the car and strips all three (expected)', () => {
+    const parsed = vehicleCreateSchema.parse({ ...car, ...adminOnly });
+    expectStripped(parsed);
+    expect(parsed.plate).toBe('AB1234');
+  });
+
+  it('vehicleUpdateSchema strips all three beside a valid field (edge)', () => {
+    const parsed = vehicleUpdateSchema.parse({ make: 'Škoda', ...adminOnly });
+    expectStripped(parsed);
+    expect(parsed).toEqual({ make: 'Škoda' });
+  });
+
+  it('driverProfileUpdateSchema strips all three beside a valid field (edge)', () => {
+    const parsed = driverProfileUpdateSchema.parse({
+      isFemale: true,
+      ...adminOnly,
+    });
+    expectStripped(parsed);
+    expect(parsed).toEqual({ isFemale: true });
+  });
+
+  it('a body of only these fields strips to empty and is refused (failure)', () => {
+    expect(vehicleUpdateSchema.safeParse(adminOnly).success).toBe(false);
+    expect(driverProfileUpdateSchema.safeParse(adminOnly).success).toBe(false);
   });
 });
 

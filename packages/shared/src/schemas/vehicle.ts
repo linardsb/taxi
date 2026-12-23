@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { RIDE_CATEGORIES } from '../enums';
+import { licenceSchema } from './licence';
 
 export const vehicleSchema = z.object({
   id: z.string().uuid(),
@@ -11,6 +12,15 @@ export const vehicleSchema = z.object({
   category: z.enum(RIDE_CATEGORIES).default('standard'),
   passengerSeats: z.number().int().min(1).max(8),
   hasChildSeat: z.boolean().default(false),
+  /**
+   * #319 (K3, p. 8.8). The three admin-only fields below default so a newer
+   * app still parses an api from before them.
+   */
+  wheelchairAccessible: z.boolean().default(false),
+  /** The licensed carrier that holds this car; null until an admin links one. */
+  carrierId: z.string().uuid().nullable().default(null),
+  /** The car's licence card, with its provenance; null until an admin records it. */
+  licenceCard: licenceSchema.nullable().default(null),
 });
 export type Vehicle = z.infer<typeof vehicleSchema>;
 
@@ -24,16 +34,21 @@ export const normalizePlate = (plate: string): string =>
   plate.replace(/\s+/g, '').toUpperCase();
 
 /**
- * POST body — the server owns `id`, `driverId` comes from the JWT, and
- * `category` is admin-set (#20: it picks the pricing tier, so a driver must not
- * self-promote to `limo`). A driver-created vehicle starts at the column
- * default, `standard`. Not `.strict()`: an installed app that still sends
- * `category` has it stripped, not refused.
+ * POST body — an ALLOWLIST of what a driver may write, so a field added to
+ * `vehicleSchema` is not driver-writable unless it is named here. The server
+ * owns `id`, `driverId` comes from the JWT, `category` is admin-set (#20: it
+ * picks the pricing tier, so a driver must not self-promote to `limo`), and
+ * the carrier link, licence card and wheelchair flag are admin-set (#319). A
+ * driver-created vehicle starts at the column defaults. Not `.strict()`: an
+ * installed app that still sends `category` has it stripped, not refused.
  */
-export const vehicleCreateSchema = vehicleSchema.omit({
-  id: true,
-  driverId: true,
-  category: true,
+export const vehicleCreateSchema = vehicleSchema.pick({
+  plate: true,
+  make: true,
+  model: true,
+  year: true,
+  passengerSeats: true,
+  hasChildSeat: true,
 });
 export type VehicleCreate = z.infer<typeof vehicleCreateSchema>;
 

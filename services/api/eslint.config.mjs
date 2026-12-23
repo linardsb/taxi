@@ -24,10 +24,11 @@ export default tseslint.config(
     },
   },
   {
-    // #316 (K1, option E3): protected records are never deleted from app code.
+    // #316 (K1, option E3), extended by #319: protected records are never
+    // deleted from app code.
     // This list mirrors `PROTECTED_TABLES` + `DELETE_BLOCKED_TABLES` in
     // `@taxi/db` (db/src/protected-tables.ts) — a table added there is added here.
-    // The database triggers (migration 0018) are the guarantee; this is the
+    // The database triggers (migrations 0018, 0021) are the guarantee; this is the
     // earlier, louder signal.
     files: ['src/**/*.ts'],
     rules: {
@@ -35,9 +36,9 @@ export default tseslint.config(
         'error',
         {
           selector:
-            "CallExpression[callee.property.name='delete'][arguments.0.name=/^(rides|drivers|vehicles|rideEvents|rideOffers)$/]",
+            "CallExpression[callee.property.name='delete'][arguments.0.name=/^(rides|carriers|drivers|vehicles|rideEvents|rideOffers|carrierVersions|vehicleVersions)$/]",
           message:
-            'Protected record (#316, K1): rides/drivers/vehicles are never deleted; ride_events/ride_offers are append-only. Retire or append instead.',
+            'Protected record (#316, #319, K1): rides/carriers/drivers/vehicles are never deleted; ride_events/ride_offers/carrier_versions/vehicle_versions are append-only. Retire, correct or append instead.',
         },
       ],
     },

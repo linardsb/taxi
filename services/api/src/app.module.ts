@@ -6,6 +6,7 @@ import { AppConfigModule } from './common/config/app-config.module';
 import { DbModule } from './common/db/db.module';
 import { KvModule } from './common/kv/kv.module';
 import { AuthModule, JwtAuthGuard, RolesGuard } from './features/auth';
+import { CarriersModule } from './features/carriers';
 import { DispatchModule } from './features/dispatch';
 import { CustomersModule } from './features/customers';
 import { DriversModule } from './features/drivers';
@@ -25,6 +26,9 @@ import { TelephonyModule } from './features/telephony';
     KvModule,
     AuthModule,
     RealtimeModule,
+    // Order-independent: injects nothing but the global DRIZZLE. The drivers
+    // slice imports only its pure `adminLicence` function (#319).
+    CarriersModule,
     DriversModule,
     // Order-independent: the slice owns two write-only routes and injects
     // nothing but the global DRIZZLE. The arrival push that consumes the
