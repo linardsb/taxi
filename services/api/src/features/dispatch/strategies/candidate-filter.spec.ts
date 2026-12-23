@@ -102,15 +102,16 @@ describe('toCandidates', () => {
     expect(found.map((c) => c.driverId)).toEqual([id(2)]);
   });
 
-  it('excludes a pending or rejected driver even when online (edge, #20)', () => {
+  it('excludes a pending, suspended (T13, #319) or rejected driver even when online (edge, #20)', () => {
     // Unreachable through the API today; the filter checks approval itself so
     // a path that writes `online` without the go-online gate stays harmless.
     const found = toCandidates(
-      [nearby(1, 100), nearby(2, 200), nearby(3, 300)],
+      [nearby(1, 100), nearby(2, 200), nearby(3, 300), nearby(4, 150)],
       [
         attrs(1, { approvalStatus: 'pending' }),
         attrs(2, { approvalStatus: 'rejected' }),
         attrs(3),
+        attrs(4, { approvalStatus: 'suspended' }),
       ],
       request(),
       DEBT_LIMIT,

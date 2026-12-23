@@ -124,6 +124,20 @@ describe('adminFetch', () => {
   });
 });
 
+describe('adminFetch — offline (#319)', () => {
+  it('turns a rejected fetch into AdminApiError offline (failure)', async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    const error = await adminFetch('/admin/x', z.unknown()).catch(
+      (e: unknown) => e,
+    );
+
+    expect(error).toBeInstanceOf(AdminApiError);
+    expect((error as AdminApiError).code).toBe('offline');
+    expect(adminErrorKey(error)).toBe('admin.error.offline');
+  });
+});
+
 describe('adminFetchBlob', () => {
   it('returns the body as a Blob (expected)', async () => {
     const file = new Blob(['a,b\r\n'], { type: 'text/csv' });

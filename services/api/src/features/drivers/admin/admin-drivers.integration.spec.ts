@@ -1,4 +1,5 @@
-import { drivers, rideOffers, rides } from '@taxi/db';
+import { Logger } from '@nestjs/common';
+import { approvalDecisions, drivers, rideOffers, rides } from '@taxi/db';
 import {
   adminDriverDetailSchema,
   adminDriverSummarySchema,
@@ -8,11 +9,14 @@ import {
   rideCreatedSchema,
   vehicleSchema,
   type LatLng,
+  type StatusDecision,
 } from '@taxi/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
+import { inspect } from 'node:util';
 import request from 'supertest';
 import {
+  approveDriver,
   createTestApp,
   insertUser,
   phoneFor,
@@ -45,6 +49,8 @@ describe('admin drivers (#20, integration)', () => {
   let ctx: TestApp;
   let http: ReturnType<typeof request>;
   let cityId: string;
+  let tokens: AuthTokenService;
+  let adminId: string;
   let adminAuth: string;
   let dispatcherAuth: string;
   let riderAuth: string;
@@ -57,13 +63,14 @@ describe('admin drivers (#20, integration)', () => {
     ctx = await createTestApp();
     http = request(ctx.app.getHttpServer());
     cityId = ctx.app.get<Env>(APP_ENV).DEFAULT_CITY_ID;
-    const tokens = ctx.app.get(AuthTokenService);
+    tokens = ctx.app.get(AuthTokenService);
     const bearer = async (
       n: number,
       role: 'admin' | 'dispatcher' | 'rider',
     ) => {
       const u = await insertUser(ctx.db, { phone: p(n), role });
       if (role === 'rider') riderId = u.id;
+      if (role === 'admin') adminId = u.id;
       return `Bearer ${(await tokens.issue({ id: u.id, role })).accessToken}`;
     };
     adminAuth = await bearer(1, 'admin');
@@ -87,6 +94,7 @@ describe('admin drivers (#20, integration)', () => {
   });
 
   afterAll(async () => {
+    jest.restoreAllMocks();
     await ctx.app.close();
   });
 
@@ -128,11 +136,69 @@ describe('admin drivers (#20, integration)', () => {
       .set('authorization', auth)
       .send({ status: 'online' });
 
-  const setApproval = (id: string, status: string, auth = adminAuth) =>
+  /** `PUT /admin/drivers/:id/approval` with any body — the schema's cases. */
+  const putApproval = (id: string, body: object, auth = adminAuth) =>
     http
       .put(`/admin/drivers/${id}/approval`)
       .set('authorization', auth)
-      .send({ status });
+      .send(body);
+
+  /** A decision with its reason (#319). */
+  const decide = (
+    id: string,
+    decision: StatusDecision,
+    reasonCode: string,
+    auth = adminAuth,
+    reasonText?: string,
+  ) =>
+    putApproval(
+      id,
+      {
+        decision,
+        reasonCode,
+        ...(reasonText === undefined ? {} : { reasonText }),
+      },
+      auth,
+    );
+
+  const approve = (id: string) =>
+    decide(id, 'approve', 'approve_checks_passed');
+  const reject = (id: string) =>
+    decide(id, 'reject', 'reject_requirements_not_met');
+  const suspend = (id: string) =>
+    decide(id, 'suspend', 'suspend_safety_concern');
+  const reinstate = (id: string) =>
+    decide(id, 'reinstate', 'reinstate_issue_resolved');
+
+  /** A driver's `approval_decisions` rows, oldest first. */
+  const decisionsOf = (driverId: string) =>
+    ctx.db
+      .select()
+      .from(approvalDecisions)
+      .where(eq(approvalDecisions.driverId, driverId))
+      .orderBy(asc(approvalDecisions.seq));
+
+  /** The database's own clock, so `decided_at` is compared on one clock. */
+  const dbNow = async () =>
+    new Date(
+      (
+        await ctx.db.execute<{ now: string }>(
+          sql`SELECT clock_timestamp()::text AS now`,
+        )
+      ).rows[0]!.now,
+    );
+
+  const rosterIds = async () =>
+    dispatchRosterSchema
+      .parse(
+        (
+          await http
+            .get('/dispatch/drivers')
+            .set('authorization', dispatcherAuth)
+            .expect(200)
+        ).body,
+      )
+      .drivers.map((x) => x.driverId);
 
   const row = async (id: string) =>
     (await ctx.db.select().from(drivers).where(eq(drivers.userId, id)))[0]!;
@@ -140,7 +206,7 @@ describe('admin drivers (#20, integration)', () => {
   /** An approved driver online in both stores, near the centre pickup. */
   async function onlineApprovedDriver(n: number) {
     const d = await pendingDriver(n);
-    await setApproval(d.id, 'approved').expect(200);
+    await approve(d.id).expect(200);
     await goOnline(d.auth).expect(200);
     await ctx.locations.markOnline(cityId, d.id, Date.now());
     await ctx.locations.record(cityId, d.id, NEAR_PICKUP, Date.now());
@@ -168,7 +234,7 @@ describe('admin drivers (#20, integration)', () => {
     ]);
     expect(listed?.phone).toBe(p(10));
 
-    const approved = await setApproval(d.id, 'approved').expect(200);
+    const approved = await approve(d.id).expect(200);
     expect(adminDriverDetailSchema.parse(approved.body).approvalStatus).toBe(
       'approved',
     );
@@ -181,7 +247,7 @@ describe('admin drivers (#20, integration)', () => {
     const d = await onlineApprovedDriver(11);
     expect(ctx.locations.isOnline(cityId, d.id)).toBe(true);
 
-    const res = await setApproval(d.id, 'rejected').expect(200);
+    const res = await reject(d.id).expect(200);
     const detail = adminDriverDetailSchema.parse(res.body);
     expect(detail.approvalStatus).toBe('rejected');
     expect(detail.status).toBe('offline');
@@ -196,7 +262,7 @@ describe('admin drivers (#20, integration)', () => {
 
   it('a reject landing between go-online’s commit and its Redis write still ends offline (edge, PR #309 L1)', async () => {
     const d = await pendingDriver(22);
-    await setApproval(d.id, 'approved').expect(200);
+    await approve(d.id).expect(200);
 
     // Forces the interleaving: the go-online `UPDATE` has committed, and the
     // admin's whole reject runs before the driver's `markOnline` lands.
@@ -204,7 +270,7 @@ describe('admin drivers (#20, integration)', () => {
     const spy = jest
       .spyOn(ctx.locations, 'markOnline')
       .mockImplementationOnce(async (...args) => {
-        await setApproval(d.id, 'rejected').expect(200);
+        await reject(d.id).expect(200);
         return markOnline(...args);
       });
     try {
@@ -218,26 +284,30 @@ describe('admin drivers (#20, integration)', () => {
     expect((await row(d.id)).status).toBe('offline');
   });
 
-  it('refuses rejecting an on-ride driver and leaves approval unchanged (failure, AC A4)', async () => {
+  it('T7: refuses suspending or rejecting an on-ride driver, records nothing and leaves approval unchanged (failure, AC A4)', async () => {
     const d = await onlineApprovedDriver(12);
     await ctx.db
       .update(drivers)
       .set({ status: 'on_ride' })
       .where(eq(drivers.userId, d.id));
+    // The set-up's approval is the one decision.
+    expect(await decisionsOf(d.id)).toHaveLength(1);
 
-    expect(messageOf(await setApproval(d.id, 'rejected').expect(409))).toBe(
-      'driver_on_ride',
-    );
+    expect(messageOf(await suspend(d.id).expect(409))).toBe('driver_on_ride');
+    expect(messageOf(await reject(d.id).expect(409))).toBe('driver_on_ride');
     const after = await row(d.id);
     expect(after.approvalStatus).toBe('approved');
     expect(after.status).toBe('on_ride');
+    expect((await decisionsOf(d.id)).map((x) => x.decision)).toEqual([
+      'approve',
+    ]);
   });
 
-  it('refuses rejecting an OFFLINE driver who holds an accepted ride (failure, #61 chain A)', async () => {
+  it('T7: refuses suspending or rejecting an OFFLINE driver who holds an accepted ride, records nothing (failure, #61 chain A)', async () => {
     // `drivers.status` says offline, so only the fresh rides-table read in
     // `setApproval` sees the ride.
     const d = await pendingDriver(17);
-    await setApproval(d.id, 'approved').expect(200);
+    await approve(d.id).expect(200);
     const [ride] = await ctx.db
       .insert(rides)
       .values({
@@ -253,29 +323,32 @@ describe('admin drivers (#20, integration)', () => {
     createdRides.push(ride!.id);
     expect((await row(d.id)).status).toBe('offline');
 
-    expect(messageOf(await setApproval(d.id, 'rejected').expect(409))).toBe(
-      'driver_on_ride',
-    );
+    expect(messageOf(await suspend(d.id).expect(409))).toBe('driver_on_ride');
+    expect(messageOf(await reject(d.id).expect(409))).toBe('driver_on_ride');
     expect((await row(d.id)).approvalStatus).toBe('approved');
+    expect((await decisionsOf(d.id)).map((x) => x.decision)).toEqual([
+      'approve',
+    ]);
   });
 
-  it('keeps an unapproved driver out of the force-assign roster (edge, AC A2)', async () => {
+  it('T11: keeps a pending or suspended driver out of the force-assign roster (edge, AC A2, AC4)', async () => {
     const pending = await pendingDriver(18);
     const approved = await pendingDriver(19);
-    await setApproval(approved.id, 'approved').expect(200);
+    const suspended = await pendingDriver(34);
+    await approve(approved.id).expect(200);
+    await approve(suspended.id).expect(200);
+    // Listed while approved, so its absence below is the suspension's doing.
+    expect(await rosterIds()).toContain(suspended.id);
+    await suspend(suspended.id).expect(200);
 
-    const res = await http
-      .get('/dispatch/drivers')
-      .set('authorization', dispatcherAuth)
-      .expect(200);
-    const ids = dispatchRosterSchema
-      .parse(res.body)
-      .drivers.map((x) => x.driverId);
+    // Other specs' drivers may be listed too: membership, never equality.
+    const ids = await rosterIds();
     expect(ids).toContain(approved.id);
     expect(ids).not.toContain(pending.id);
+    expect(ids).not.toContain(suspended.id);
   });
 
-  it('refuses dispatcher and rider tokens (403) and anonymous (401) on every route (failure, AC A3)', async () => {
+  it('T6: refuses dispatcher and rider tokens (403) and anonymous (401) on every route (failure, AC A3)', async () => {
     const routes = [
       () => http.get('/admin/drivers'),
       () => http.get(`/admin/drivers/${UNKNOWN_ID}`),
@@ -283,7 +356,7 @@ describe('admin drivers (#20, integration)', () => {
       () =>
         http
           .put(`/admin/drivers/${UNKNOWN_ID}/approval`)
-          .send({ status: 'approved' }),
+          .send({ decision: 'approve', reasonCode: 'approve_checks_passed' }),
       () =>
         http.patch(`/admin/vehicles/${UNKNOWN_ID}`).send({ category: 'limo' }),
       () => http.post(`/admin/vehicles/${UNKNOWN_ID}/retire`),
@@ -407,9 +480,10 @@ describe('admin drivers (#20, integration)', () => {
     expect(
       messageOf(
         await as(
-          http
-            .put(`/admin/drivers/${UNKNOWN_ID}/approval`)
-            .send({ status: 'rejected' }),
+          http.put(`/admin/drivers/${UNKNOWN_ID}/approval`).send({
+            decision: 'reject',
+            reasonCode: 'reject_requirements_not_met',
+          }),
         ),
       ),
     ).toBe('driver_not_found');
@@ -432,45 +506,270 @@ describe('admin drivers (#20, integration)', () => {
     ).toBe('vehicle_not_found');
   });
 
-  it('refuses an accept from a driver revoked while the offer was on screen (failure, AC A2)', async () => {
-    const d = await onlineApprovedDriver(16);
-    const booked = await http
-      .post('/rides')
-      .set('authorization', riderAuth)
-      .set(IDEMPOTENCY_KEY_HEADER, randomUUID())
-      .send({
-        pickup: CENTRE_PICKUP,
-        destination: DESTINATION,
-        paymentMethod: 'card',
-      })
-      .expect(201);
-    const { ride } = rideCreatedSchema.parse(booked.body);
-    createdRides.push(ride.id);
+  it.each([
+    ['suspended', 33, suspend],
+    ['rejected', 16, reject],
+  ] as const)(
+    'T10: refuses an accept from a driver %s while the offer was on screen (failure, AC A2, AC4)',
+    async (_label, n, revoke) => {
+      const d = await onlineApprovedDriver(n);
+      const booked = await http
+        .post('/rides')
+        .set('authorization', riderAuth)
+        .set(IDEMPOTENCY_KEY_HEADER, randomUUID())
+        .send({
+          pickup: CENTRE_PICKUP,
+          destination: DESTINATION,
+          paymentMethod: 'card',
+        })
+        .expect(201);
+      const { ride } = rideCreatedSchema.parse(booked.body);
+      createdRides.push(ride.id);
 
-    await ctx.app.get(DispatchSweeper).tick();
-    const [offer] = await ctx.db
-      .select()
-      .from(rideOffers)
-      .where(
-        and(eq(rideOffers.rideId, ride.id), eq(rideOffers.status, 'pending')),
+      await ctx.app.get(DispatchSweeper).tick();
+      const [offer] = await ctx.db
+        .select()
+        .from(rideOffers)
+        .where(
+          and(eq(rideOffers.rideId, ride.id), eq(rideOffers.status, 'pending')),
+        );
+      expect(offer?.driverId).toBe(d.id);
+
+      await revoke(d.id).expect(200);
+      expect((await row(d.id)).status).toBe('offline');
+
+      const refused = await http
+        .post(`/dispatch/offers/${offer!.id}/accept`)
+        .set('authorization', d.auth)
+        .expect(409);
+      expect(messageOf(refused)).toBe('driver_not_approved');
+
+      // The whole accept rolled back: the ride is still on offer and unassigned.
+      const [after] = await ctx.db
+        .select()
+        .from(rides)
+        .where(eq(rides.id, ride.id));
+      expect(after!.status).toBe('offered');
+      expect(after!.driverId).toBeNull();
+    },
+  );
+
+  it('T2: an admin approves a pending driver with a reason — one decision with reason, admin and time; they go online (expected, AC1)', async () => {
+    const d = await pendingDriver(23);
+    expect(await decisionsOf(d.id)).toHaveLength(0);
+
+    const before = await dbNow();
+    const res = await approve(d.id).expect(200);
+    const after = await dbNow();
+    expect(adminDriverDetailSchema.parse(res.body).approvalStatus).toBe(
+      'approved',
+    );
+
+    const rows = await decisionsOf(d.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      driverId: d.id,
+      carrierId: null,
+      vehicleId: null,
+      decision: 'approve',
+      reasonCode: 'approve_checks_passed',
+      reasonText: null,
+      actorId: adminId,
+    });
+    expect(rows[0]!.decidedAt.getTime()).toBeGreaterThanOrEqual(
+      before.getTime(),
+    );
+    expect(rows[0]!.decidedAt.getTime()).toBeLessThanOrEqual(after.getTime());
+
+    await goOnline(d.auth).expect(200);
+    expect((await row(d.id)).status).toBe('online');
+  });
+
+  it('T3: suspending an online driver takes them offline in Postgres, Redis and the roster; reinstating lets them back on (expected, AC2)', async () => {
+    const d = await onlineApprovedDriver(24);
+    // Positive controls: every store has them before the suspension.
+    expect((await row(d.id)).status).toBe('online');
+    expect(ctx.locations.isOnline(cityId, d.id)).toBe(true);
+    expect(await rosterIds()).toContain(d.id);
+
+    const res = await suspend(d.id).expect(200);
+    const detail = adminDriverDetailSchema.parse(res.body);
+    expect(detail.approvalStatus).toBe('suspended');
+    expect(detail.status).toBe('offline');
+
+    const after = await row(d.id);
+    expect(after.approvalStatus).toBe('suspended');
+    expect(after.status).toBe('offline');
+    expect(ctx.locations.isOnline(cityId, d.id)).toBe(false);
+    expect(await rosterIds()).not.toContain(d.id);
+    expect(messageOf(await goOnline(d.auth).expect(409))).toBe(
+      'driver_not_approved',
+    );
+
+    const back = await reinstate(d.id).expect(200);
+    expect(adminDriverDetailSchema.parse(back.body).approvalStatus).toBe(
+      'approved',
+    );
+    await goOnline(d.auth).expect(200);
+    expect((await row(d.id)).status).toBe('online');
+    expect((await decisionsOf(d.id)).map((x) => x.decision)).toEqual([
+      'approve',
+      'suspend',
+      'reinstate',
+    ]);
+  });
+
+  it('T4: two identical concurrent approvals give one 200 and one 409, and one decision (edge — the row lock, AC2)', async () => {
+    const d = await pendingDriver(25);
+    expect((await row(d.id)).approvalStatus).toBe('pending');
+    let inFlight: Promise<request.Response>[] = [];
+
+    await ctx.db.transaction(async (tx) => {
+      // Hold the driver's row lock so both requests are in flight together.
+      await tx.execute(
+        sql`SELECT user_id FROM drivers WHERE user_id = ${d.id} FOR UPDATE`,
       );
-    expect(offer?.driverId).toBe(d.id);
+      // supertest sends on `.then`, so both are on the wire before we wait.
+      inFlight = [approve(d.id).then((r) => r), approve(d.id).then((r) => r)];
 
-    await setApproval(d.id, 'rejected').expect(200);
-    expect((await row(d.id)).status).toBe('offline');
+      const deadline = Date.now() + 5_000;
+      for (;;) {
+        const { rows } = await ctx.db.execute<{ n: number }>(
+          sql`SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database()
+                AND pid <> pg_backend_pid()
+                AND wait_event_type = 'Lock'
+                AND query ILIKE '%drivers%'`,
+        );
+        if (rows[0]!.n >= 2) break;
+        if (Date.now() > deadline)
+          throw new Error(
+            `only ${rows[0]!.n} of 2 requests waited on the driver lock within 5 s`,
+          );
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      // Returning commits and releases the lock.
+    });
+    const responses = await Promise.all(inFlight);
 
-    const refused = await http
-      .post(`/dispatch/offers/${offer!.id}/accept`)
-      .set('authorization', d.auth)
-      .expect(409);
-    expect(messageOf(refused)).toBe('driver_not_approved');
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(messageOf(responses.find((r) => r.status === 409)!)).toBe(
+      'decision_not_allowed',
+    );
+    expect(await decisionsOf(d.id)).toHaveLength(1);
+    expect((await row(d.id)).approvalStatus).toBe('approved');
+  });
 
-    // The whole accept rolled back: the ride is still on offer and unassigned.
-    const [after] = await ctx.db
-      .select()
-      .from(rides)
-      .where(eq(rides.id, ride.id));
-    expect(after!.status).toBe('offered');
-    expect(after!.driverId).toBeNull();
+  it('T5: a body without a reason, the old `{ status }` body, and `*_other` without a note are 400s that record nothing (failure, AC3)', async () => {
+    const d = await pendingDriver(26);
+    const bodies = [
+      { decision: 'approve' },
+      { status: 'pending' },
+      { status: 'approved' },
+      { decision: 'reject', reasonCode: 'reject_other' },
+      { decision: 'reject', reasonCode: 'reject_other', reasonText: '   ' },
+      // A code from another decision.
+      { decision: 'approve', reasonCode: 'reject_safety_concern' },
+      // Not an admin's decision.
+      {
+        decision: 'review_requested',
+        reasonCode: 'review_requested_by_subject',
+      },
+    ];
+    for (const body of bodies) {
+      const res = await putApproval(d.id, body);
+      expect([JSON.stringify(body), res.status]).toEqual([
+        JSON.stringify(body),
+        400,
+      ]);
+    }
+    expect(await decisionsOf(d.id)).toHaveLength(0);
+    expect((await row(d.id)).approvalStatus).toBe('pending');
+
+    // The same `reject_other` with its note goes through (edge).
+    await decide(
+      d.id,
+      'reject',
+      'reject_other',
+      adminAuth,
+      'Dokumenti nav derīgi',
+    ).expect(200);
+    const rows = await decisionsOf(d.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.reasonText).toBe('Dokumenti nav derīgi');
+  });
+
+  it('T8: approving an approved driver or reinstating a pending one is a 409 decision_not_allowed that records nothing (failure)', async () => {
+    const approved = await pendingDriver(30);
+    await approve(approved.id).expect(200);
+    const pending = await pendingDriver(31);
+
+    expect(messageOf(await approve(approved.id).expect(409))).toBe(
+      'decision_not_allowed',
+    );
+    expect(messageOf(await reinstate(pending.id).expect(409))).toBe(
+      'decision_not_allowed',
+    );
+    // Suspending a pending driver is not a move either.
+    expect(messageOf(await suspend(pending.id).expect(409))).toBe(
+      'decision_not_allowed',
+    );
+
+    expect((await row(approved.id)).approvalStatus).toBe('approved');
+    expect(await decisionsOf(approved.id)).toHaveLength(1);
+    expect((await row(pending.id)).approvalStatus).toBe('pending');
+    expect(await decisionsOf(pending.id)).toHaveLength(0);
+  });
+
+  it('T9: an admin token naming no user is a 401 invalid_token; the status does not change and no log line carries the note (failure, D6)', async () => {
+    const d = await pendingDriver(32);
+    const ghost = `Bearer ${(await tokens.issue({ id: randomUUID(), role: 'admin' })).accessToken}`;
+    const note = 'Privāta piezīme 319-d';
+    const spies = (['log', 'warn', 'error'] as const).map((level) =>
+      jest.spyOn(Logger.prototype, level).mockImplementation(),
+    );
+
+    try {
+      const res = await decide(
+        d.id,
+        'approve',
+        'approve_checks_passed',
+        ghost,
+        note,
+      );
+      expect(res.status).toBe(401);
+      expect(messageOf(res)).toBe('invalid_token');
+      // `inspect`, not `JSON.stringify`: an Error argument stringifies to `{}`.
+      const logged = inspect(
+        spies.map((s) => s.mock.calls),
+        { depth: 10 },
+      );
+      expect(logged).not.toContain(note);
+    } finally {
+      for (const s of spies) s.mockRestore();
+    }
+
+    expect((await row(d.id)).approvalStatus).toBe('pending');
+    expect(await decisionsOf(d.id)).toHaveLength(0);
+  });
+
+  it("T27: the harness's approveDriver approves only a still-pending driver; a suspended one stays suspended (edge, D4, AC8)", async () => {
+    const d = await pendingDriver(35);
+
+    // The pending case still goes through, with no decision: migration 0016's shape.
+    await approveDriver(ctx.db, d.id);
+    expect((await row(d.id)).approvalStatus).toBe('approved');
+    expect(await decisionsOf(d.id)).toHaveLength(0);
+
+    await suspend(d.id).expect(200);
+    await approveDriver(ctx.db, d.id);
+
+    expect((await row(d.id)).approvalStatus).toBe('suspended');
+    expect((await decisionsOf(d.id)).map((x) => x.decision)).toEqual([
+      'suspend',
+    ]);
+    expect(messageOf(await goOnline(d.auth).expect(409))).toBe(
+      'driver_not_approved',
+    );
   });
 });

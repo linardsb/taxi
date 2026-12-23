@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   adminDriverUpdateSchema,
   adminVehicleUpdateSchema,
-  driverApprovalUpdateSchema,
 } from '../src/schemas/admin-drivers';
 
 describe('adminDriverUpdateSchema (#20)', () => {
@@ -73,14 +72,6 @@ describe('adminVehicleUpdateSchema (#20)', () => {
         id: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d',
         driverId: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d',
       }).success,
-    ).toBe(false);
-  });
-});
-
-describe('driverApprovalUpdateSchema (#20)', () => {
-  it('refuses a status outside the three (failure)', () => {
-    expect(
-      driverApprovalUpdateSchema.safeParse({ status: 'vetted' }).success,
     ).toBe(false);
   });
 });

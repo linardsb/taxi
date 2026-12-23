@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import type { DriverProfile } from '@taxi/shared';
+import type { ApprovalDecisionBody, DriverProfile } from '@taxi/shared';
 import type { Env } from '../../../common/config/env.schema';
 import type { DriversRepository } from '../drivers.repository';
 import type { DriverLocationStore } from '../location/driver-location.store';
@@ -17,6 +17,7 @@ const ADMIN_ID = '9a2b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
 
 function build(result: SetApprovalResult) {
   const markOffline = jest.fn(() => Promise.resolve());
+  const setApproval = jest.fn(() => Promise.resolve(result));
   const profile: DriverProfile = {
     userId: DRIVER_ID,
     status: 'offline',
@@ -28,7 +29,7 @@ function build(result: SetApprovalResult) {
   };
   const service = new AdminDriversService(
     {
-      setApproval: jest.fn(() => Promise.resolve(result)),
+      setApproval,
       detailFields: () =>
         Promise.resolve({
           displayName: null,
@@ -44,39 +45,91 @@ function build(result: SetApprovalResult) {
     { markOffline } as unknown as DriverLocationStore,
     { DEFAULT_CITY_ID: CITY } as Env,
   );
-  return { service, markOffline };
+  return { service, markOffline, setApproval };
 }
 
-describe('AdminDriversService.setApproval (#20)', () => {
-  it('rejecting an online driver clears their Redis presence once (expected)', async () => {
-    const { service, markOffline } = build({
+const SUSPEND: ApprovalDecisionBody = {
+  decision: 'suspend',
+  reasonCode: 'suspend_safety_concern',
+  reasonText: null,
+};
+const REINSTATE: ApprovalDecisionBody = {
+  decision: 'reinstate',
+  reasonCode: 'reinstate_issue_resolved',
+  reasonText: null,
+};
+const APPROVE: ApprovalDecisionBody = {
+  decision: 'approve',
+  reasonCode: 'approve_checks_passed',
+  reasonText: null,
+};
+
+describe('AdminDriversService.setApproval (#20, #319)', () => {
+  it('T12: a suspended result clears Redis presence once, passing the body through (expected)', async () => {
+    const { service, markOffline, setApproval } = build({
       outcome: 'ok',
       previousStatus: 'online',
       previousApproval: 'approved',
+      approval: 'suspended',
     });
 
-    await service.setApproval(ADMIN_ID, DRIVER_ID, 'rejected');
+    await service.setApproval(ADMIN_ID, DRIVER_ID, SUSPEND);
 
+    // The service takes (actor, driver); the repository (driver, actor).
+    expect(setApproval).toHaveBeenCalledWith(DRIVER_ID, ADMIN_ID, SUSPEND);
     expect(markOffline).toHaveBeenCalledTimes(1);
     expect(markOffline).toHaveBeenCalledWith(CITY, DRIVER_ID);
   });
 
-  it('approving touches no presence (edge)', async () => {
+  it('T12: a rejected result clears Redis presence too (expected)', async () => {
     const { service, markOffline } = build({
       outcome: 'ok',
-      previousStatus: 'offline',
-      previousApproval: 'pending',
+      previousStatus: 'online',
+      previousApproval: 'approved',
+      approval: 'rejected',
     });
 
-    await service.setApproval(ADMIN_ID, DRIVER_ID, 'approved');
+    await service.setApproval(ADMIN_ID, DRIVER_ID, {
+      decision: 'reject',
+      reasonCode: 'reject_safety_concern',
+      reasonText: null,
+    });
 
+    expect(markOffline).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['approve', APPROVE, 'pending'],
+    ['reinstate', REINSTATE, 'suspended'],
+  ] as const)(
+    'T12: an approved result after %s touches no presence — the result decides, not the decision (edge)',
+    async (_name, body, previousApproval) => {
+      const { service, markOffline } = build({
+        outcome: 'ok',
+        previousStatus: 'offline',
+        previousApproval,
+        approval: 'approved',
+      });
+
+      await service.setApproval(ADMIN_ID, DRIVER_ID, body);
+
+      expect(markOffline).not.toHaveBeenCalled();
+    },
+  );
+
+  it('T12: not_allowed is a 409 decision_not_allowed and leaves Redis alone (failure)', async () => {
+    const { service, markOffline } = build({ outcome: 'not_allowed' });
+
+    const attempt = service.setApproval(ADMIN_ID, DRIVER_ID, SUSPEND);
+    await expect(attempt).rejects.toBeInstanceOf(ConflictException);
+    await expect(attempt).rejects.toThrow('decision_not_allowed');
     expect(markOffline).not.toHaveBeenCalled();
   });
 
   it('refuses revoking an on-ride driver and leaves Redis alone (failure)', async () => {
     const { service, markOffline } = build({ outcome: 'on_ride' });
 
-    const attempt = service.setApproval(ADMIN_ID, DRIVER_ID, 'rejected');
+    const attempt = service.setApproval(ADMIN_ID, DRIVER_ID, SUSPEND);
     await expect(attempt).rejects.toBeInstanceOf(ConflictException);
     await expect(attempt).rejects.toThrow('driver_on_ride');
     // Postgres decides first: clearing Redis for an on-ride driver would

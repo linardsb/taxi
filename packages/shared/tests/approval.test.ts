@@ -4,9 +4,11 @@ import {
   APPROVAL_REASONS,
   APPROVAL_REASON_CODES,
   approvalMove,
+  driverApprovalMove,
+  driverDecisionsFrom,
   STATUS_DECISIONS,
 } from '../src/approval';
-import type { CarrierStatus } from '../src/enums';
+import type { CarrierStatus, DriverApprovalStatus } from '../src/enums';
 import { approvalDecisionBodySchema } from '../src/schemas/reasons';
 
 /**
@@ -31,6 +33,34 @@ const MOVES: [
   ['suspended', 'suspend', null],
   ['suspended', 'reinstate', 'active'],
   ['rejected', 'approve', 'active'],
+  ['rejected', 'reject', null],
+  ['rejected', 'suspend', null],
+  ['rejected', 'reinstate', null],
+];
+
+/**
+ * The same 16 moves in a driver's names (`approved`, never `active`), written
+ * out by hand again — not mapped from `MOVES`, which would share its mistakes.
+ * 7 lead somewhere; the other 9 are refused.
+ */
+const DRIVER_MOVES: [
+  DriverApprovalStatus,
+  (typeof STATUS_DECISIONS)[number],
+  DriverApprovalStatus | null,
+][] = [
+  ['pending', 'approve', 'approved'],
+  ['pending', 'reject', 'rejected'],
+  ['pending', 'suspend', null],
+  ['pending', 'reinstate', null],
+  ['approved', 'approve', null],
+  ['approved', 'reject', 'rejected'],
+  ['approved', 'suspend', 'suspended'],
+  ['approved', 'reinstate', null],
+  ['suspended', 'approve', null],
+  ['suspended', 'reject', 'rejected'],
+  ['suspended', 'suspend', null],
+  ['suspended', 'reinstate', 'approved'],
+  ['rejected', 'approve', 'approved'],
   ['rejected', 'reject', null],
   ['rejected', 'suspend', null],
   ['rejected', 'reinstate', null],
@@ -70,6 +100,40 @@ const EXPECTED_REASONS = {
 describe('approvalMove (#319)', () => {
   it.each(MOVES)('%s + %s → %s', (from, decision, to) => {
     expect(approvalMove(from, decision)).toBe(to);
+  });
+});
+
+describe('driverApprovalMove (#319, T1)', () => {
+  it.each(DRIVER_MOVES)('T1: %s + %s → %s', (from, decision, to) => {
+    expect(driverApprovalMove(from, decision)).toBe(to);
+  });
+
+  it('T1: the list is all 16 pairs, 7 allowed and 9 refused (edge)', () => {
+    expect(new Set(DRIVER_MOVES.map(([f, d]) => `${f}+${d}`)).size).toBe(16);
+    expect(DRIVER_MOVES.filter(([, , to]) => to !== null)).toHaveLength(7);
+  });
+
+  it("T1: never answers the carrier's `active` (failure)", () => {
+    for (const [from, decision] of DRIVER_MOVES) {
+      expect(driverApprovalMove(from, decision)).not.toBe('active');
+    }
+  });
+});
+
+describe('driverDecisionsFrom (#319, T1b)', () => {
+  it.each([
+    ['pending', ['approve', 'reject']],
+    ['approved', ['suspend', 'reject']],
+    ['suspended', ['reinstate', 'reject']],
+    ['rejected', ['approve']],
+  ] as const)('T1b: %s offers %j', (from, decisions) => {
+    expect(driverDecisionsFrom(from)).toEqual(decisions);
+  });
+
+  it('T1b: agrees with driverApprovalMove — every offered decision moves, no other does (edge)', () => {
+    for (const [from, decision, to] of DRIVER_MOVES) {
+      expect(driverDecisionsFrom(from).includes(decision)).toBe(to !== null);
+    }
   });
 });
 

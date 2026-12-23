@@ -63,6 +63,10 @@ type Route = {
   path: string;
   status?: number;
   body?: unknown;
+  /** No network: `fetch` rejects as a browser's does offline. */
+  offline?: true;
+  /** Answers only once this settles: holds a request in flight. */
+  gate?: Promise<unknown>;
 };
 
 /**
@@ -79,6 +83,8 @@ export function routeFetch(routes: Route[]) {
     );
     if (index === -1) throw new Error(`unrouted ${method} ${url}`);
     const [route] = pending.splice(index, 1);
+    if (route!.offline) throw new TypeError('Failed to fetch');
+    if (route!.gate) await route!.gate;
     const status = route!.status ?? 200;
     const text = route!.body === undefined ? '' : JSON.stringify(route!.body);
     return {
