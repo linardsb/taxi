@@ -198,48 +198,20 @@ describe('PUT /admin/carriers/:id/approval (#319, integration)', () => {
     ]);
   });
 
-  describe('T8: a body the schema refuses is a 400 and records nothing (failure)', () => {
-    it.each([
-      ['a missing reasonCode', { decision: 'approve' }, ['reasonCode'], null],
-      [
-        'a code from another decision',
-        { decision: 'approve', reasonCode: 'reject_other', reasonText: 'x' },
-        ['reasonCode'],
-        'reason_code_not_allowed',
-      ],
-      [
-        'an *_other code with no note',
-        { decision: 'reject', reasonCode: 'reject_other' },
-        ['reasonText'],
-        'reason_text_required',
-      ],
-      [
-        'review_requested, which is not an admin decision',
-        {
-          decision: 'review_requested',
-          reasonCode: 'review_requested_by_subject',
-        },
-        ['decision'],
-        null,
-      ],
-    ])('%s', async (_label, body, path, message) => {
-      const carrier = await createCarrier();
+  // Which bodies the schema refuses is proved in @taxi/shared's approval test;
+  // this case proves the route runs the schema before anything is written.
+  it('T8: an *_other code with no note is a 400 and records nothing (failure)', async () => {
+    const carrier = await createCarrier();
 
-      const res = await decide(carrier.id, body);
-
-      expect(res.status).toBe(400);
-      expect(messageOf(res)).toBe('validation_failed');
-      const issues = (
-        res.body as { issues: { path: string[]; message: string }[] }
-      ).issues;
-      const issue = issues.find(
-        (i) => JSON.stringify(i.path) === JSON.stringify(path),
-      );
-      expect(issue).toBeDefined();
-      if (message) expect(issue!.message).toBe(message);
-      expect(await decisionsOf(carrier.id)).toHaveLength(0);
-      expect(await statusOf(carrier.id)).toBe('pending');
+    const res = await decide(carrier.id, {
+      decision: 'reject',
+      reasonCode: 'reject_other',
     });
+
+    expect(res.status).toBe(400);
+    expect(messageOf(res)).toBe('validation_failed');
+    expect(await decisionsOf(carrier.id)).toHaveLength(0);
+    expect(await statusOf(carrier.id)).toBe('pending');
   });
 
   it('T9: a dispatcher is refused 403 insufficient_role and nothing is recorded (failure)', async () => {

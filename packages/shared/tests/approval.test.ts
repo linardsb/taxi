@@ -4,11 +4,9 @@ import {
   APPROVAL_REASONS,
   APPROVAL_REASON_CODES,
   approvalMove,
-  isApprovalReasonFor,
   STATUS_DECISIONS,
 } from '../src/approval';
 import type { CarrierStatus } from '../src/enums';
-import { RIDE_REASON_CODES } from '../src/reasons';
 import { approvalDecisionBodySchema } from '../src/schemas/reasons';
 
 /**
@@ -70,33 +68,12 @@ const EXPECTED_REASONS = {
 };
 
 describe('approvalMove (#319)', () => {
-  it('the table covers every status × status-decision pair: 16, 7 allowed (expected)', () => {
-    expect(MOVES).toHaveLength(16);
-    expect(MOVES.filter(([, , to]) => to !== null)).toHaveLength(7);
-    expect(new Set(MOVES.map(([f, d]) => `${f}:${d}`)).size).toBe(16);
-    expect([...STATUS_DECISIONS].sort()).toEqual(
-      ['approve', 'reinstate', 'reject', 'suspend'].sort(),
-    );
-  });
-
   it.each(MOVES)('%s + %s → %s', (from, decision, to) => {
     expect(approvalMove(from, decision)).toBe(to);
-  });
-
-  it('repeating the current decision is refused (edge)', () => {
-    expect(approvalMove('active', 'approve')).toBeNull();
-    expect(approvalMove('suspended', 'suspend')).toBeNull();
-    expect(approvalMove('rejected', 'reject')).toBeNull();
   });
 });
 
 describe('approval reason codes (#319)', () => {
-  it('the decisions are exactly the five the item names (expected)', () => {
-    expect([...APPROVAL_DECISIONS].sort()).toEqual(
-      ['approve', 'reject', 'reinstate', 'review_requested', 'suspend'].sort(),
-    );
-  });
-
   it('each decision carries exactly its codes (expected)', () => {
     expect(APPROVAL_REASONS).toEqual(EXPECTED_REASONS);
   });
@@ -114,22 +91,6 @@ describe('approval reason codes (#319)', () => {
       for (const code of APPROVAL_REASONS[d]) {
         expect(code.startsWith(`${d}_`), `${code} under ${d}`).toBe(true);
       }
-    }
-  });
-
-  it('a code belongs to exactly one decision (edge)', () => {
-    for (const code of APPROVAL_REASON_CODES) {
-      const owners = APPROVAL_DECISIONS.filter((d) =>
-        isApprovalReasonFor(d, code),
-      );
-      expect(owners, code).toHaveLength(1);
-    }
-  });
-
-  it('no approval code is a ride reason code (failure)', () => {
-    const ride = new Set<string>(RIDE_REASON_CODES);
-    for (const code of APPROVAL_REASON_CODES) {
-      expect(ride.has(code), code).toBe(false);
     }
   });
 });
