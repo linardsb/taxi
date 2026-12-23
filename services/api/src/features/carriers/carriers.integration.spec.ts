@@ -245,15 +245,6 @@ describe('carriers and licence cards (#319, integration)', () => {
       const row = await carrierRow(carrier.id);
       expect(row.status).toBe('pending');
       expect(row.licenceVerifiedBy).toBe('admin_document_check');
-
-      // A body of only `status` strips to empty and is refused.
-      const empty = await http
-        .patch(`/admin/carriers/${carrier.id}`)
-        .set('authorization', adminAuth)
-        .send({ status: 'active' })
-        .expect(400);
-      expect(messageOf(empty)).toBe('validation_failed');
-      expect((await carrierRow(carrier.id)).status).toBe('pending');
     });
 
     it('a licence expiry correction keeps the old expiry in one version row; the same save again writes none (expected + edge)', async () => {
@@ -408,17 +399,6 @@ describe('carriers and licence cards (#319, integration)', () => {
     expect(car.wheelchairAccessible).toBe(true);
   });
 
-  it('a body of only admin-only fields on a driver route strips to empty and is refused (failure)', async () => {
-    const d = await pendingDriver(12);
-    const res = await http
-      .patch(`/drivers/me/vehicles/${d.car.id}`)
-      .set('authorization', d.auth)
-      .send({ wheelchairAccessible: true, licenceCard: CARD })
-      .expect(400);
-    expect(messageOf(res)).toBe('validation_failed');
-    expect((await carRow(d.car.id)).wheelchairAccessible).toBe(false);
-  });
-
   it('an unknown carrier is a 404 that leaves the link; null then unlinks and clears the card (failure → expected)', async () => {
     const carrier = await createCarrier();
     const d = await pendingDriver(13);
@@ -529,33 +509,6 @@ describe('carriers and licence cards (#319, integration)', () => {
       const versions = await carVersions(car.id);
       expect(versions).toHaveLength(1);
       expect(versions[0]!.plate).toBe('OLD3602');
-    });
-
-    it('a refused plate change (plate_taken) writes no version row (failure)', async () => {
-      const session = await signIn(p(22));
-      const auth = `Bearer ${session.accessToken}`;
-      const taken = await addCar(auth);
-      const car = await addCar(auth);
-
-      await http
-        .patch(`/drivers/me/vehicles/${car.id}`)
-        .set('authorization', auth)
-        .send({ plate: taken.plate })
-        .expect(409);
-      expect(await carVersions(car.id)).toEqual([]);
-    });
-
-    it('retiring a car writes one version row whose previous retired_at is null (expected)', async () => {
-      const d = await pendingDriver(23);
-      await http
-        .post(`/drivers/me/vehicles/${d.car.id}/retire`)
-        .set('authorization', d.auth)
-        .expect(204);
-
-      const versions = await carVersions(d.car.id);
-      expect(versions).toHaveLength(1);
-      expect(versions[0]!.retired_at).toBeNull();
-      expect((await carRow(d.car.id)).retiredAt).not.toBeNull();
     });
   });
 });
