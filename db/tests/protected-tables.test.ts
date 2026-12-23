@@ -24,6 +24,7 @@ import {
 import {
   carriers,
   carrierVersions,
+  driverLicenceVersions,
   drivers,
   rideEvents,
   rideOffers,
@@ -75,6 +76,12 @@ const PROTECTED: Record<
     where: () => eq(vehicleVersions.id, ids.vehicle_versions),
     set: { previous: {} },
     rawUpdate: `UPDATE vehicle_versions SET previous = '{}'::jsonb WHERE id = $1`,
+  },
+  driver_licence_versions: {
+    table: driverLicenceVersions,
+    where: () => eq(driverLicenceVersions.id, ids.driver_licence_versions),
+    set: { previous: {} },
+    rawUpdate: `UPDATE driver_licence_versions SET previous = '{}'::jsonb WHERE id = $1`,
   },
 };
 
@@ -284,6 +291,27 @@ beforeAll(async () => {
   ids.carriers = carrier!.id;
   ids.carrier_versions = carrierRows[0]!.id;
   ids.vehicle_versions = vehicleRows[0]!.id;
+
+  // The driver needs two UPDATEs: recording a first licence replaces nothing,
+  // so only the correction after it writes a version row.
+  await db
+    .update(drivers)
+    .set({
+      taxiRegisterNumber: 'T-319',
+      licenceVerifiedBy: 'admin_document_check',
+      licenceDocumentRef: 'driver-319.pdf',
+    })
+    .where(eq(drivers.userId, driverUser!.id));
+  await db
+    .update(drivers)
+    .set({ taxiRegisterNumber: 'T-319 (corrected)' })
+    .where(eq(drivers.userId, driverUser!.id));
+  const licenceRows = await db
+    .select({ id: driverLicenceVersions.id })
+    .from(driverLicenceVersions)
+    .where(eq(driverLicenceVersions.driverId, driverUser!.id));
+  expect(licenceRows).toHaveLength(1);
+  ids.driver_licence_versions = licenceRows[0]!.id;
 });
 
 describe.each(PROTECTED_TABLES.map((p) => p.table))(

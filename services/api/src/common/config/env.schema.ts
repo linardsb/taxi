@@ -1,6 +1,10 @@
 import { RIGA_CITY_ID } from '@taxi/db';
 import { TRACKING_LINK_HOST_MAX_CHARS, trackingLinkHost } from '@taxi/shared';
 import { z } from 'zod';
+import {
+  personalDataEnvFields,
+  PUBLISHED_PERSONAL_DATA_KEY,
+} from './personal-data-env.schema';
 import { checkSmsCredentialGroups, smsEnvFields } from './sms-env.schema';
 
 /**
@@ -41,13 +45,14 @@ import { checkSmsCredentialGroups, smsEnvFields } from './sms-env.schema';
 const PUBLISHED_SECRETS: readonly string[] = [
   'dev-only-change-me',
   'dev-only-otp-pepper',
+  PUBLISHED_PERSONAL_DATA_KEY,
 ];
 
 /** 32 hex chars ≈ 128 bits — `openssl rand -hex 32` clears it with room spare. */
 const MIN_PRODUCTION_SECRET_LENGTH = 32;
 
-/** The two independent secrets, checked identically at boot. */
-const SECRET_KEYS = ['JWT_SECRET', 'OTP_PEPPER'] as const;
+/** The independent secrets, checked identically at boot. */
+const SECRET_KEYS = ['JWT_SECRET', 'OTP_PEPPER', 'PERSONAL_DATA_KEY'] as const;
 
 /**
  * Characters that make a `PUBLIC_TRACKING_BASE_URL` un-linkable once
@@ -294,6 +299,7 @@ export const envSchema = z
      * `max-lines`), not for a boundary — the composed schema is unchanged.
      */
     ...smsEnvFields,
+    ...personalDataEnvFields,
     /**
      * Which `PushProvider` binds (#14). A switch rather than credential-driven
      * like Twilio, because Expo's push API needs no credential — the intent

@@ -6,7 +6,11 @@ import {
 } from '../enums';
 import { commissionPctSchema } from '../money';
 import { driverProfileSchema, driverProfileUpdateFieldsSchema } from './driver';
-import { licenceEntrySchema } from './licence';
+import {
+  adminDriverLicenceSchema,
+  driverLicenceEntrySchema,
+  licenceEntrySchema,
+} from './licence';
 import { displayNameSchema, phoneSchema } from './user';
 import { vehicleSchema } from './vehicle';
 
@@ -37,25 +41,30 @@ export const adminDriverSummarySchema = z.object({
 });
 export type AdminDriverSummary = z.infer<typeof adminDriverSummarySchema>;
 
-/** `GET /admin/drivers/:id` — the summary plus the profile and full vehicles. */
+/** `GET /admin/drivers/:id` — the summary plus the profile, licence data and full vehicles. */
 export const adminDriverDetailSchema = adminDriverSummarySchema.extend({
   profile: driverProfileSchema,
   vehicles: z.array(vehicleSchema),
+  /** Says whether a person code is stored, never the code (#319). */
+  licence: adminDriverLicenceSchema.nullable().default(null),
 });
 export type AdminDriverDetail = z.infer<typeof adminDriverDetailSchema>;
 
 /**
- * `PATCH /admin/drivers/:id`. The driver's own fields plus the three only an
+ * `PATCH /admin/drivers/:id`. The driver's own fields plus the four only an
  * admin writes. `commissionPctOverride: null` CLEARS the override (platform
- * base applies) and `carrierId: null` unlinks the carrier (#319); both are
- * distinct from absent (leave it alone) — the repository writes the column
- * only when the key is not `undefined`.
+ * base applies), `carrierId: null` unlinks the carrier and `licence: null`
+ * clears the licence data, person code included (#319); each is distinct from
+ * absent (leave it alone) — the repository writes the column only when the key
+ * is not `undefined`. The licence is an entry replaced whole, except that an
+ * absent `personCode` keeps the stored one; the server stamps its provenance.
  */
 export const adminDriverUpdateSchema = driverProfileUpdateFieldsSchema
   .extend({
     displayName: displayNameSchema.optional(),
     commissionPctOverride: commissionPctSchema.nullable().optional(),
     carrierId: z.string().uuid().nullable().optional(),
+    licence: driverLicenceEntrySchema.nullable().optional(),
   })
   .refine(nonEmpty, { message: 'empty update' });
 export type AdminDriverUpdate = z.infer<typeof adminDriverUpdateSchema>;

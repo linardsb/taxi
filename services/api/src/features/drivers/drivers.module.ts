@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_ENV, type Env } from '../../common/config/env.schema';
+import { PersonalDataCipher } from '../../common/crypto/personal-data-cipher';
 import { PushModule } from '../push';
 import { RealtimeModule } from '../realtime';
 import { AdminDriversController } from './admin/admin-drivers.controller';
@@ -9,6 +10,7 @@ import { AdminVehiclesController } from './admin/admin-vehicles.controller';
 import { DriversController } from './drivers.controller';
 import { DriversRepository } from './drivers.repository';
 import { DriversService } from './drivers.service';
+import { DriverLicenceRepository } from './licence/driver-licence.repository';
 import { DriverLocationGateway } from './location/driver-location.gateway';
 import { DriverLocationService } from './location/driver-location.service';
 import { DRIVER_LOCATION_STORE } from './location/driver-location.store';
@@ -50,6 +52,8 @@ import { VehiclesService } from './vehicles.service';
     VehiclesRepository,
     AdminDriversService,
     AdminDriversRepository,
+    DriverLicenceRepository,
+    PersonalDataCipher,
     DriverLocationService,
     DriverLocationGateway,
     {

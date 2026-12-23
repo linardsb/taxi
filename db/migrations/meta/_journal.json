@@ -155,6 +155,20 @@
       "when": 1798021680717,
       "tag": "0021_carrier_vehicle_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798028609048,
+      "tag": "0022_driver_licence",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798028609367,
+      "tag": "0023_driver_licence_history",
+      "breakpoints": true
     }
   ]
 }

@@ -1,10 +1,11 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AppConfigModule } from './common/config/app-config.module';
 import { DbModule } from './common/db/db.module';
 import { KvModule } from './common/kv/kv.module';
+import { MalformedRequestFilter } from './common/malformed-request.filter';
 import { AuthModule, JwtAuthGuard, RolesGuard } from './features/auth';
 import { CarriersModule } from './features/carriers';
 import { DispatchModule } from './features/dispatch';
@@ -62,6 +63,8 @@ import { TelephonyModule } from './features/telephony';
     // before authorizing — RolesGuard would otherwise read an undefined user.
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
+    // Here and not in main.ts, which the test harness never runs.
+    { provide: APP_FILTER, useClass: MalformedRequestFilter },
   ],
 })
 export class AppModule {}

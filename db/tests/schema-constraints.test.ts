@@ -12,6 +12,7 @@ import {
   carriers,
   carrierVersions,
   cities,
+  driverLicenceVersions,
   drivers,
   ledgerAccounts,
   rideFareLines,
@@ -384,6 +385,76 @@ describe('schema constraints', () => {
       expect((versions[0]!.previous as { legal_name: string }).legal_name).toBe(
         seedName,
       );
+    });
+  });
+
+  describe('driver licence data (#319)', () => {
+    const driverWithPhone = async (phone: string) => {
+      const db = getTestDb();
+      const [driverUser] = await db
+        .insert(users)
+        .values({ phone, role: 'driver' })
+        .returning();
+      await db.insert(drivers).values({ userId: driverUser!.id });
+      return driverUser!.id;
+    };
+
+    it('refuses a person code with no register number — drivers_licence_ck (failure)', async () => {
+      const driverId = await driverWithPhone('+37120319002');
+      const err: unknown = await getTestDb()
+        .execute(
+          sql`UPDATE drivers SET person_code_encrypted = 'v1.a.b.c.d'
+              WHERE user_id = ${driverId}`,
+        )
+        .then(() => null)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(Error);
+      expect(String((err as Error).cause)).toMatch(/drivers_licence_ck/);
+    });
+
+    it('the first licence writes no version row; a carrier change after it writes one (edge)', async () => {
+      const db = getTestDb();
+      const driverId = await driverWithPhone('+37120319003');
+      const versions = () =>
+        db
+          .select({ previous: driverLicenceVersions.previous })
+          .from(driverLicenceVersions)
+          .where(eq(driverLicenceVersions.driverId, driverId));
+
+      await db.execute(
+        sql`UPDATE drivers SET taxi_register_number = 'T-1',
+              licence_verified_by = 'admin_document_check',
+              licence_document_ref = 'scan-1.pdf'
+            WHERE user_id = ${driverId}`,
+      );
+      expect(await versions()).toEqual([]);
+
+      const [carrier] = await db
+        .insert(carriers)
+        .values({
+          legalName: 'SIA Licence 319',
+          registerNumber: '31900000102',
+          vatStatus: 'registered',
+          licenceNumber: 'ATD-1',
+          licenceExpiresOn: '2027-03-31',
+          licenceVerifiedBy: 'admin_document_check',
+          licenceDocumentRef: 'scan-1.pdf',
+        })
+        .returning();
+      await db.execute(
+        sql`UPDATE drivers SET carrier_id = ${carrier!.id} WHERE user_id = ${driverId}`,
+      );
+      expect(await versions()).toEqual([
+        {
+          previous: {
+            carrier_id: null,
+            taxi_register_number: 'T-1',
+            person_code_encrypted: null,
+            licence_verified_by: 'admin_document_check',
+            licence_document_ref: 'scan-1.pdf',
+          },
+        },
+      ]);
     });
   });
 

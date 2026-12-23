@@ -5,6 +5,7 @@
     "REDIS_URL",
     "JWT_SECRET",
     "OTP_PEPPER",
+    "PERSONAL_DATA_KEY",
     "API_PORT",
     "REDIS_TEST_URL"
   ],
