@@ -7,8 +7,9 @@ import {
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  approvalDecisions,
   carriers,
   carrierVersions,
   cities,
@@ -404,6 +405,113 @@ describe('schema constraints', () => {
         .catch((e: unknown) => e);
       expect(err).toBeInstanceOf(Error);
       expect(String((err as Error).cause)).toMatch(/drivers_licence_ck/);
+    });
+  });
+
+  describe('approval_decisions (#319)', () => {
+    /** One carrier, one car and one deciding admin, shared by every case. */
+    let s: { adminId: string; carrierId: string; carId: string };
+
+    beforeAll(async () => {
+      const db = getTestDb();
+      const [admin] = await db
+        .insert(users)
+        .values({ phone: '+37120319011', role: 'admin' })
+        .returning();
+      const [carrier] = await db
+        .insert(carriers)
+        .values({
+          legalName: 'SIA Decisions 319',
+          registerNumber: '31900000201',
+          vatStatus: 'registered',
+          licenceNumber: 'ATD-1',
+          licenceExpiresOn: '2027-03-31',
+          licenceVerifiedBy: 'admin_document_check',
+          licenceDocumentRef: 'scan-1.pdf',
+        })
+        .returning();
+      const [driverUser] = await db
+        .insert(users)
+        .values({ phone: '+37120319012', role: 'driver' })
+        .returning();
+      await db.insert(drivers).values({ userId: driverUser!.id });
+      const [car] = await db
+        .insert(vehicles)
+        .values({
+          driverId: driverUser!.id,
+          plate: 'AD3191',
+          make: 'Toyota',
+          model: 'Prius',
+          year: 2020,
+          passengerSeats: 4,
+        })
+        .returning();
+      s = { adminId: admin!.id, carrierId: carrier!.id, carId: car!.id };
+    });
+
+    /** The insert's error (drizzle wraps pg's; the constraint is on `cause`), or null. */
+    async function insertError(
+      values: Partial<typeof approvalDecisions.$inferInsert>,
+    ): Promise<unknown> {
+      return getTestDb()
+        .insert(approvalDecisions)
+        .values({
+          carrierId: s.carrierId,
+          decision: 'approve',
+          reasonCode: 'approve_checks_passed',
+          actorId: s.adminId,
+          ...values,
+        })
+        .then(() => null)
+        .catch((e: unknown) => e);
+    }
+
+    const expectViolation = (err: unknown, constraint: string) => {
+      expect(err, 'insert was not refused').toBeInstanceOf(Error);
+      expect(String((err as Error).cause)).toMatch(new RegExp(constraint));
+    };
+
+    it('a well-formed decision is stored (expected)', async () => {
+      expect(await insertError({ reasonText: 'x'.repeat(280) })).toBeNull();
+    });
+
+    it('refuses a decision about nobody — approval_decisions_one_subject_ck (failure)', async () => {
+      expectViolation(
+        await insertError({ carrierId: null }),
+        'approval_decisions_one_subject_ck',
+      );
+    });
+
+    it('refuses a decision about two subjects — approval_decisions_one_subject_ck (failure)', async () => {
+      expectViolation(
+        await insertError({ vehicleId: s.carId }),
+        'approval_decisions_one_subject_ck',
+      );
+    });
+
+    it('refuses a code from another decision — approval_decisions_reason_matches_ck (failure)', async () => {
+      expectViolation(
+        await insertError({
+          decision: 'reject',
+          reasonCode: 'approve_other',
+          reasonText: 'note',
+        }),
+        'approval_decisions_reason_matches_ck',
+      );
+    });
+
+    it('refuses a 281-character note — approval_decisions_reason_text_ck (edge)', async () => {
+      expectViolation(
+        await insertError({ reasonText: 'x'.repeat(281) }),
+        'approval_decisions_reason_text_ck',
+      );
+    });
+
+    it('refuses an actor who is not a user — approval_decisions_actor_id_users_id_fk (failure)', async () => {
+      expectViolation(
+        await insertError({ actorId: '31900000-0000-4000-8000-0000000000ff' }),
+        'approval_decisions_actor_id_users_id_fk',
+      );
     });
   });
 

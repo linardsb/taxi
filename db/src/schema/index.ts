@@ -4,6 +4,7 @@ export * from './carriers';
 export * from './drivers';
 export * from './vehicles';
 export * from './record-versions';
+export * from './approval-decisions';
 export * from './geo';
 export * from './platform-config';
 export * from './ride-tariffs';

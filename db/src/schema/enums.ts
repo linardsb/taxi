@@ -1,5 +1,7 @@
 import { pgEnum } from 'drizzle-orm/pg-core';
 import {
+  APPROVAL_DECISIONS,
+  APPROVAL_REASON_CODES,
   ASSIGNMENT_SOURCES,
   BOOKING_CHANNELS,
   CARRIER_STATUSES,
@@ -61,6 +63,18 @@ export const vatStatusEnum = pgEnum('vat_status', VAT_STATUSES);
 export const licenceVerificationEnum = pgEnum(
   'licence_verification',
   LICENCE_VERIFICATIONS,
+);
+/**
+ * #319 approval decisions — see `approval-decisions.ts`. Stored values are
+ * never renamed or removed (protected rows), only added to.
+ */
+export const approvalDecisionEnum = pgEnum(
+  'approval_decision',
+  APPROVAL_DECISIONS,
+);
+export const approvalReasonCodeEnum = pgEnum(
+  'approval_reason_code',
+  APPROVAL_REASON_CODES,
 );
 
 /** Mirrors `fareQuoteSchema.breakdown` keys — the normalized fare-lines table (#11/#12 consume). */

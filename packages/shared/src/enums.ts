@@ -64,8 +64,9 @@ export type DriverApprovalStatus = (typeof DRIVER_APPROVAL_STATUSES)[number];
 
 /**
  * A licensed carrier's standing (#319, architecture K3). A new carrier is
- * `pending`. Only a recorded approval decision may move it (approve and
- * reinstate → `active`); no route in #319 writes it.
+ * `pending`. Only `PUT /admin/carriers/:id/approval` moves it, writing the
+ * status and its `approval_decisions` row in one transaction; the allowed
+ * moves are `ALLOWED_DECISIONS` (`approval.ts`).
  */
 export const CARRIER_STATUSES = [
   'pending',

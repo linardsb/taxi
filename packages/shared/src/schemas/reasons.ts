@@ -1,5 +1,11 @@
 import { z } from 'zod';
 import {
+  APPROVAL_REASON_CODES,
+  isApprovalReasonFor,
+  STATUS_DECISIONS,
+  type ApprovalReasonCode,
+} from '../approval';
+import {
   CANCEL_REASON_CODES,
   DECLINE_REASONS,
   reasonNeedsText,
@@ -22,7 +28,7 @@ const reasonText = z
 
 /** A `*_other` code needs text (D2). */
 const needsText = (b: {
-  reasonCode: RideReasonCode | null;
+  reasonCode: RideReasonCode | ApprovalReasonCode | null;
   reasonText: string | null;
 }): boolean =>
   !(b.reasonCode && reasonNeedsText(b.reasonCode)) || b.reasonText !== null;
@@ -69,3 +75,25 @@ export const offerDeclineSchema = z.preprocess(
     }),
 );
 export type OfferDecline = z.infer<typeof offerDeclineSchema>;
+
+/**
+ * The `PUT /admin/carriers/:id/approval` body (#319, K3). Required, so no
+ * `bodyOrEmpty`. The deciding user is absent: it comes from the token. Only
+ * the four status-moving decisions; `review_requested` is not an admin's.
+ * A code that belongs to another decision is a 400.
+ */
+export const approvalDecisionBodySchema = z
+  .object({
+    decision: z.enum(STATUS_DECISIONS),
+    reasonCode: z.enum(APPROVAL_REASON_CODES),
+    reasonText,
+  })
+  .refine((b) => isApprovalReasonFor(b.decision, b.reasonCode), {
+    path: ['reasonCode'],
+    message: 'reason_code_not_allowed',
+  })
+  .refine(needsText, {
+    path: ['reasonText'],
+    message: 'reason_text_required',
+  });
+export type ApprovalDecisionBody = z.infer<typeof approvalDecisionBodySchema>;
