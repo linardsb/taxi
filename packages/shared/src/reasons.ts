@@ -1,3 +1,4 @@
+import type { ApprovalReasonCode } from './approval';
 import type { MessageKey } from './i18n/lv';
 
 /**
@@ -126,7 +127,9 @@ export function isCancelReasonFor(
 }
 
 /** `*_other` needs free text — a stored "other" with nothing said is no reason (D2). */
-export function reasonNeedsText(code: RideReasonCode): boolean {
+export function reasonNeedsText(
+  code: RideReasonCode | ApprovalReasonCode,
+): boolean {
   return code.endsWith('_other');
 }
 

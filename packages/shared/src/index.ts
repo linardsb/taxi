@@ -4,6 +4,7 @@ export * from './sms-segments';
 export * from './tracking-link';
 export * from './ride-state-machine';
 export * from './reasons';
+export * from './approval';
 export * from './schemas/platform-config';
 export * from './commission';
 export * from './idempotency';

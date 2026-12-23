@@ -1,9 +1,11 @@
 /**
- * Cancel and decline reason labels (#316) plus the console cancel picker's
- * strings, split out of `lv.ts` like `lvAdmin`. Spread into `lv`, so
- * `MessageKey` covers them. Keys are `reason.<code>` — `REASON_LABEL_KEYS` in
- * `reasons.ts` pins one per code. This file must not import `reasons.ts`
- * (`reasons.ts` imports `MessageKey` from `lv.ts`).
+ * Cancel and decline reason labels (#316), approval reason labels (#319) and
+ * the console cancel picker's strings, split out of `lv.ts` like `lvAdmin`.
+ * Spread into `lv`, so `MessageKey` covers them. Keys are `reason.<code>` —
+ * `REASON_LABEL_KEYS` in `reasons.ts` pins one per code — and
+ * `approval_reason.<code>`, pinned by `APPROVAL_REASON_LABEL_KEYS` in
+ * `approval.ts`. This file must not import either (both import `MessageKey`
+ * from `lv.ts`).
  */
 export const lvReasons = {
   'reason.rider_changed_plans': 'Mainījās plāni',
@@ -25,6 +27,25 @@ export const lvReasons = {
   'reason.decline_vehicle_unsuitable': 'Auto nav piemērots',
   'reason.decline_on_break': 'Esmu pārtraukumā',
   'reason.decline_other': 'Cits iemesls',
+  'approval_reason.approve_checks_passed': 'Pārbaudes izietas',
+  'approval_reason.approve_decision_reviewed': 'Lēmums pārskatīts',
+  'approval_reason.approve_other': 'Cits iemesls',
+  'approval_reason.reject_documents_missing': 'Trūkst dokumentu',
+  'approval_reason.reject_documents_invalid': 'Dokumenti nav derīgi',
+  'approval_reason.reject_requirements_not_met': 'Prasības nav izpildītas',
+  'approval_reason.reject_safety_concern': 'Drošības apsvērumi',
+  'approval_reason.reject_other': 'Cits iemesls',
+  'approval_reason.suspend_documents_expired': 'Dokumentiem beidzies termiņš',
+  'approval_reason.suspend_requirements_not_met': 'Prasības nav izpildītas',
+  'approval_reason.suspend_safety_concern': 'Drošības apsvērumi',
+  'approval_reason.suspend_complaint_under_review': 'Tiek izskatīta sūdzība',
+  'approval_reason.suspend_own_request': 'Pēc paša lūguma',
+  'approval_reason.suspend_other': 'Cits iemesls',
+  'approval_reason.reinstate_issue_resolved': 'Problēma atrisināta',
+  'approval_reason.reinstate_decision_reviewed': 'Lēmums pārskatīts',
+  'approval_reason.reinstate_own_request': 'Pēc paša lūguma',
+  'approval_reason.reinstate_other': 'Cits iemesls',
+  'approval_reason.review_requested_by_subject': 'Lūgts pārskatīt lēmumu',
   'console.cancel_reason_code': 'Iemesls',
   'console.cancel_reason_placeholder': 'Izvēlieties iemeslu',
   'console.cancel_reason_required': 'Izvēlieties atcelšanas iemeslu',

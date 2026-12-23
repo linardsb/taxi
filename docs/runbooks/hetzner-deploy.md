@@ -525,7 +525,10 @@ The Rīga seed gains a placeholder carrier
 the commission and the debt limit (§4 step 3), and production does not need
 the placeholder. Real carriers go in through `POST /admin/carriers` with an
 admin token; a carrier can then be corrected (`PATCH /admin/carriers/:id`)
-but never deleted.
+but never deleted. Its status moves only through
+`PUT /admin/carriers/:id/approval` with an admin token and a body such as
+`{ "decision": "approve", "reasonCode": "approve_checks_passed", "reasonText": "…" }`
+(migrations 0024 and 0025); each call records an `approval_decisions` row.
 
 #### Migrations 0022 and 0023 (#319) — driver licence data, `PERSONAL_DATA_KEY`
 

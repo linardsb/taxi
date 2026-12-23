@@ -28,7 +28,7 @@ export const carriers = pgTable(
     /** VID `CarriersTaxpayerCode`, 11 characters. */
     registerNumber: text('register_number').notNull(),
     vatStatus: vatStatusEnum('vat_status').notNull(),
-    /** Written only by an approval decision (a later member of #319). */
+    /** Written only with its approval decision, in one transaction (`CarriersRepository.decide`). */
     status: carrierStatusEnum('status').notNull().default('pending'),
     /** The ATD licence. The expiry is the last valid day, Europe/Riga (`licenceExpirySchema`). */
     licenceNumber: text('licence_number').notNull(),

@@ -1,15 +1,19 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { carriers, type Db } from '@taxi/db';
-import type {
-  Carrier,
-  CarrierCreate,
-  CarrierUpdate,
-  Licence,
-  LicenceEntry,
+import {
+  approvalMove,
+  type ApprovalDecisionBody,
+  type Carrier,
+  type CarrierCreate,
+  type CarrierStatus,
+  type CarrierUpdate,
+  type Licence,
+  type LicenceEntry,
 } from '@taxi/shared';
 import { eq } from 'drizzle-orm';
 import { DRIZZLE } from '../../common/db/db.module';
 import { violatesConstraint } from '../../common/db/pg-error';
+import { insertApprovalDecision } from '../approval-decisions';
 
 type CarrierRow = typeof carriers.$inferSelect;
 
@@ -19,6 +23,11 @@ type CarrierRow = typeof carriers.$inferSelect;
  * cursor, so a list over it loses its last rows by name.
  */
 const LIST_LIMIT = 500;
+
+export type DecideResult =
+  | { outcome: 'not_found' }
+  | { outcome: 'not_allowed'; from: CarrierStatus }
+  | { outcome: 'ok'; from: CarrierStatus; carrier: Carrier };
 
 /**
  * THE one owner of how an admin's licence entry is verified (#319). Until the
@@ -67,8 +76,8 @@ function toCarrier(row: CarrierRow): Carrier {
 
 /**
  * Admin-only reads and writes of carriers (#319). Every `.values`/`.set` is
- * an explicit column ALLOWLIST: `status` (an approval decision's to write),
- * `payoutAccountRef` and `id` are in none of them. Never spread a body here.
+ * an explicit column ALLOWLIST. `status` is written only by `decide`, with its
+ * approval decision; `payoutAccountRef` and `id` by none. Never spread a body here.
  * Carriers are corrected, never deleted; each change writes a
  * `carrier_versions` row by trigger (migration 0021).
  */
@@ -126,5 +135,42 @@ export class CarriersRepository {
       .where(eq(carriers.id, id))
       .returning();
     return row && toCarrier(row);
+  }
+
+  /**
+   * One transaction: lock the carrier, check the move against
+   * `ALLOWED_DECISIONS`, write the status, append the decision. The lock is
+   * what makes two identical requests one 200 and one 409: the second reads
+   * the status the first committed. The carrier trigger writes the version
+   * row holding the previous status.
+   */
+  async decide(
+    id: string,
+    actorId: string,
+    body: ApprovalDecisionBody,
+  ): Promise<DecideResult> {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ status: carriers.status })
+        .from(carriers)
+        .where(eq(carriers.id, id))
+        .for('update');
+      if (!row) return { outcome: 'not_found' };
+      const to = approvalMove(row.status, body.decision);
+      if (!to) return { outcome: 'not_allowed', from: row.status };
+      const [updated] = await tx
+        .update(carriers)
+        .set({ status: to })
+        .where(eq(carriers.id, id))
+        .returning();
+      await insertApprovalDecision(tx, {
+        subject: { kind: 'carrier', id },
+        decision: body.decision,
+        reasonCode: body.reasonCode,
+        reasonText: body.reasonText,
+        actorId,
+      });
+      return { outcome: 'ok', from: row.status, carrier: toCarrier(updated!) };
+    });
   }
 }

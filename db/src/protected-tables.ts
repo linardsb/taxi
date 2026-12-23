@@ -1,6 +1,6 @@
 /**
  * K1: the tables 35.² (5) protects, with the triggers that protect them
- * (migration 0018, #316; migrations 0021 and 0023, #319). `db/tests/protected-tables.test.ts`
+ * (migration 0018, #316; migrations 0021, 0023 and 0025, #319). `db/tests/protected-tables.test.ts`
  * is driven by these lists and checks every named trigger exists and is
  * enabled — including the `*_record_version` triggers, which write the
  * history of a corrected carrier, car or driver licence, so switching history
@@ -33,6 +33,13 @@ export const PROTECTED_TABLES = [
     triggers: [
       'driver_licence_versions_protect',
       'driver_licence_versions_protect_truncate',
+    ],
+  },
+  {
+    table: 'approval_decisions',
+    triggers: [
+      'approval_decisions_protect',
+      'approval_decisions_protect_truncate',
     ],
   },
 ] as const;

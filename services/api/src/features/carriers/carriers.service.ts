@@ -1,9 +1,15 @@
 import {
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import type { Carrier, CarrierCreate, CarrierUpdate } from '@taxi/shared';
+import type {
+  ApprovalDecisionBody,
+  Carrier,
+  CarrierCreate,
+  CarrierUpdate,
+} from '@taxi/shared';
 import {
   CarriersRepository,
   isRegisterNumberConflict,
@@ -12,6 +18,8 @@ import {
 /** Carrier records for the admin (#319). Every caller is `@Roles('admin')`. */
 @Injectable()
 export class CarriersService {
+  private readonly logger = new Logger(CarriersService.name);
+
   constructor(private readonly carriers: CarriersRepository) {}
 
   create(input: CarrierCreate): Promise<Carrier> {
@@ -34,6 +42,31 @@ export class CarriersService {
     );
     if (!carrier) throw new NotFoundException('carrier_not_found');
     return carrier;
+  }
+
+  /** A move `ALLOWED_DECISIONS` does not list, a repeat included, is a 409 and records nothing. */
+  async decide(
+    actorId: string,
+    id: string,
+    body: ApprovalDecisionBody,
+  ): Promise<Carrier> {
+    const result = await this.carriers.decide(id, actorId, body);
+    if (result.outcome === 'not_found')
+      throw new NotFoundException('carrier_not_found');
+    if (result.outcome === 'not_allowed')
+      throw new ConflictException('decision_not_allowed');
+    // The note (`reasonText`) is never logged.
+    this.logger.log({
+      event: 'carrier.approval.status_changed',
+      carrierId: id,
+      actorId,
+      decision: body.decision,
+      reasonCode: body.reasonCode,
+      from: result.from,
+      to: result.carrier.status,
+      at: new Date().toISOString(),
+    });
+    return result.carrier;
   }
 
   /**

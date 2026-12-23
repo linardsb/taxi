@@ -169,6 +169,20 @@
       "when": 1798028609367,
       "tag": "0023_driver_licence_history",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798032364970,
+      "tag": "0024_superb_bloodaxe",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798032372043,
+      "tag": "0025_approval_decisions_protect",
+      "breakpoints": true
     }
   ]
 }
