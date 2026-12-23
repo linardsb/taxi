@@ -18,8 +18,8 @@ const LANG: Language = 'lv';
  * Dina's override, in two steps: pick the car, then confirm it.
  *
  * The second step exists ONLY because of what step one is allowed to offer.
- * Force-assign is documented as not filtered through the eligibility rules, so
- * the picker lists offline and busy drivers — and a one-click assign onto a
+ * Force-assign is documented as not filtered through the matching rules, so
+ * the picker lists offline and busy drivers (eligible ones only, #319) — and a one-click assign onto a
  * driver whose app is dead would be a mis-click with a real car behind it. The
  * confirm is where the warning lands.
  *

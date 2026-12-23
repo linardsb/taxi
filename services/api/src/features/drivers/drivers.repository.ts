@@ -286,7 +286,7 @@ export class DriversRepository {
    * would let a concurrent `PUT /drivers/me/status` slip between them.
    *
    * Guarded on `online` DELIBERATELY. A force-assigned driver may be `offline`
-   * — overriding the eligibility rules is Dina's feature, not a hole in it —
+   * — overriding the matching rules is Dina's feature, not a hole in it —
    * and claiming them would end the ride by putting an offline driver online.
    * `false` is therefore an ordinary outcome, not an error: that driver stays
    * offline for the whole ride and `releaseFromRide` correctly does nothing.

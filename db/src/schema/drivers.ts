@@ -26,8 +26,9 @@ export const drivers = pgTable(
       .references(() => users.id),
     status: driverStatusEnum('status').notNull().default('offline'),
     /**
-     * Admin vetting (#20). Only `approved` may go online, be offered or be
-     * assigned; `suspended` added by #319. New rows start `pending`; migration
+     * Admin vetting (#20). Approval is one condition of the api's
+     * `driver-eligibility.ts`, which decides who may go online, be offered or
+     * be assigned (#319); `suspended` added by #319. New rows start `pending`; migration
      * 0016 backfilled every pre-#20 driver to `approved`, with no decision. In
      * the app only `AdminDriversRepository.setApproval` writes it, with its
      * `approval_decisions` row. The test harness and the mint script write

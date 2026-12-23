@@ -82,8 +82,8 @@ export class RideLifecycleService {
    * the status keeps exactly one owner.
    *
    * `false` must NEVER throw. A force-assigned OFFLINE driver is the ordinary
-   * case — the override "deliberately is NOT filtered through the eligibility
-   * rules" — and refusing it would break S9-2.
+   * case — the override bypasses the matching rules (not eligibility, #319)
+   * — and refusing it would break S9-2.
    */
   claimDriver(tx: DbTx, driverId: string): Promise<boolean> {
     return this.drivers.claimForRide(driverId, tx);
