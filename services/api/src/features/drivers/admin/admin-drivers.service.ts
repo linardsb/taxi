@@ -21,7 +21,10 @@ import {
 } from '../location/driver-location.store';
 import { isPlateConflict, VehiclesRepository } from '../vehicles.repository';
 import { VehiclesService } from '../vehicles.service';
-import { AdminDriversRepository } from './admin-drivers.repository';
+import {
+  AdminDriversRepository,
+  isUnknownCarrier,
+} from './admin-drivers.repository';
 
 /** Driver review and CRUD for the admin panel (#20). Every caller is `@Roles('admin')`. */
 @Injectable()
@@ -63,8 +66,15 @@ export class AdminDriversService {
     userId: string,
     patch: AdminDriverUpdate,
   ): Promise<AdminDriverDetail> {
-    if (!(await this.admin.update(userId, patch)))
-      throw new NotFoundException('driver_not_found');
+    let found: boolean;
+    try {
+      found = await this.admin.update(userId, patch);
+    } catch (err) {
+      if (isUnknownCarrier(err))
+        throw new NotFoundException('carrier_not_found');
+      throw err;
+    }
+    if (!found) throw new NotFoundException('driver_not_found');
     return this.detail(userId);
   }
 
@@ -115,6 +125,8 @@ export class AdminDriversService {
       updated = await this.admin.updateVehicle(vehicleId, patch);
     } catch (err) {
       if (isPlateConflict(err)) throw new ConflictException('plate_taken');
+      if (isUnknownCarrier(err))
+        throw new NotFoundException('carrier_not_found');
       throw err;
     }
     if (!updated) throw new NotFoundException('vehicle_not_found');

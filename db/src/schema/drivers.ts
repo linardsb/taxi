@@ -7,6 +7,7 @@ import {
   timestamp,
   uuid,
 } from 'drizzle-orm/pg-core';
+import { carriers } from './carriers';
 import { driverApprovalStatusEnum, driverStatusEnum } from './enums';
 import { users } from './users';
 
@@ -27,8 +28,12 @@ export const drivers = pgTable('drivers', {
   spokenLanguages: text('spoken_languages').array().notNull().default(['lv']),
   /** Used only for the rider's female-driver preference filter. */
   isFemale: boolean('is_female'),
-  /** Owned-fleet extension point (decided 2026-07-06) — no fleets table yet, so no FK. */
-  fleetId: uuid('fleet_id'),
+  /**
+   * The licensed carrier the driver works for (#319, K3; was the unused
+   * `fleet_id`). Written only by the admin (`PATCH /admin/drivers/:id`);
+   * null until one is linked.
+   */
+  carrierId: uuid('carrier_id').references(() => carriers.id),
   rating: doublePrecision('rating'),
   /** Signed: negative only for debt carried from pre-#317 rides; on card-only a balance only rises (#325). */
   balanceCents: integer('balance_cents').notNull().default(0),

@@ -25,10 +25,10 @@ export const driverProfileSchema = z.object({
   /** Used only for the rider's female-driver preference filter. */
   isFemale: z.boolean().optional(),
   /**
-   * Independent platform drivers have no fleet. The owned-fleet extension
-   * (decided 2026-07-06) hangs off this nullable reference.
+   * The licensed carrier the driver works for (#319, K3). Admin-set only;
+   * null for a driver no admin has linked yet.
    */
-  fleetId: z.string().uuid().nullable().default(null),
+  carrierId: z.string().uuid().nullable().default(null),
   rating: z.number().min(1).max(5).optional(),
   /** Net balance in cents. Below `-driverDebtLimitCents` blocks new rides; only debt carried from pre-#317 rides can get there, since on card-only a balance only rises (#325). */
   balanceCents: centsSchema.default(0),
@@ -44,7 +44,7 @@ export type DriverProfile = z.infer<typeof driverProfileSchema>;
 /**
  * What a driver may change about their own profile. An ALLOWLIST, not a
  * `.partial()` of the profile: `balanceCents`, `commissionPctOverride`,
- * `rating`, `fleetId` and `status` all live on the profile and none of them are
+ * `rating`, `carrierId` and `status` all live on the profile and none of them are
  * the driver's to write. Unknown keys are stripped by zod; the repository's
  * explicit column list is the second half of the same defence (see the api's
  * auth.repository.ts). The unrefined fields are exported separately because

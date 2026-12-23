@@ -2,11 +2,19 @@ import type { LatLng, RideCategory, RigaPilotDistrict } from '@taxi/shared';
 import { RIDE_CATEGORIES, RIGA_PILOT_DISTRICTS } from '@taxi/shared';
 import type { Db } from '../client';
 import { polygonToEwkt } from '../postgis';
-import { cities, geozones, platformConfig, rideTariffs } from '../schema';
+import {
+  carriers,
+  cities,
+  geozones,
+  platformConfig,
+  rideTariffs,
+} from '../schema';
 
 /** Fixed UUIDs — deterministic, so the seed is re-runnable and referenceable in tests. */
 export const RIGA_CITY_ID = '00000000-0000-4000-8000-000000000001';
 export const RIGA_CONFIG_ID = '00000000-0000-4000-8000-000000000002';
+/** The seed's placeholder carrier (#319). */
+export const RIGA_CARRIER_ID = '00000000-0000-4000-8000-000000000301';
 
 export const RIGA_TARIFF_IDS: Record<RideCategory, string> = {
   standard: '00000000-0000-4000-8000-000000000201',
@@ -182,6 +190,25 @@ export async function seedRiga(db: Db): Promise<void> {
       target: platformConfig.cityId,
       set: { commissionPct: 15, driverDebtLimitCents: 5000 },
     });
+
+  // One placeholder carrier (#319). A carrier can never be deleted, only
+  // corrected, so this row must never pass for a real licence: the expiry is
+  // in the past and the status is left at the default, `pending`. Do nothing
+  // on any conflict (id or register number): a re-seed never overwrites a
+  // correction, and never writes a version row.
+  await db
+    .insert(carriers)
+    .values({
+      id: RIGA_CARRIER_ID,
+      legalName: 'Pilota pārvadātājs (paraugs)',
+      registerNumber: '00000000000',
+      vatStatus: 'not_registered',
+      licenceNumber: 'PLACEHOLDER',
+      licenceExpiresOn: '2000-01-01',
+      licenceVerifiedBy: 'admin_document_check',
+      licenceDocumentRef: 'PLACEHOLDER - no document',
+    })
+    .onConflictDoNothing();
 
   // Iterating RIDE_CATEGORIES (the shared const array) rather than the keys of
   // TARIFFS: adding a category to the enum without adding a rate card then

@@ -63,6 +63,35 @@ export const DRIVER_APPROVAL_STATUSES = [
 export type DriverApprovalStatus = (typeof DRIVER_APPROVAL_STATUSES)[number];
 
 /**
+ * A licensed carrier's standing (#319, architecture K3). A new carrier is
+ * `pending`. Only a recorded approval decision may move it (approve and
+ * reinstate → `active`); no route in #319 writes it.
+ */
+export const CARRIER_STATUSES = [
+  'pending',
+  'active',
+  'suspended',
+  'rejected',
+] as const;
+export type CarrierStatus = (typeof CARRIER_STATUSES)[number];
+
+/** Whether a carrier is registered for VAT (#319). */
+export const VAT_STATUSES = ['registered', 'not_registered'] as const;
+export type VatStatus = (typeof VAT_STATUSES)[number];
+
+/**
+ * How a licence record was verified (#319, K3). Until the lawyer answers B1,
+ * an admin's entry is `admin_document_check`; an ATD lookup arrives as a new
+ * writer of the same field.
+ */
+export const LICENCE_VERIFICATIONS = [
+  'carrier_attestation',
+  'admin_document_check',
+  'atd_lookup',
+] as const;
+export type LicenceVerification = (typeof LICENCE_VERIFICATIONS)[number];
+
+/**
  * What a driver may set for THEMSELVES. `on_ride` is deliberately absent: it is
  * written only by the ride lifecycle (#11) when a ride is accepted, and a driver
  * who could set it by hand could hide from dispatch while idle — or clear it

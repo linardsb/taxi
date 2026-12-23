@@ -8,10 +8,13 @@ import {
   type AdminVehicleUpdate,
   type DriverApprovalStatus,
   type DriverStatus,
+  type LicenceEntry,
   type Vehicle,
 } from '@taxi/shared';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../../../common/db/db.module';
+import { violatesConstraint } from '../../../common/db/pg-error';
+import { adminLicence } from '../../carriers';
 import { toVehicle } from '../vehicles.repository';
 
 /**
@@ -21,6 +24,25 @@ import { toVehicle } from '../vehicles.repository';
  * queue is what survives.
  */
 const LIST_LIMIT = 500;
+
+/** A carrier link naming a carrier that does not exist (#319). */
+export function isUnknownCarrier(err: unknown): boolean {
+  return (
+    violatesConstraint(err, 'drivers_carrier_id_carriers_id_fk') ||
+    violatesConstraint(err, 'vehicles_carrier_id_carriers_id_fk')
+  );
+}
+
+/** A car's four licence-card columns from an admin entry; `null` clears all four. */
+function licenceCardColumns(entry: LicenceEntry | null) {
+  const card = entry && adminLicence(entry);
+  return {
+    licenceCardNumber: card?.number ?? null,
+    licenceCardExpiresOn: card?.expiresOn ?? null,
+    licenceCardVerifiedBy: card?.verifiedBy ?? null,
+    licenceCardDocumentRef: card?.documentRef ?? null,
+  };
+}
 
 export type SetApprovalResult =
   | { outcome: 'not_found' }
@@ -106,8 +128,8 @@ export class AdminDriversRepository {
 
   /**
    * `false` when there is no drivers row. Each column is written only when its
-   * key is present: `commissionPctOverride: null` clears the override,
-   * `undefined` leaves it.
+   * key is present: `commissionPctOverride: null` clears the override and
+   * `carrierId: null` unlinks the carrier; `undefined` leaves either.
    */
   async update(userId: string, patch: AdminDriverUpdate): Promise<boolean> {
     return this.db.transaction(async (tx) => {
@@ -124,6 +146,9 @@ export class AdminDriversRepository {
           ...(patch.commissionPctOverride === undefined
             ? {}
             : { commissionPctOverride: patch.commissionPctOverride }),
+          ...(patch.carrierId === undefined
+            ? {}
+            : { carrierId: patch.carrierId }),
         })
         .where(eq(drivers.userId, userId))
         .returning({ userId: drivers.userId });
@@ -201,7 +226,9 @@ export class AdminDriversRepository {
   }
 
   /**
-   * Unscoped by owner — the admin may edit any car, `category` included.
+   * Unscoped by owner — the admin may edit any car, `category`, the carrier
+   * link, the licence card and the wheelchair flag included (#319). The card's
+   * provenance is stamped by `adminLicence`, never read from the body.
    *
    * The `set` object is an explicit ALLOWLIST, as `VehiclesRepository.update`
    * is: `id` and `driverId` are never in it, so no request shape can re-parent
@@ -225,6 +252,15 @@ export class AdminDriversRepository {
         ...(patch.hasChildSeat === undefined
           ? {}
           : { hasChildSeat: patch.hasChildSeat }),
+        ...(patch.carrierId === undefined
+          ? {}
+          : { carrierId: patch.carrierId }),
+        ...(patch.wheelchairAccessible === undefined
+          ? {}
+          : { wheelchairAccessible: patch.wheelchairAccessible }),
+        ...(patch.licenceCard === undefined
+          ? {}
+          : licenceCardColumns(patch.licenceCard)),
       })
       .where(and(eq(vehicles.id, vehicleId), isNull(vehicles.retiredAt)))
       .returning();
