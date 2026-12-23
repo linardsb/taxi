@@ -456,6 +456,42 @@ CHECK. No SQL is run on the box by hand:
    c. Deploy again. The previous API still accepts bookings from the old rider
       app, so the redeploy may name new ride ids; repeat this step for them.
 
+#### Migrations 0020 and 0021 (#319) — carriers, licence cards, history
+
+```
+LIVE CHANGE
+Site / system:   Hetzner box, compose stack (api + Postgres)
+Target folder:   none — no files are written; the deploy workflow applies 0020 and 0021
+Files written:   none
+Files never touched: .env, compose.prod.yml, Caddyfile
+Backup first:    BACKUP_RCLONE_REMOTE=r2crypt: scripts/backup-db.sh (note the time) — required: 0020 renames a column
+Rollback:        restore that backup (§6.3); an image rollback alone fails against the renamed column
+Check after:     api /health green; GET /admin/drivers answers 200 with an admin token
+```
+
+0020 adds `carriers`, the two version tables and the car's licence-card
+columns, and **renames** `drivers.fleet_id` to `drivers.carrier_id` (a column
+no code wrote, null on every row). The rename is not additive: an api image
+from before #319 selects `fleet_id` and fails on every `drivers` read once
+0020 has run. That happens twice:
+
+- between the migration and the container swap of this deploy, so deploy
+  with no ride in progress;
+- after an image rollback (§5.2) to a pre-#319 tag, which is why the rollback
+  here is the restore of §6.3, from the backup taken first.
+
+0021 adds the triggers: every change to a carrier or a car copies the
+previous row into `carrier_versions` / `vehicle_versions`, and a carrier can
+no longer be deleted. No SQL is run on the box by hand.
+
+The Rīga seed gains a placeholder carrier
+(`00000000-0000-4000-8000-000000000301`, `pending`, licence expired
+2000-01-01). Do **not** re-seed the box to get it: a re-seed also re-asserts
+the commission and the debt limit (§4 step 3), and production does not need
+the placeholder. Real carriers go in through `POST /admin/carriers` with an
+admin token; a carrier can then be corrected (`PATCH /admin/carriers/:id`)
+but never deleted.
+
 The `Caddyfile` is bind-mounted and Caddy reads it at start only; `up` does
 not recreate a service because a mounted file's *content* changed. The
 workflow therefore runs `caddy reload` after `up` — zero-downtime, a no-op
