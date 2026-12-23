@@ -471,9 +471,12 @@ export class DriversService {
     return released;
   }
 
-  /** #10's entry point: the attributes it filters a proximity list by. */
-  findMatchAttributes(driverIds: string[]): Promise<DriverMatchAttributes[]> {
-    return this.drivers.findMatchAttributes(driverIds);
+  /** #10's entry point: the attributes it filters a proximity list by; `tx` for accept's in-transaction re-check. */
+  findMatchAttributes(
+    driverIds: string[],
+    tx?: DbTx,
+  ): Promise<DriverMatchAttributes[]> {
+    return this.drivers.findMatchAttributes(driverIds, tx);
   }
 
   /** #18's entry point: who the online set IS — name, phone, status. */
@@ -487,10 +490,7 @@ export class DriversService {
   }
 
   /** Accept/force-assign's in-transaction eligibility check (#319); see `lockEligibility`. */
-  async lockEligibleForAssignment(
-    driverId: string,
-    tx: DbTx,
-  ): Promise<'driver_not_approved' | 'licence_invalid' | null> {
+  async lockEligibleForAssignment(driverId: string, tx: DbTx) {
     return assignmentRefusal(
       (await lockEligibility(tx, driverId)) ?? ['approved'],
     );

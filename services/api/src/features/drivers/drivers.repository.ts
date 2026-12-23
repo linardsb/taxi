@@ -403,12 +403,13 @@ export class DriversRepository {
    */
   async findMatchAttributes(
     driverIds: string[],
+    tx?: DbTx,
   ): Promise<DriverMatchAttributes[]> {
     // Drizzle compiles `inArray(col, [])` to `false`, so this guard is a saved
     // round trip on a hot path, not a correctness fix.
     if (driverIds.length === 0) return [];
 
-    const rows = await this.db
+    const rows = await (tx ?? this.db)
       .select({
         driverId: drivers.userId,
         status: drivers.status,

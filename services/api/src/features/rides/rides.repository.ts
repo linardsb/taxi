@@ -257,8 +257,13 @@ export class RidesRepository {
    * not project it, because every caller but the rider read hands `ride`
    * straight to a driver, a dispatcher or the settlement response. `trip`
    * (#260) is a sibling for the same reason; a half-written pair reads as null.
+   * `tx` lets accept read inside its transaction rather than on a second
+   * pooled connection while it holds one.
    */
-  async findWithQuote(rideId: string): Promise<
+  async findWithQuote(
+    rideId: string,
+    tx?: DbTx,
+  ): Promise<
     | {
         ride: Ride;
         quote: FareQuote;
@@ -268,7 +273,7 @@ export class RidesRepository {
       }
     | undefined
   > {
-    const [row] = await this.db
+    const [row] = await (tx ?? this.db)
       .select()
       .from(rides)
       .where(eq(rides.id, rideId))

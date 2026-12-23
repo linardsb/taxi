@@ -224,8 +224,8 @@ export class DispatchService {
           tx,
         );
         if (refusal) throw new ConflictException(refusal);
-        const [attrs] = await this.drivers.findMatchAttributes([driverId]);
-        const found = await this.rides.findWithQuote(rideId);
+        const [attrs] = await this.drivers.findMatchAttributes([driverId], tx);
+        const found = await this.rides.findWithQuote(rideId, tx);
         if (!attrs || !found || !vehicleMatches(attrs, found.ride.request))
           throw new ConflictException('licence_invalid');
 
