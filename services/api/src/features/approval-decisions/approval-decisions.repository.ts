@@ -1,6 +1,7 @@
 import { approvalDecisions } from '@taxi/db';
 import type { ApprovalDecision, ApprovalReasonCode } from '@taxi/shared';
 import type { DbTx } from '../../common/db/db.module';
+import { violatesConstraint } from '../../common/db/pg-error';
 
 /** What a decision is about: exactly one carrier, driver or vehicle. */
 export interface ApprovalSubject {
@@ -38,4 +39,13 @@ export async function insertApprovalDecision(
     reasonText: d.reasonText,
     actorId: d.actorId,
   });
+}
+
+/**
+ * The deciding user is not in `users` (`approval_decisions_actor_id_users_id_fk`):
+ * a signed token naming no user. Callers map it to a 401, because an unmapped
+ * error reaches Nest's error log with the insert's parameters, the note among them.
+ */
+export function isUnknownActor(err: unknown): boolean {
+  return violatesConstraint(err, 'approval_decisions_actor_id_users_id_fk');
 }

@@ -11,10 +11,10 @@ import type {
   CarrierCreate,
   CarrierUpdate,
 } from '@taxi/shared';
+import { isUnknownActor } from '../approval-decisions';
 import {
   CarriersRepository,
   isRegisterNumberConflict,
-  isUnknownActor,
 } from './carriers.repository';
 
 /** Carrier records for the admin (#319). Every caller is `@Roles('admin')`. */

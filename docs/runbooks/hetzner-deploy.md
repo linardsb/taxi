@@ -526,9 +526,7 @@ the commission and the debt limit (§4 step 3), and production does not need
 the placeholder. Real carriers go in through `POST /admin/carriers` with an
 admin token; a carrier can then be corrected (`PATCH /admin/carriers/:id`)
 but never deleted. Its status moves only through
-`PUT /admin/carriers/:id/approval` with an admin token and a body such as
-`{ "decision": "approve", "reasonCode": "approve_checks_passed", "reasonText": "…" }`
-(migrations 0024 and 0025); each call records an `approval_decisions` row.
+`PUT /admin/carriers/:id/approval` (migrations 0024 and 0025 below).
 
 #### Migrations 0022 and 0023 (#319) — driver licence data, `PERSONAL_DATA_KEY`
 
@@ -552,6 +550,29 @@ It is additive: an older api image ignores both, so an image rollback works.
 0023 adds the trigger that copies a driver's previous licence data and carrier
 into `driver_licence_versions` when one of them changes. No SQL is run on the
 box by hand.
+
+#### Migrations 0024 and 0025 (#319) — approval decisions
+
+```
+LIVE CHANGE
+Site / system:   Hetzner box, compose stack (api + Postgres)
+Target folder:   none — no files are written; the deploy workflow applies 0024 and 0025
+Files written:   none
+Files never touched: .env, compose.prod.yml, Caddyfile
+Backup first:    BACKUP_RCLONE_REMOTE=r2crypt: scripts/backup-db.sh (note the time)
+Rollback:        image rollback (§5.2); the new table and its triggers stay
+Check after:     api /health green; GET /admin/carriers answers 200 with an admin token
+```
+
+0024 adds the `approval_decisions` table and its two enums; 0025 adds the
+triggers that refuse UPDATE, DELETE and TRUNCATE on it. Both are additive: an
+older api image ignores the table, so an image rollback works. No SQL is run
+on the box by hand.
+
+A carrier's status moves only through `PUT /admin/carriers/:id/approval` with
+an admin token and a body such as
+`{ "decision": "approve", "reasonCode": "approve_checks_passed", "reasonText": "…" }`.
+Each call records an `approval_decisions` row with the reason and the admin.
 
 The `Caddyfile` is bind-mounted and Caddy reads it at start only; `up` does
 not recreate a service because a mounted file's *content* changed. The
