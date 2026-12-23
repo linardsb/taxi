@@ -46,6 +46,22 @@ const UNKNOWN_ID = '00000000-0000-4000-8000-000000000000';
 const messageOf = (res: request.Response) =>
   (res.body as { message: string }).message;
 
+/** Today in Europe/Riga, the business day an expiry is read in (#319). */
+const rigaToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Riga' }).format(
+    new Date(),
+  );
+/** The Riga day before today: a licence that expired at 00:00 today. */
+const rigaYesterday = () =>
+  new Date(Date.parse(`${rigaToday()}T00:00:00Z`) - 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+const licence = (expiresOn: string) => ({
+  number: `LIC-${randomUUID().slice(0, 8)}`,
+  expiresOn,
+  documentRef: 'test-fixture',
+});
+
 describe('admin drivers (#20, integration)', () => {
   let ctx: TestApp;
   let http: ReturnType<typeof request>;
@@ -749,6 +765,129 @@ describe('admin drivers (#20, integration)', () => {
 
     expect((await row(d.id)).approvalStatus).toBe('pending');
     expect(await decisionsOf(d.id)).toHaveLength(0);
+  });
+
+  describe('licence gate (#319): approve and reinstate', () => {
+    const carrierOf = async (id: string) => (await row(id)).carrierId!;
+
+    const expireCard = (carId: string) =>
+      http
+        .patch(`/admin/vehicles/${carId}`)
+        .set('authorization', adminAuth)
+        .send({ licenceCard: licence(rigaYesterday()) })
+        .expect(200);
+
+    /**
+     * T2d: the refusal names `code`, records no decision and changes no
+     * approval status.
+     */
+    async function expectRefused(
+      id: string,
+      decision: (id: string) => request.Test,
+      code: string,
+    ) {
+      const before = await row(id);
+      const decisionsBefore = (await decisionsOf(id)).length;
+
+      const res = await decision(id).expect(409);
+      expect(messageOf(res)).toBe(code);
+
+      const after = await row(id);
+      expect(after.approvalStatus).toBe(before.approvalStatus);
+      expect(after.status).toBe(before.status);
+      expect(await decisionsOf(id)).toHaveLength(decisionsBefore);
+    }
+
+    it('licence gate T2 + T2d (#319): approving with a carrier licence expired yesterday is a 409 carrier_licence_expired that records nothing (failure)', async () => {
+      const d = await pendingDriver(40);
+      await http
+        .patch(`/admin/carriers/${await carrierOf(d.id)}`)
+        .set('authorization', adminAuth)
+        .send({ licence: licence(rigaYesterday()) })
+        .expect(200);
+
+      await expectRefused(d.id, approve, 'carrier_licence_expired');
+      expect((await row(d.id)).approvalStatus).toBe('pending');
+    });
+
+    it('licence gate T2 + T2d (#319): approving with the only licence card expired yesterday is a 409 no_licensed_vehicle that records nothing (failure)', async () => {
+      const d = await pendingDriver(41);
+      await expireCard(d.car.id);
+
+      await expectRefused(d.id, approve, 'no_licensed_vehicle');
+      expect((await row(d.id)).approvalStatus).toBe('pending');
+    });
+
+    it('licence gate T2b + T2d (#319): approving with no register number is a 409 driver_licence_incomplete that records nothing (failure)', async () => {
+      const d = await pendingDriver(42);
+      // `licence: null` clears the licence data; a person code cannot stay
+      // without its register number (`drivers_licence_ck`).
+      await http
+        .patch(`/admin/drivers/${d.id}`)
+        .set('authorization', adminAuth)
+        .send({ licence: null })
+        .expect(200);
+      expect((await row(d.id)).taxiRegisterNumber).toBeNull();
+
+      await expectRefused(d.id, approve, 'driver_licence_incomplete');
+    });
+
+    it('licence gate T2b + T2d (#319): approving with a register number but no person code is a 409 driver_licence_incomplete that records nothing (failure)', async () => {
+      const d = await pendingDriver(43);
+      // No route clears the person code alone: an absent `personCode` keeps
+      // the stored one. Clear, then re-enter the licence without one.
+      for (const licenceBody of [
+        null,
+        { registerNumber: 'TR-319043', documentRef: 'test-fixture' },
+      ])
+        await http
+          .patch(`/admin/drivers/${d.id}`)
+          .set('authorization', adminAuth)
+          .send({ licence: licenceBody })
+          .expect(200);
+      const stored = await row(d.id);
+      expect(stored.taxiRegisterNumber).toBe('TR-319043');
+      expect(stored.personCodeEncrypted).toBeNull();
+
+      await expectRefused(d.id, approve, 'driver_licence_incomplete');
+    });
+
+    it('licence gate T2b + T2d (#319): approving with a suspended carrier is a 409 carrier_not_active that records nothing (failure)', async () => {
+      const d = await pendingDriver(44);
+      await http
+        .put(`/admin/carriers/${await carrierOf(d.id)}/approval`)
+        .set('authorization', adminAuth)
+        .send({ decision: 'suspend', reasonCode: 'suspend_documents_expired' })
+        .expect(200);
+
+      await expectRefused(d.id, approve, 'carrier_not_active');
+    });
+
+    it('licence gate T2b + T2d (#319): approving with no carrier linked is a 409 carrier_not_active that records nothing (failure)', async () => {
+      const d = await pendingDriver(45);
+      await http
+        .patch(`/admin/drivers/${d.id}`)
+        .set('authorization', adminAuth)
+        .send({ carrierId: null })
+        .expect(200);
+      expect((await row(d.id)).carrierId).toBeNull();
+
+      await expectRefused(d.id, approve, 'carrier_not_active');
+    });
+
+    it('licence gate T2c + T2d (#319): reinstating a suspended driver whose card expired yesterday is a 409 no_licensed_vehicle that records nothing (failure)', async () => {
+      const d = await pendingDriver(46);
+      await approve(d.id).expect(200);
+      await suspend(d.id).expect(200);
+      await expireCard(d.car.id);
+
+      await expectRefused(d.id, reinstate, 'no_licensed_vehicle');
+      expect((await row(d.id)).approvalStatus).toBe('suspended');
+      expect((await decisionsOf(d.id)).map((x) => x.decision)).toEqual([
+        'approve',
+        'suspend',
+      ]);
+    });
   });
 
   it("T27: the harness's approveDriver approves only a still-pending driver; a suspended one stays suspended (edge, D4, AC8)", async () => {

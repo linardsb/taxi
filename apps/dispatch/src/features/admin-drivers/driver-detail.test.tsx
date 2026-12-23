@@ -358,6 +358,48 @@ describe('DriverDetail — approval', () => {
     })).toBeInTheDocument();
     expect(dialog.isConnected).toBe(true);
   });
+
+  /** Approve answers 409 carrier_licence_expired, then the retry succeeds. */
+  const refusedThenRetried = () =>
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail() },
+      {
+        method: 'PUT',
+        path: '/approval',
+        status: 409,
+        body: { message: 'carrier_licence_expired', statusCode: 409 },
+      },
+      { method: 'PUT', path: '/approval', body: detail({ approvalStatus: 'approved' }) },
+    ]);
+
+  it('licence gate T13 (#319): a carrier_licence_expired 409 shows the catalog text in the page language (LV), announced, and the admin can retry (failure → expected)', async () => {
+    refusedThenRetried();
+    await loaded();
+
+    open('admin.action.approve');
+    const dialog = approveWithReason();
+
+    // The key has text in every catalog, so RU and EN admins get it too.
+    for (const lang of ['lv', 'ru', 'en'] as const)
+      expect(formatMessage(lang, 'admin.error.carrier_licence_expired')).toMatch(/\S/);
+    const alert = await within(dialog).findByRole('alert');
+    expect(alert).toHaveTextContent(lv('admin.error.carrier_licence_expired'));
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    // Nothing changed on the page: still pending, no refetch.
+    expect(calls().filter(([m]) => m === 'GET')).toHaveLength(1);
+    const confirm = within(dialog).getByRole('button', { name: lv('admin.action.approve') });
+    expect(confirm).toBeEnabled();
+
+    // The reason is still chosen: one more click retries.
+    fireEvent.click(confirm);
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: `${lv('admin.driver.approval')}: ${lv('admin.approval.approved')}`,
+      }),
+    ).toBeInTheDocument();
+    expect(calls().filter(([m]) => m === 'PUT')).toHaveLength(2);
+  });
 });
 
 describe('DriverDetail — vehicles', () => {

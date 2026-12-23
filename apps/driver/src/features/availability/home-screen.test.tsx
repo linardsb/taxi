@@ -179,6 +179,18 @@ describe('HomeScreen', () => {
     );
   });
 
+  it('licence gate T14 (#319): renders the licence_invalid banner from the catalog (failure)', async () => {
+    mockPresence = {
+      ...initialPresence,
+      banner: { kind: 'licence_invalid' },
+    };
+    await render(<HomeScreen />);
+
+    expect(screen.getByTestId('banner')).toHaveTextContent(
+      t('driver.error.licence_invalid'),
+    );
+  });
+
   it('renders a dash when earnings fail, with the toggle unaffected, and the pill while online (failure)', async () => {
     mockEarningsStatus = 'error';
     mockPresence = {

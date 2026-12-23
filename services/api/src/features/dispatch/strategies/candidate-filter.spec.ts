@@ -120,6 +120,18 @@ describe('toCandidates', () => {
     expect(found.map((c) => c.driverId)).toEqual([id(3)]);
   });
 
+  it('licence gate T12 (#319): excludes an approved, online, matching driver whose only gap is vehicle_licence (edge)', () => {
+    const found = toCandidates(
+      [nearby(1, 100), nearby(2, 200)],
+      [attrs(1, { eligibility: ['vehicle_licence'] }), attrs(2)],
+      request(),
+      DEBT_LIMIT,
+    );
+
+    // Driver 2 is the positive control: same attributes, no gap.
+    expect(found.map((c) => c.driverId)).toEqual([id(2)]);
+  });
+
   it('yields nothing when childSeat is required and no vehicle has one (failure)', () => {
     const found = toCandidates(
       [nearby(1, 100), nearby(2, 200)],

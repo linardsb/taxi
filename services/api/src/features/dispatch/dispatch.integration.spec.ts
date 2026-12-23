@@ -1,5 +1,6 @@
 import {
   RIGA_ZONE_IDS,
+  approvalDecisions,
   dispatchAuditLog,
   drivers,
   rideOffers,
@@ -21,8 +22,9 @@ import {
   type RideOfferEvent,
   type RideOfferRevokedEvent,
   type DispatchUnclaimedEvent,
+  type RideCategory,
 } from '@taxi/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Socket } from 'socket.io-client';
@@ -34,6 +36,7 @@ import {
   createTestApp,
   phoneFor,
   insertUser,
+  licenceDriver,
   type TestApp,
 } from '../../../test/harness';
 import { APP_ENV, type Env } from '../../common/config/env.schema';
@@ -60,6 +63,25 @@ const DESTINATION = {
   location: { lat: 56.9712, lng: 24.18 },
   address: 'Teika, Rīga',
 };
+
+/** Today in Europe/Riga, the business day an expiry is read in (#319). */
+const rigaToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Riga' }).format(
+    new Date(),
+  );
+/** The Riga day before today: a licence that expired at 00:00 today. */
+const rigaYesterday = () =>
+  new Date(Date.parse(`${rigaToday()}T00:00:00Z`) - 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+const licence = (expiresOn: string) => ({
+  number: `LIC-${randomUUID().slice(0, 8)}`,
+  expiresOn,
+  documentRef: 'test-fixture',
+});
+/** A plate unique in the shared test DB: `prefix` plus random digits. */
+const randomPlate = (prefix: string) =>
+  `${prefix}${String(Math.floor(Math.random() * 1e6)).padStart(6, '0')}`;
 
 const near = (base: LatLng, dLat: number, dLng: number): LatLng => ({
   lat: base.lat + dLat,
@@ -1449,5 +1471,467 @@ describe('dispatch (integration)', () => {
     const d = await onlineDriver(101, near(CENTRE_PICKUP.location, 0.002, 0));
 
     await http.get('/dispatch/board').set('authorization', d.auth).expect(403);
+  });
+
+  describe('licence gate (#319)', () => {
+    let adminAuth: string;
+    let dispatcherAuth: string;
+    const bearer = async (n: number, role: 'admin' | 'dispatcher') => {
+      const u = await insertUser(ctx.db, { phone: p(n), role });
+      return `Bearer ${(await tokens.issue({ id: u.id, role })).accessToken}`;
+    };
+
+    beforeAll(async () => {
+      adminAuth = await bearer(300, 'admin');
+      dispatcherAuth = await bearer(301, 'dispatcher');
+    });
+
+    const messageOf = (res: request.Response) =>
+      (res.body as { message: string }).message;
+
+    const setCard = (carId: string, expiresOn: string) =>
+      http
+        .patch(`/admin/vehicles/${carId}`)
+        .set('authorization', adminAuth)
+        .send({ licenceCard: licence(expiresOn) })
+        .expect(200);
+
+    interface CarSpec {
+      category?: RideCategory;
+      hasChildSeat?: boolean;
+      plate?: string;
+    }
+
+    /**
+     * A driver whose cars are added, licensed and (by `approveDriver`)
+     * approved; categories set through the admin route. Not online.
+     */
+    async function licensedDriver(n: number, cars: CarSpec[] = [{}]) {
+      const session = await signIn(p(n));
+      const auth = `Bearer ${session.accessToken}`;
+      const id = session.user.id;
+      const ids: string[] = [];
+      for (const car of cars) {
+        const res = await http
+          .post('/drivers/me/vehicles')
+          .set('authorization', auth)
+          .send({
+            plate: car.plate ?? nextPlate(),
+            make: 'Skoda',
+            model: 'Octavia',
+            year: 2019,
+            passengerSeats: 4,
+            hasChildSeat: car.hasChildSeat ?? false,
+          })
+          .expect(201);
+        ids.push((res.body as { id: string }).id);
+      }
+      await approveDriver(ctx.db, id);
+      for (const [i, car] of cars.entries())
+        if (car.category)
+          await http
+            .patch(`/admin/vehicles/${ids[i]}`)
+            .set('authorization', adminAuth)
+            .send({ category: car.category })
+            .expect(200);
+      return { id, auth, cars: ids };
+    }
+
+    const goOnline = (auth: string) =>
+      http
+        .put('/drivers/me/status')
+        .set('authorization', auth)
+        .send({ status: 'online' });
+
+    async function onlineAt(
+      d: { id: string; auth: string },
+      location: LatLng,
+    ): Promise<void> {
+      await goOnline(d.auth).expect(200);
+      await place(d.id, location);
+    }
+
+    /** `bookRide` with a category (#319's vip cases). */
+    async function bookWith(
+      riderN: number,
+      body: { category?: RideCategory; childSeat?: boolean } = {},
+    ) {
+      const session = await signIn(p(riderN), 'rider');
+      const res = await http
+        .post('/rides')
+        .set('authorization', `Bearer ${session.accessToken}`)
+        .set(IDEMPOTENCY_KEY_HEADER, randomUUID())
+        .send({
+          pickup: CENTRE_PICKUP,
+          destination: DESTINATION,
+          paymentMethod: 'card',
+          ...(body.category ? { category: body.category } : {}),
+          ...(body.childSeat
+            ? {
+                options: {
+                  childSeat: true,
+                  femaleDriver: false,
+                  pickupPin: false,
+                  announceArrival: false,
+                },
+              }
+            : {}),
+        })
+        .expect(201);
+      const { ride } = rideCreatedSchema.parse(res.body);
+      createdRides.push(ride.id);
+      return ride;
+    }
+
+    const offersTo = async (rideId: string, driverId: string) =>
+      (await offersFor(rideId)).filter((o) => o.driverId === driverId);
+
+    const accept = (offerId: string, auth: string) =>
+      http
+        .post(`/dispatch/offers/${offerId}/accept`)
+        .set('authorization', auth);
+
+    const assign = (rideId: string, driverId: string) =>
+      http
+        .post(`/dispatch/rides/${rideId}/assign`)
+        .set('authorization', dispatcherAuth)
+        .send({ driverId });
+
+    const NEAR = near(CENTRE_PICKUP.location, 0.001, 0);
+    const FAR = near(CENTRE_PICKUP.location, 0.02, 0.02);
+
+    it('licence gate T1 (#319): a licensed driver approved through the route records one decision, goes online and receives the offer (expected)', async () => {
+      const session = await signIn(p(310));
+      const auth = `Bearer ${session.accessToken}`;
+      const id = session.user.id;
+      await http
+        .post('/drivers/me/vehicles')
+        .set('authorization', auth)
+        .send({
+          plate: nextPlate(),
+          make: 'Skoda',
+          model: 'Octavia',
+          year: 2019,
+          passengerSeats: 4,
+        })
+        .expect(201);
+      await licenceDriver(ctx.db, id);
+
+      await http
+        .put(`/admin/drivers/${id}/approval`)
+        .set('authorization', adminAuth)
+        .send({ decision: 'approve', reasonCode: 'approve_checks_passed' })
+        .expect(200);
+      const decisions = await ctx.db
+        .select()
+        .from(approvalDecisions)
+        .where(eq(approvalDecisions.driverId, id));
+      expect(decisions).toHaveLength(1);
+
+      await onlineAt({ id, auth }, NEAR);
+      const sock = await driverSocket(id);
+      const ride = await bookWith(311);
+      const offered = waitFor<RideOfferEvent>(sock, RT.rideOffer, ride.id);
+      await sweeper.tick();
+
+      expect((await offered).driverId).toBe(id);
+      expect((await pendingOffer(ride.id))?.driverId).toBe(id);
+    });
+
+    it('licence gate T5 (#319): an online driver whose card expired after going online gets no offer; the next driver does (edge)', async () => {
+      const expired = await licensedDriver(312);
+      const valid = await licensedDriver(313);
+      await onlineAt(expired, NEAR);
+      await onlineAt(valid, FAR);
+
+      await setCard(expired.cars[0]!, rigaYesterday());
+      // The stated precondition: the expiry changed neither store.
+      expect(await driverStatus(expired.id)).toBe('online');
+      expect(ctx.locations.isOnline(cityId, expired.id)).toBe(true);
+
+      const ride = await bookWith(314);
+      await sweeper.tick();
+
+      expect(await offersTo(ride.id, expired.id)).toHaveLength(0);
+      expect((await pendingOffer(ride.id))?.driverId).toBe(valid.id);
+    });
+
+    it('licence gate T6 (#319): accepting a pending offer after the card expired is a 409 licence_invalid; the ride stays offered and unassigned (failure)', async () => {
+      const d = await licensedDriver(315);
+      await onlineAt(d, NEAR);
+      const ride = await bookWith(316);
+      await sweeper.tick();
+      const offer = await pendingOffer(ride.id);
+      expect(offer?.driverId).toBe(d.id);
+
+      await setCard(d.cars[0]!, rigaYesterday());
+
+      const res = await accept(offer!.id, d.auth).expect(409);
+      expect(messageOf(res)).toBe('licence_invalid');
+      const row = await rideRow(ride.id);
+      expect(row.status).toBe('offered');
+      expect(row.driverId).toBeNull();
+      expect((await pendingOffer(ride.id))?.id).toBe(offer!.id);
+    });
+
+    it('licence gate T7 (#319): force-assigning a driver whose card expired yesterday is a 409 licence_invalid; the ride is unchanged (failure)', async () => {
+      const d = await licensedDriver(317);
+      await setCard(d.cars[0]!, rigaYesterday());
+      const ride = await bookWith(318);
+      const before = await rideRow(ride.id);
+
+      const res = await assign(ride.id, d.id).expect(409);
+      expect(messageOf(res)).toBe('licence_invalid');
+      const after = await rideRow(ride.id);
+      expect(after.status).toBe(before.status);
+      expect(after.driverId).toBeNull();
+      expect(after.vehicleId).toBe(before.vehicleId);
+      expect(await offersTo(ride.id, d.id)).toHaveLength(0);
+    });
+
+    it('licence gate T8 (#319): reassigning onto a driver whose card expired yesterday is a 409 licence_invalid; the ride keeps its driver and status (failure)', async () => {
+      const first = await licensedDriver(319);
+      const incoming = await licensedDriver(320);
+      await onlineAt(first, NEAR);
+      const ride = await bookWith(321);
+      await sweeper.tick();
+      const offer = await pendingOffer(ride.id);
+      expect(offer?.driverId).toBe(first.id);
+      await accept(offer!.id, first.auth).expect(201);
+      await setCard(incoming.cars[0]!, rigaYesterday());
+      const before = await rideRow(ride.id);
+
+      const res = await http
+        .post(`/dispatch/rides/${ride.id}/reassign`)
+        .set('authorization', dispatcherAuth)
+        .send({ driverId: incoming.id, reason: 'first driver not moving' })
+        .expect(409);
+      expect(messageOf(res)).toBe('licence_invalid');
+
+      const after = await rideRow(ride.id);
+      expect(after.status).toBe('accepted');
+      expect(after.driverId).toBe(first.id);
+      expect(after.vehicleId).toBe(before.vehicleId);
+      // The release never ran.
+      expect(await driverStatus(first.id)).toBe('on_ride');
+    });
+
+    it('licence gate T9 (#319): a valid standard car and a vip car expired yesterday — not offered a vip ride; offered and assigned a standard ride on the standard car (edge)', async () => {
+      const d = await licensedDriver(322, [{}, { category: 'vip' }]);
+      const [standardCar, vipCar] = d.cars as [string, string];
+      await setCard(vipCar, rigaYesterday());
+      await onlineAt(d, NEAR);
+
+      const dispatchSock = await connectClient(
+        port,
+        dispatcherAuth.replace('Bearer ', ''),
+      );
+      const vipRide = await bookWith(323, { category: 'vip' });
+      const unclaimed = waitFor<DispatchUnclaimedEvent>(
+        dispatchSock,
+        RT.dispatchUnclaimed,
+        vipRide.id,
+      );
+      await sweeper.tick();
+      // Positive control: the tick reached the vip ride and found nobody.
+      expect((await unclaimed).offerAttempts).toBe(0);
+      expect(await offersTo(vipRide.id, d.id)).toHaveLength(0);
+
+      const standardRide = await bookWith(324);
+      await sweeper.tick();
+      const offer = await pendingOffer(standardRide.id);
+      expect(offer?.driverId).toBe(d.id);
+      await accept(offer!.id, d.auth).expect(201);
+      expect((await rideRow(standardRide.id)).vehicleId).toBe(standardCar);
+    });
+
+    it('licence gate T9b (#319): force-assigning that driver onto a vip ride records the valid standard car, never the expired vip one (edge)', async () => {
+      const d = await licensedDriver(325, [{}, { category: 'vip' }]);
+      const [standardCar, vipCar] = d.cars as [string, string];
+      await setCard(vipCar, rigaYesterday());
+      const ride = await bookWith(326, { category: 'vip' });
+
+      await assign(ride.id, d.id).expect(201);
+      const row = await rideRow(ride.id);
+      expect(row.driverId).toBe(d.id);
+      expect(row.vehicleId).toBe(standardCar);
+    });
+
+    it('licence gate T10 (#319): offered a standard ride, then the standard car expires — accept is a 409 licence_invalid even with a valid vip car (failure)', async () => {
+      const d = await licensedDriver(327, [{}, { category: 'vip' }]);
+      const [standardCar] = d.cars as [string, string];
+      await onlineAt(d, NEAR);
+      const ride = await bookWith(328);
+      await sweeper.tick();
+      const offer = await pendingOffer(ride.id);
+      expect(offer?.driverId).toBe(d.id);
+
+      await setCard(standardCar, rigaYesterday());
+
+      expect(messageOf(await accept(offer!.id, d.auth).expect(409))).toBe(
+        'licence_invalid',
+      );
+      const row = await rideRow(ride.id);
+      expect(row.status).toBe('offered');
+      expect(row.driverId).toBeNull();
+    });
+
+    it('licence gate T10b (#319): offered a child-seat ride on car A, then A expires — accept is a 409 licence_invalid when valid car B has no child seat (failure)', async () => {
+      const d = await licensedDriver(329, [
+        { hasChildSeat: true },
+        { hasChildSeat: false },
+      ]);
+      const [carA] = d.cars as [string, string];
+      await onlineAt(d, NEAR);
+      const ride = await bookWith(330, { childSeat: true });
+      await sweeper.tick();
+      const offer = await pendingOffer(ride.id);
+      expect(offer?.driverId).toBe(d.id);
+
+      await setCard(carA, rigaYesterday());
+
+      expect(messageOf(await accept(offer!.id, d.auth).expect(409))).toBe(
+        'licence_invalid',
+      );
+      const row = await rideRow(ride.id);
+      expect(row.status).toBe('offered');
+      expect(row.driverId).toBeNull();
+    });
+
+    it('licence gate T11 (#319): the roster lists a licensed driver, drops one whose card expired, and shows only the valid plate of a two-car driver (edge)', async () => {
+      const aaPlate = randomPlate('AA');
+      const zzPlate = randomPlate('ZZ');
+      const licensed = await licensedDriver(331);
+      const expired = await licensedDriver(332);
+      const twoCars = await licensedDriver(333, [
+        { plate: aaPlate },
+        { plate: zzPlate },
+      ]);
+      // Names sorting early, so ROSTER_LIMIT cannot page them out.
+      for (const [d, name] of [
+        [licensed, 'AAA T11 licensed'],
+        [expired, 'AAA T11 expired'],
+        [twoCars, 'AAA T11 two cars'],
+      ] as const)
+        await http
+          .patch(`/admin/drivers/${d.id}`)
+          .set('authorization', adminAuth)
+          .send({ displayName: name })
+          .expect(200);
+
+      const roster = async () =>
+        dispatchRosterSchema.parse(
+          (
+            await http
+              .get('/dispatch/drivers')
+              .set('authorization', dispatcherAuth)
+              .expect(200)
+          ).body,
+        ).drivers;
+
+      // Positive controls: listed, and `min(plate)` is AA… while both count.
+      const before = await roster();
+      expect(before.map((r) => r.driverId)).toContain(expired.id);
+      expect(before.find((r) => r.driverId === twoCars.id)?.vehiclePlate).toBe(
+        aaPlate,
+      );
+
+      await setCard(expired.cars[0]!, rigaYesterday());
+      await setCard(twoCars.cars[0]!, rigaYesterday());
+
+      const after = await roster();
+      const ids = after.map((r) => r.driverId);
+      expect(ids).toContain(licensed.id);
+      expect(ids).not.toContain(expired.id);
+      expect(after.find((r) => r.driverId === twoCars.id)?.vehiclePlate).toBe(
+        zzPlate,
+      );
+    });
+
+    /** Waits until another backend blocks on a lock with `table` in its query. */
+    async function waitForLockOn(table: string): Promise<void> {
+      const deadline = Date.now() + 5_000;
+      for (;;) {
+        const { rows } = await ctx.db.execute<{ n: number }>(
+          sql`SELECT count(*)::int AS n FROM pg_stat_activity
+              WHERE datname = current_database()
+                AND pid <> pg_backend_pid()
+                AND wait_event_type = 'Lock'
+                AND query ILIKE ${`%${table}%`}`,
+        );
+        if (rows[0]!.n >= 1) return;
+        if (Date.now() > deadline)
+          throw new Error(`accept did not wait on ${table} within 5 s`);
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    }
+
+    it.each([
+      [
+        'a licence card corrected to yesterday',
+        334,
+        'vehicles',
+        async (
+          tx: { execute: typeof ctx.db.execute },
+          d: { carId: string; carrierId: string },
+        ) => {
+          await tx.execute(
+            sql`UPDATE vehicles SET licence_card_expires_on = ${rigaYesterday()} WHERE id = ${d.carId}`,
+          );
+        },
+      ],
+      [
+        'a carrier suspension',
+        336,
+        'carriers',
+        async (
+          tx: { execute: typeof ctx.db.execute },
+          d: { carId: string; carrierId: string },
+        ) => {
+          await tx.execute(
+            sql`SELECT id FROM carriers WHERE id = ${d.carrierId} FOR UPDATE`,
+          );
+          await tx.execute(
+            sql`UPDATE carriers SET status = 'suspended' WHERE id = ${d.carrierId}`,
+          );
+        },
+      ],
+    ] as const)(
+      'licence gate T16 (#319): an accept racing %s waits for it, then is a 409 licence_invalid (edge — the share locks)',
+      async (_label, n, table, write) => {
+        const d = await licensedDriver(n);
+        await onlineAt(d, NEAR);
+        const [row] = await ctx.db
+          .select({ carrierId: drivers.carrierId })
+          .from(drivers)
+          .where(eq(drivers.userId, d.id));
+        const ride = await bookWith(n + 1);
+        await sweeper.tick();
+        const offer = await pendingOffer(ride.id);
+        expect(offer?.driverId).toBe(d.id);
+
+        let settled = false;
+        let inFlight: Promise<request.Response> | undefined;
+        await ctx.db.transaction(async (tx) => {
+          await write(tx, { carId: d.cars[0]!, carrierId: row!.carrierId! });
+          // supertest sends on `.then`.
+          inFlight = accept(offer!.id, d.auth).then((r) => {
+            settled = true;
+            return r;
+          });
+          await waitForLockOn(table);
+          expect(settled).toBe(false);
+          expect((await pendingOffer(ride.id))?.id).toBe(offer!.id);
+          // Returning commits the writer and releases its lock.
+        });
+
+        const res = await inFlight!;
+        expect(res.status).toBe(409);
+        expect(messageOf(res)).toBe('licence_invalid');
+        const after = await rideRow(ride.id);
+        expect(after.status).toBe('offered');
+        expect(after.driverId).toBeNull();
+      },
+    );
   });
 });

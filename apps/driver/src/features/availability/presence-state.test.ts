@@ -98,6 +98,17 @@ describe('decide — the server disagrees', () => {
     expect(types(d.effects)).toContain('stop_stream');
   });
 
+  it('licence gate T14 (#319): a licence_invalid 409 flips offline with its own banner (failure)', () => {
+    const d = decide(online({ busy: true }), {
+      type: 'error',
+      code: 'licence_invalid',
+    });
+
+    expect(d.state.intent).toBe('offline');
+    expect(d.state.banner?.kind).toBe('licence_invalid');
+    expect(types(d.effects)).toContain('stop_stream');
+  });
+
   it('a revocation reaches the driver through the refused fix and the re-assert (edge, #20)', () => {
     // The admin rejected an online driver: the next fix is acked `not_online`,
     // the app re-asserts, and the PUT answers `driver_not_approved`.

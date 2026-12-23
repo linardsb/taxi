@@ -92,6 +92,14 @@ describe('assignErrorKey', () => {
     );
   });
 
+  it('licence gate T15 (#319): maps licence_invalid to its own operator message (expected)', () => {
+    // Force-assign and reassign refuse a driver whose licence, card or
+    // carrier is not valid; the generic «could not assign» would hide why.
+    expect(assignErrorKey('licence_invalid')).toBe(
+      'console.assign_error_licence_invalid',
+    );
+  });
+
   it('maps the CANCEL route’s codes too (expected)', () => {
     // Both are genuinely thrown by RideLifecycleService. Unmapped, they read
     // as «Neizdevās piešķirt» inside the cancel dialog (#120 review H2).
