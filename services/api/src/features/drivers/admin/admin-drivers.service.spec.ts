@@ -36,6 +36,7 @@ function build(result: SetApprovalResult) {
           phone: '+37120000001',
           createdAt: new Date(),
         }),
+      decisions: () => Promise.resolve([]),
     } as unknown as AdminDriversRepository,
     { find: () => Promise.resolve(profile) } as unknown as DriversRepository,
     {

@@ -82,5 +82,13 @@ export const lvAdmin = {
   'admin.decision.note_placeholder': 'Bez personas koda vai tālruņa numura',
   'admin.decision.note_required': "Iemeslam 'cits' vajag piezīmi",
   'admin.decision.keep': 'Atpakaļ',
+  'admin.history.title': 'Lēmumu vēsture',
+  'admin.history.empty': 'Lēmumi vēl nav reģistrēti',
+  'admin.history.no_actor_name': 'Administrators bez vārda',
+  'admin.history.decision_approve': 'Apstiprināts',
+  'admin.history.decision_reject': 'Noraidīts',
+  'admin.history.decision_suspend': 'Apturēts',
+  'admin.history.decision_reinstate': 'Atjaunots',
+  'admin.history.decision_review_requested': 'Lūgta pārskatīšana',
   'admin.error.generic': 'Kaut kas nogāja greizi. Mēģiniet vēlreiz.',
 } as const;

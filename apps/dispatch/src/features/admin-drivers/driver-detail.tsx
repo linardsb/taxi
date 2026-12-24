@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import { dialogButtonStyle } from '@/features/override';
 import { APPROVAL_ACTION, APPROVAL_LABEL } from './approval-labels';
 import { DecisionDialog } from './decision-dialog';
+import { DecisionHistory } from './decision-history';
 import { alertStyle, fieldsetStyle, statusStyle } from './form-styles';
 import { ProfileForm } from './profile-form';
 import { useDriverDetail } from './use-drivers';
@@ -146,6 +147,7 @@ export function DriverDetail({
             onClose={() => setDecision(null)}
           />
         )}
+        <DecisionHistory decisions={detail.decisions} />
       </section>
 
       <section aria-labelledby="profile-heading" style={{ display: 'grid', gap: 'var(--spacing-md)' }}>

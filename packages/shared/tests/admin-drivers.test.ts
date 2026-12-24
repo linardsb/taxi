@@ -1,8 +1,42 @@
 import { describe, expect, it } from 'vitest';
 import {
+  adminDriverDetailSchema,
   adminDriverUpdateSchema,
   adminVehicleUpdateSchema,
 } from '../src/schemas/admin-drivers';
+
+describe('adminDriverDetailSchema decisions (#319)', () => {
+  it('H1: parses a detail with its decisions and refuses one without the field (expected → failure)', () => {
+    const userId = '1a2b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
+    const body = {
+      userId,
+      displayName: 'Anna',
+      phone: '+37120000001',
+      approvalStatus: 'approved',
+      status: 'offline',
+      createdAt: '2026-12-01T10:00:00.000Z',
+      vehicles: [],
+      profile: { userId, approvalStatus: 'approved' },
+    };
+    const decision = {
+      id: '2b3c4d5e-6f7a-4b9c-8d1e-2f3a4b5c6d7e',
+      decision: 'approve',
+      reasonCode: 'approve_checks_passed',
+      reasonText: null,
+      actorName: null,
+      decidedAt: '2026-12-20T10:05:00.000Z',
+    };
+
+    expect(
+      adminDriverDetailSchema.parse({ ...body, decisions: [decision] })
+        .decisions,
+    ).toEqual([{ ...decision, decidedAt: new Date(decision.decidedAt) }]);
+
+    // The missing field is the only issue: no default reads it as "none".
+    const refused = adminDriverDetailSchema.safeParse(body);
+    expect(refused.error?.issues.map((i) => i.path)).toEqual([['decisions']]);
+  });
+});
 
 describe('adminDriverUpdateSchema (#20)', () => {
   it('accepts a commission override and a display name (expected)', () => {
