@@ -6,10 +6,20 @@ import {
 } from '@testing-library/react-native';
 import { usePathname } from 'expo-router';
 import { AccessibilityInfo } from 'react-native';
-import { formatMessage } from '@taxi/shared';
+import {
+  driverMeSchema,
+  formatMessage,
+  type DriverApprovalStatus,
+} from '@taxi/shared';
+import type { MeContextValue } from '@/features/onboarding';
 import { NO_EARNINGS } from './earnings-body';
 import { HomeScreen } from './home-screen';
 import { initialPresence, type PresenceState } from './presence-state';
+
+const DRIVER_ID = 'd0000000-0000-4000-8000-000000000001';
+/** `driver_not_approved` in the banners: true whatever the status (#322). */
+const NOT_APPROVED = 'Jūsu profils pašlaik nav apstiprināts darbam.';
+const AWAITING = 'Jūsu profils vēl gaida apstiprinājumu. Mēs sazināsimies.';
 
 const mockToggle = jest.fn();
 let mockPresence: PresenceState = initialPresence;
@@ -40,12 +50,45 @@ jest.mock('./use-earnings', () => ({
   }),
 }));
 
-jest.mock('@/features/onboarding', () => ({
-  useMe: () => ({
-    me: { profile: {}, vehicles: [{ id: 'v1', plate: 'AB-1234' }] },
-    status: 'ready',
+/** `useMe`'s value for a driver of this status: the decision notice reads it (#322). */
+const meFor = (approvalStatus: DriverApprovalStatus): MeContextValue => ({
+  me: driverMeSchema.parse({
+    profile: { userId: DRIVER_ID, approvalStatus },
+    vehicles: [
+      {
+        id: 'e0000000-0000-4000-8000-000000000001',
+        driverId: DRIVER_ID,
+        plate: 'AB-1234',
+        make: 'Skoda',
+        model: 'Octavia',
+        year: 2019,
+        passengerSeats: 4,
+      },
+    ],
+    approval:
+      approvalStatus === 'suspended' || approvalStatus === 'rejected'
+        ? {
+            reason: {
+              code:
+                approvalStatus === 'suspended'
+                  ? 'suspend_documents_expired'
+                  : 'reject_documents_missing',
+              text: null,
+            },
+            reviewRequested: false,
+          }
+        : null,
   }),
-}));
+  status: 'ready',
+  errorCode: null,
+  refetch: jest.fn(),
+  patchProfile: jest.fn(),
+  createVehicle: jest.fn(),
+  updateVehicle: jest.fn(),
+  requestReview: jest.fn(),
+});
+let mockMe: MeContextValue;
+jest.mock('@/features/onboarding', () => ({ useMe: () => mockMe }));
 
 const mockSignOut = jest.fn();
 jest.mock('@/features/auth', () => ({
@@ -97,6 +140,7 @@ describe('HomeScreen', () => {
     mockToggle.mockReset();
     mockDismissOffer.mockReset();
     mockPresence = initialPresence;
+    mockMe = meFor('approved');
     mockEarningsStatus = 'ready';
     mockOffers = { ...mockOffers, banner: null, errorCode: null, queue: null };
     announce = jest
@@ -173,16 +217,33 @@ describe('HomeScreen', () => {
   });
 
   it('renders the awaiting-approval banner in LV (#20, expected)', async () => {
+    // Since #322 the notice says it, and the refusal banner only that the
+    // profile is not approved.
+    mockMe = meFor('pending');
     mockPresence = {
       ...initialPresence,
       banner: { kind: 'driver_not_approved' },
     };
     await render(<HomeScreen />);
 
-    expect(screen.getByTestId('banner')).toHaveTextContent(
-      'Jūsu profils vēl gaida apstiprinājumu. Mēs sazināsimies.',
-    );
+    expect(screen.getByTestId('approval-notice')).toHaveTextContent(AWAITING);
+    expect(screen.getByTestId('banner')).toHaveTextContent(NOT_APPROVED);
   });
+
+  it.each(['suspended', 'rejected'] as const)(
+    'T17 (#322): a %s driver refused online is never told they await approval (edge)',
+    async (approvalStatus) => {
+      mockMe = meFor(approvalStatus);
+      mockPresence = {
+        ...initialPresence,
+        banner: { kind: 'driver_not_approved' },
+      };
+      await render(<HomeScreen />);
+
+      expect(screen.getByTestId('banner')).toHaveTextContent(NOT_APPROVED);
+      expect(screen.queryByText(/gaida apstiprinājumu/)).toBeNull();
+    },
+  );
 
   it('licence gate T14 (#319): renders the licence_invalid banner from the catalog (failure)', async () => {
     mockPresence = {

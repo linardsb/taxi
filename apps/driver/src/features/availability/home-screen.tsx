@@ -2,6 +2,7 @@ import { colors, fontSize, spacing, type MessageKey } from '@taxi/shared';
 import { usePathname, useRouter } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Banner, Button, Screen, type BannerProps } from '@/components';
+import { ApprovalNotice } from '@/features/approval';
 import { useSession } from '@/features/auth';
 import { useT, type T } from '@/features/i18n';
 import { offerBannerFor, QueuePosition, useOffers } from '@/features/offers';
@@ -30,8 +31,13 @@ function clockTime(iso: string | undefined): string {
  * The online screen. One 56 px toggle, the queue position under it (#15),
  * the today card (a link to the earnings screen), a diagnostics line and at
  * most one banner per concern — each banner carries the one thing to do
- * about it. Offer banners come from the offers slice's own mapper, so this
- * file stays a composer.
+ * about it. Offer banners come from the offers slice's own mapper and the
+ * decision notice (#322) from the approval slice, so this file stays a
+ * composer.
+ *
+ * It scrolls only while there is a decision notice: a 280-character reason
+ * would otherwise push [Sign out] off a small screen. An approved driver's
+ * toggle stays where the thumb expects it.
  */
 export function HomeScreen() {
   const t = useT();
@@ -48,6 +54,7 @@ export function HomeScreen() {
   const earnings = earningsBody(today.earnings, today.status, t);
   const pill = pillFrom(state, nowMs);
   const vehicle = me?.vehicles[0];
+  const hasNotice = me !== null && me.profile.approvalStatus !== 'approved';
   const banner = bannerFor(state, t, {
     goOnline: toggle,
     openSettings: () => void Linking.openSettings(),
@@ -58,7 +65,7 @@ export function HomeScreen() {
   const offerBanner = offerBannerFor(offers.state, t, offers.dismissBanner);
 
   return (
-    <Screen scroll={false}>
+    <Screen scrollEnabled={hasNotice}>
       <View style={styles.header}>
         <Text style={styles.status} accessibilityRole="header">
           {t(
@@ -71,6 +78,7 @@ export function HomeScreen() {
           </Text>
         ) : null}
       </View>
+      <ApprovalNotice />
       {banner ? <Banner {...banner} testID="banner" /> : null}
       {offerBanner ? <Banner {...offerBanner} testID="offer-banner" /> : null}
       <Button

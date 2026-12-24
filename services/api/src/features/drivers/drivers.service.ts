@@ -70,12 +70,13 @@ export class DriversService {
       (await this.drivers.findOrCreate(userId));
     // `activeRideId` comes from the RIDES table, never `profile.status` — see
     // `driverMeSchema` (#15) and `hasActiveRide` for why the cache lies.
-    const [vehicles, activeRideId, licence] = await Promise.all([
+    const [vehicles, activeRideId, licence, approval] = await Promise.all([
       this.vehicles.listForDriver(userId),
       this.drivers.findActiveRideId(userId),
       this.licences.findOwn(userId),
+      this.drivers.approvalNotice(profile),
     ]);
-    return { profile, vehicles, activeRideId, licence };
+    return { profile, vehicles, activeRideId, licence, approval };
   }
 
   /**

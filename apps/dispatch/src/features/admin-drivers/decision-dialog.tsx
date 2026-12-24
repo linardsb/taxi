@@ -3,6 +3,8 @@
 import {
   APPROVAL_REASONS,
   APPROVAL_REASON_LABEL_KEYS,
+  canRequestReview,
+  driverStatusAfter,
   formatMessage,
   type ApprovalDecisionBody,
   type Language,
@@ -16,12 +18,11 @@ import type { Outcome } from './use-drivers';
 
 const LANG: Language = 'lv';
 
-const TEXT: Omit<ReasonDialogText, 'confirm'> = {
+const TEXT: Omit<ReasonDialogText, 'confirm' | 'noteRequiredLabel'> = {
   reason: 'admin.decision.reason',
   placeholder: 'admin.decision.reason_placeholder',
   reasonRequired: 'admin.decision.reason_required',
   note: 'admin.decision.note',
-  noteRequiredLabel: 'admin.decision.note_required_label',
   notePlaceholder: 'admin.decision.note_placeholder',
   noteRequired: 'admin.decision.note_required',
   keep: 'admin.decision.keep',
@@ -33,6 +34,9 @@ const TEXT: Omit<ReasonDialogText, 'confirm'> = {
  * driver; the confirm repeats the verb, because «Apstiprināt» means both
  * "approve" and "confirm". A refusal or a lost connection shows inside the
  * dialog, which stays open with what the admin typed.
+ *
+ * A required note is the reason itself, and a driver the decision goes against
+ * is shown it (#322), so its label says the driver will read it.
  */
 export function DecisionDialog({
   decision,
@@ -63,7 +67,13 @@ export function DecisionDialog({
       title={formatMessage(LANG, DECISION_TITLE[decision], { name: driverName })}
       reasons={APPROVAL_REASONS[decision]}
       labels={APPROVAL_REASON_LABEL_KEYS}
-      text={{ ...TEXT, confirm: APPROVAL_ACTION[decision] }}
+      text={{
+        ...TEXT,
+        noteRequiredLabel: canRequestReview(driverStatusAfter(decision))
+          ? 'admin.decision.note_driver_reads_label'
+          : 'admin.decision.note_required_label',
+        confirm: APPROVAL_ACTION[decision],
+      }}
       confirmTone={decision === 'reject' || decision === 'suspend' ? 'danger' : 'primary'}
       idPrefix="decision"
       submitting={busy}

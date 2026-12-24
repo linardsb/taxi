@@ -19,6 +19,12 @@ const decidedAtOf = (date: Date) =>
     timeStyle: 'short',
   });
 
+/** A review request is the driver's, named or not (#322); every other entry an admin's. */
+const whoOf = (d: AdminDriverDecision) =>
+  d.decision === 'review_requested'
+    ? t('admin.history.by_driver')
+    : (d.actorName ?? t('admin.history.no_actor_name'));
+
 /**
  * What was decided about this driver, why, by whom and when (#319). Read-only:
  * the record is append-only. The api orders it, newest first, so it is
@@ -62,7 +68,7 @@ export function DecisionHistory({
               {d.reasonText !== null && (
                 <p style={{ ...statusStyle, overflowWrap: 'anywhere' }}>{d.reasonText}</p>
               )}
-              <p style={statusStyle}>{d.actorName ?? t('admin.history.no_actor_name')}</p>
+              <p style={statusStyle}>{whoOf(d)}</p>
               <time dateTime={d.decidedAt.toISOString()} style={statusStyle}>
                 {decidedAtOf(d.decidedAt)}
               </time>

@@ -2,6 +2,8 @@ import { Inject, Injectable } from '@nestjs/common';
 import { drivers, rides, users, vehicles, type Db } from '@taxi/db';
 import {
   ACTIVE_DRIVER_RIDE_STATUSES,
+  canRequestReview,
+  type DriverApprovalNotice,
   type DriverProfile,
   type DriverProfileUpdate,
   type DriverStatus,
@@ -10,6 +12,7 @@ import {
 } from '@taxi/shared';
 import { and, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { DRIZZLE, type DbTx } from '../../common/db/db.module';
+import { driverNotice, listDriverDecisions } from '../approval-decisions';
 import {
   eligibilityColumns,
   gapsOf,
@@ -240,6 +243,21 @@ export class DriversRepository {
       )
       .limit(1);
     return row?.id ?? null;
+  }
+
+  /**
+   * The decision notice in `GET /drivers/me` (#322). A pending or approved
+   * driver has none and costs no query: that read runs on every app open.
+   */
+  async approvalNotice({
+    userId,
+    approvalStatus,
+  }: DriverProfile): Promise<DriverApprovalNotice | null> {
+    if (!canRequestReview(approvalStatus)) return null;
+    return driverNotice(
+      approvalStatus,
+      await listDriverDecisions(this.db, userId),
+    );
   }
 
   /** Follow-up read for go-online's message ONLY — the UPDATE above decides. */

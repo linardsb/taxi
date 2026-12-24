@@ -1,9 +1,13 @@
 import { approvalDecisions, users, type Db } from '@taxi/db';
 import {
+  driverStatusAfter,
   readDisplayName,
+  reasonNeedsText,
   type AdminDriverDecision,
   type ApprovalDecision,
   type ApprovalReasonCode,
+  type DriverApprovalNotice,
+  type DriverApprovalStatus,
 } from '@taxi/shared';
 import { desc, eq } from 'drizzle-orm';
 import type { DbTx } from '../../common/db/db.module';
@@ -21,14 +25,16 @@ export interface ApprovalDecisionInput {
   reasonCode: ApprovalReasonCode;
   /** The note — stored in an undeletable row, never logged. */
   reasonText: string | null;
-  /** The deciding user, a `users.id`. */
+  /** The deciding user, or the driver asking for a review: a `users.id`. */
   actorId: string;
 }
 
 /**
  * Appends one `approval_decisions` row (#319, K3). `tx` is REQUIRED: the
  * caller writes the subject's status in the same transaction, so a status
- * never exists without its decision, nor a decision without its status.
+ * never exists without its decision, nor a decision without its status. A
+ * `review_requested` changes no status (#322); its caller holds the `drivers`
+ * row lock instead, which is what keeps one open request per decision.
  * Writes no status and logs nothing: a failure fails the caller's transaction.
  * The database refuses a code that does not belong to its decision.
  */
@@ -51,10 +57,10 @@ export async function insertApprovalDecision(
  * A driver's decisions, newest first by `seq`, never by `decided_at`. No
  * limit: a cut list would hide a decision the record exists to explain, and
  * rows grow with admins' decisions, not with traffic. The note goes to admins
- * and is never logged.
+ * and is never logged; `driverNotice` is what a driver sees of this list.
  */
 export async function listDriverDecisions(
-  db: Db,
+  db: Db | DbTx,
   driverId: string,
 ): Promise<AdminDriverDecision[]> {
   const rows = await db
@@ -71,6 +77,30 @@ export async function listDriverDecisions(
     .where(eq(approvalDecisions.driverId, driverId))
     .orderBy(desc(approvalDecisions.seq));
   return rows.map((r) => ({ ...r, actorName: readDisplayName(r.actorName) }));
+}
+
+/**
+ * What the driver is told, out of `listDriverDecisions`' newest-first rows
+ * (#322). The record holds status decisions and review requests only, so a
+ * request that is the newest row is one nobody has decided since.
+ *
+ * The reason is the latest status decision's, and only when that decision led
+ * to the status the driver has now: a status older than the record gets none.
+ * Built key by key, so neither the admin's name nor a note beside a named
+ * reason can ride along.
+ */
+export function driverNotice(
+  status: DriverApprovalStatus,
+  decisions: AdminDriverDecision[],
+): DriverApprovalNotice {
+  const reviewRequested = decisions[0]?.decision === 'review_requested';
+  for (const { decision, reasonCode, reasonText } of decisions) {
+    if (decision === 'review_requested') continue;
+    if (driverStatusAfter(decision) !== status) break;
+    const text = reasonNeedsText(reasonCode) ? reasonText : null;
+    return { reason: { code: reasonCode, text }, reviewRequested };
+  }
+  return { reason: null, reviewRequested };
 }
 
 /**

@@ -310,7 +310,7 @@ describe('DriverList — decisions (#319)', () => {
     const dialog = dialogOf('admin.decision.title_reject', 'Jānis Ozols');
     chooseReason(dialog, 'reject_other');
     // The label says "required" once the code needs it.
-    const note = within(dialog).getByLabelText(lv('admin.decision.note_required_label'));
+    const note = within(dialog).getByLabelText(lv('admin.decision.note_driver_reads_label'));
     expect(note).toHaveAttribute('aria-required', 'true');
 
     pressConfirm(dialog, 'admin.action.reject');
@@ -386,7 +386,7 @@ describe('DriverList — decisions (#319)', () => {
     openDecision('Jānis Ozols', 'admin.action.reject');
     const dialog = dialogOf('admin.decision.title_reject', 'Jānis Ozols');
     chooseReason(dialog, 'reject_other');
-    const note = within(dialog).getByLabelText(lv('admin.decision.note_required_label'));
+    const note = within(dialog).getByLabelText(lv('admin.decision.note_driver_reads_label'));
     fireEvent.change(note, { target: { value: 'Apdrošināšana beigusies' } });
     const confirm = pressConfirm(dialog, 'admin.action.reject');
 

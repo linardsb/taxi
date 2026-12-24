@@ -67,7 +67,7 @@ const PresenceContext = createContext<PresenceContextValue | null>(null);
  */
 export function PresenceProvider({ children }: { children: ReactNode }) {
   const { state: session, api, signOut, onBeforeSignOut } = useSession();
-  const { refetch } = useMe();
+  const { me, refetch } = useMe();
   const t = useT();
   const tRef = useRef(t);
   useEffect(() => {
@@ -126,12 +126,16 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
             schema: driverProfileSchema,
           });
           dispatch(serverStatusEvent(profile.status, new Date().toISOString()));
+          // An admin decided since `me` was read: without this, a driver just
+          // let online would still read that they await approval (#322).
+          if (me && me.profile.approvalStatus !== profile.approvalStatus)
+            void refetch();
         } catch (e) {
-          dispatch({
-            type: 'error',
-            code: e instanceof ApiError ? e.code : 'generic',
-            status: effect.status,
-          });
+          const code = e instanceof ApiError ? e.code : 'generic';
+          dispatch({ type: 'error', code, status: effect.status });
+          // The refusal is about the approval status, so the decision notice
+          // beside it (#322) must show the one the server holds now.
+          if (code === 'driver_not_approved') void refetch();
         }
         // The answer left intent disagreeing with what we asked for, so the
         // rest of this chain is about a world that no longer exists: a
@@ -282,7 +286,9 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
   // Not while a transition is in flight: the permission dialog itself
   // backgrounds the app, and a refetch then re-asserted `online` for a
   // driver about to deny — server online, no stream, and the one re-assert
-  // spent.
+  // spent. While offline it is a read only, so a driver suspended meanwhile
+  // is told (#322) and nothing about presence moves.
+  const signedIn = session.status === 'signedIn';
   useEffect(() => {
     const sub = AppState.addEventListener('change', (next) => {
       if (next !== 'active') return;
@@ -290,16 +296,17 @@ export function PresenceProvider({ children }: { children: ReactNode }) {
         .count()
         .then((count) => dispatch({ type: 'queued', count }))
         .catch(() => undefined);
-      if (stateRef.current.intent !== 'online' || stateRef.current.busy) return;
+      if (!signedIn || stateRef.current.busy) return;
+      const wasOnline = stateRef.current.intent === 'online';
       void refetch().then((me) => {
-        if (!me) return;
+        if (!me || !wasOnline) return;
         dispatch(
           serverStatusEvent(me.profile.status, new Date().toISOString()),
         );
       });
     });
     return () => sub.remove();
-  }, [runtime, refetch, dispatch]);
+  }, [signedIn, runtime, refetch, dispatch]);
 
   // Sign-out: go quiet while the token is still valid, then forget everything
   // — the queue included, unconditionally: it carries no owner, and the next
