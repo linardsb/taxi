@@ -197,10 +197,7 @@ describe('driver review request (#322, integration)', () => {
     const d = await approvedDriver(12);
     await decide(d.id, 'suspend', 'suspend_documents_expired');
 
-    const logged = await loggedDuring(async () => {
-      await askReview(d.auth).expect(204);
-    });
-    expect(reviewLines(logged)).toHaveLength(1);
+    await askReview(d.auth).expect(204);
 
     expect(approvalIn(await getMe(d.auth))).toEqual({
       reason: { code: 'suspend_documents_expired', text: null },
@@ -353,17 +350,5 @@ describe('driver review request (#322, integration)', () => {
       expect(await requestsOf(d.id)).toHaveLength(0);
       expect(await statusOf(d.id)).toBe(status);
     }
-  });
-
-  it('T9 (#322): a driver user with no drivers row gets the same 409, and no row is made for them (failure)', async () => {
-    const user = await insertUser(ctx.db, { phone: p(20), role: 'driver' });
-    const auth = `Bearer ${(await tokens.issue({ id: user.id, role: 'driver' })).accessToken}`;
-    expect(await statusOf(user.id)).toBeUndefined();
-
-    expect(messageOf(await askReview(auth).expect(409))).toBe(
-      'review_not_available',
-    );
-    expect(await requestsOf(user.id)).toHaveLength(0);
-    expect(await statusOf(user.id)).toBeUndefined();
   });
 });

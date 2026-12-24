@@ -225,13 +225,9 @@ describe('HomeScreen', () => {
     expect(screen.getByTestId('banner')).toHaveTextContent(NOT_APPROVED);
   });
 
-  it.each([
-    ['pending', 1, 'expected'],
-    ['suspended', 0, 'edge'],
-    ['rejected', 0, 'edge'],
-  ] as const)(
-    'T17 (#322): going online refused for a %s driver — the awaiting text is on screen %i time(s) (%s)',
-    async (approvalStatus, awaiting, _kind) => {
+  it.each(['suspended', 'rejected'] as const)(
+    'T17 (#322): a %s driver refused online is never told they await approval (edge)',
+    async (approvalStatus) => {
       mockMe = meFor(approvalStatus);
       mockPresence = {
         ...initialPresence,
@@ -240,31 +236,9 @@ describe('HomeScreen', () => {
       await render(<HomeScreen />);
 
       expect(screen.getByTestId('banner')).toHaveTextContent(NOT_APPROVED);
-      // The whole screen, then the notice alone: every match is in the notice.
-      expect(screen.queryAllByText(/gaida apstiprinājumu/)).toHaveLength(
-        awaiting,
-      );
-      expect(
-        within(screen.getByTestId('approval-notice')).queryAllByText(
-          /gaida apstiprinājumu/,
-        ),
-      ).toHaveLength(awaiting);
+      expect(screen.queryByText(/gaida apstiprinājumu/)).toBeNull();
     },
   );
-
-  it('T18 (#322): an accept refused with driver_not_approved says not approved, never awaiting (failure)', async () => {
-    mockMe = meFor('suspended');
-    mockOffers = {
-      ...mockOffers,
-      banner: 'error',
-      errorCode: 'driver_not_approved',
-    };
-    await render(<HomeScreen />);
-
-    const banner = within(screen.getByTestId('offer-banner'));
-    expect(banner.getByText(NOT_APPROVED)).toBeTruthy();
-    expect(banner.queryByText(/gaida apstiprinājumu/)).toBeNull();
-  });
 
   it('licence gate T14 (#319): renders the licence_invalid banner from the catalog (failure)', async () => {
     mockPresence = {

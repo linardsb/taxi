@@ -125,7 +125,8 @@ describe('ApprovalNotice (#322)', () => {
     mockRequest.mockReset();
     mockRequest.mockImplementation(
       async (method: string, path: string, opts?: RequestOptions<DriverMe>) => {
-        const next = answer(method, path);
+        // Awaited, so a scripted promise holds its answer back.
+        const next = await answer(method, path);
         if (next instanceof Error) throw next;
         return opts?.schema ? opts.schema.parse(next) : undefined;
       },
@@ -228,16 +229,18 @@ describe('ApprovalNotice (#322)', () => {
     expect(screen.queryAllByRole('button')).toHaveLength(0);
   });
 
-  it('T14b (#322): a request that timed out after the server recorded it is confirmed by the next read (edge)', async () => {
+  it('T14b (#322): a request that times out after a read already showed it recorded is no error (edge)', async () => {
     gets = [suspendedMe(false), suspendedMe(true)];
-    posts = [offline()];
+    let timeOut!: (e: Error) => void;
+    posts = [new Promise((_resolve, reject) => (timeOut = reject))];
     await mount();
     await press(ASK);
-    await screen.findByText(OFFLINE, { exact: false });
 
     await act(async () => {
       await meValue!.refetch();
     });
+    expectNotice(REQUESTED);
+    await act(async () => timeOut(offline()));
 
     expectNotice(REQUESTED);
     expect(screen.queryByText(OFFLINE, { exact: false })).toBeNull();

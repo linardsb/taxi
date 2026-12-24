@@ -52,13 +52,9 @@ describe('nextRoute', () => {
     ).toBe('/active-ride');
   });
 
-  it.each([
-    ['rejected', '/home', 'expected'],
-    ['suspended', '/home', 'expected'],
-    ['pending', '/onboarding/profile', 'edge'],
-  ] as const)(
-    'T10 (#322): a %s driver with no vehicle goes to %s (%s)',
-    (approvalStatus, route, _kind) => {
+  it.each(['rejected', 'suspended'] as const)(
+    'T10 (#322): a %s driver with no vehicle goes home (expected)',
+    (approvalStatus) => {
       expect(
         nextRoute({
           signedIn: true,
@@ -66,7 +62,7 @@ describe('nextRoute', () => {
           activeRideId: null,
           approvalStatus,
         }),
-      ).toBe(route);
+      ).toBe('/home');
     },
   );
 

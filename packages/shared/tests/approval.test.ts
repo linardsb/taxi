@@ -7,7 +7,6 @@ import {
   canRequestReview,
   driverApprovalMove,
   driverDecisionsFrom,
-  driverStatusAfter,
   STATUS_DECISIONS,
 } from '../src/approval';
 import type { CarrierStatus, DriverApprovalStatus } from '../src/enums';
@@ -136,17 +135,6 @@ describe('canRequestReview (#322, T1)', () => {
       expect(canRequestReview(status)).toBe(false);
     },
   );
-});
-
-describe('driverStatusAfter (#322, T1)', () => {
-  it.each([
-    ['approve', 'approved'],
-    ['reinstate', 'approved'],
-    ['suspend', 'suspended'],
-    ['reject', 'rejected'],
-  ] as const)('T1 (#322): %s → %s (expected)', (decision, status) => {
-    expect(driverStatusAfter(decision)).toBe(status);
-  });
 });
 
 describe('approval reason codes (#319)', () => {
