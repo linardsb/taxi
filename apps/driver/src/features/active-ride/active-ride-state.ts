@@ -12,6 +12,15 @@ import {
   type RideStatusEvent,
 } from '@taxi/shared';
 import { announceNotice, clearStaleAnnounce } from './arrival-announce';
+import {
+  afterRead,
+  cancelled,
+  closeStaleCancel,
+  decideCancel,
+  type CancelEffect,
+  type CancelEvent,
+  type CancelPhase,
+} from './ride-cancel';
 
 export type Ended =
   | { kind: 'released' | 'cancelled'; reason: string | null }
@@ -30,6 +39,10 @@ export interface ActiveRideState {
   loading: boolean;
   /** A step is in flight — the primary button spins and ignores taps. */
   busy: boolean;
+  /** The driver's own cancel (#322). Never set while a step is `busy`. */
+  cancel: CancelPhase | null;
+  /** The server is not answering this phone (`onUnreachable`): no cancel. */
+  unreachable: boolean;
   notice: 'payment_changed' | 'announce_requested' | null;
   /**
    * The newest rider request heard (#259), from any of its three legs. Kept
@@ -58,6 +71,8 @@ export const initialActiveRide: ActiveRideState = {
   ride: null,
   loading: false,
   busy: false,
+  cancel: null,
+  unreachable: false,
   notice: null,
   lastAnnounceAt: null,
   ended: null,
@@ -89,6 +104,8 @@ export type ActiveRideEvent =
   | { type: 'notice_dismissed' }
   /** The rider asked the driver to call out (#259): socket or push. */
   | { type: 'announce_requested'; rideId: string; at: string }
+  | { type: 'reachability'; unreachable: boolean }
+  | CancelEvent
   | { type: 'dismissed' };
 
 export type ActiveRideEffect =
@@ -101,6 +118,7 @@ export type ActiveRideEffect =
       pin?: string;
     }
   | { type: 'post_complete'; rideId: string }
+  | CancelEffect
   | { type: 'route_ride' }
   | { type: 'route_home' }
   | { type: 'haptic' }
@@ -179,14 +197,30 @@ const isActive = (status: RideStatus) =>
 const isPooled = (status: RideStatus) =>
   status === 'requested' || status === 'offered' || status === 'queued';
 
+/** Nothing of the last ride, but still offline: that is told only on a change. */
+const reset = ({ unreachable }: ActiveRideState): ActiveRideState => ({
+  ...initialActiveRide,
+  unreachable,
+});
+
 const opened = (
+  state: ActiveRideState,
   rideId: string,
   expectedPaymentMethod: PaymentMethodType | null,
 ): ActiveRideState => ({
-  ...initialActiveRide,
+  ...reset(state),
   rideId,
   expectedPaymentMethod,
   loading: true,
+});
+
+/** The ride is no longer this driver's: the dispatcher took it back. */
+const released = (
+  state: ActiveRideState,
+  reason: string | null = null,
+): ActiveRideDecision => ({
+  state: { ...state, ended: { kind: 'released', reason } },
+  effects: [{ type: 'announce', key: 'driver.ride.released' }],
 });
 
 /**
@@ -201,7 +235,7 @@ export function decide(
   event: ActiveRideEvent,
 ): ActiveRideDecision {
   const next = decideEvent(state, event);
-  return { ...next, state: clearStaleAnnounce(next.state) };
+  return { ...next, state: closeStaleCancel(clearStaleAnnounce(next.state)) };
 }
 
 function decideEvent(
@@ -219,7 +253,7 @@ function decideEvent(
         };
       }
       return {
-        state: opened(event.rideId, expected),
+        state: opened(state, event.rideId, expected),
         effects: [{ type: 'fetch_ride', rideId: event.rideId }],
       };
     }
@@ -227,6 +261,9 @@ function decideEvent(
     case 'loaded': {
       const ride = event.ride;
       if (ride.id !== state.rideId) return noop(state); // a stale answer
+      // Over is over: this read may be older than the end. Only a completed
+      // ride is read again, for its `split`.
+      if (state.ended && state.ended.kind !== 'completed') return noop(state);
       const base: ActiveRideState = {
         ...state,
         ride,
@@ -236,6 +273,7 @@ function decideEvent(
         // button did nothing. `step_pressed`/`reload_pressed` clear it.
         errorCode: state.loading ? null : state.errorCode,
         awaitingReceipt: false,
+        cancel: afterRead(state.cancel),
       };
       if (ride.status === 'completed' || ride.status === 'settled') {
         return {
@@ -248,20 +286,8 @@ function decideEvent(
       }
       // A ride re-accepted by ANOTHER driver never reaches here: the api's
       // ownership check answers it with `ride_not_found` (→ `load_failed`).
-      if (isPooled(ride.status)) {
-        return {
-          state: { ...base, ended: { kind: 'released', reason: null } },
-          effects: [{ type: 'announce', key: 'driver.ride.released' }],
-        };
-      }
-      if (isCancelled(ride.status)) {
-        return {
-          state: { ...base, ended: { kind: 'cancelled', reason: null } },
-          effects: [
-            { type: 'announce', key: 'driver.ride.cancelled', reason: null },
-          ],
-        };
-      }
+      if (isPooled(ride.status)) return released(base);
+      if (isCancelled(ride.status)) return cancelled(base, ride.status, null);
       // Active. The one-time payment-method comparison (R2).
       const active: ActiveRideDecision =
         state.expectedPaymentMethod !== null &&
@@ -290,22 +316,24 @@ function decideEvent(
     }
 
     case 'load_failed':
+      if (state.ended) return noop({ ...state, loading: false });
       // The api answers a ride that is no longer this driver's with the same
       // 404 as a missing one — for the driver mid-ride that IS the release.
       if (event.code === 'ride_not_found' || event.code === 'ride_not_yours') {
-        return {
-          state: {
-            ...state,
-            loading: false,
-            ended: { kind: 'released', reason: null },
-          },
-          effects: [{ type: 'announce', key: 'driver.ride.released' }],
-        };
+        return released({ ...state, loading: false });
       }
-      return noop({ ...state, loading: false, errorCode: event.code });
+      return noop({
+        ...state,
+        loading: false,
+        cancel: afterRead(state.cancel),
+        // The cancel sheet says it itself; the banner's Retry posts a step.
+        errorCode: state.cancel ? state.errorCode : event.code,
+      });
 
     case 'step_pressed': {
-      if (state.busy || !state.ride || state.ended) return noop(state);
+      if (state.busy || state.cancel || !state.ride || state.ended) {
+        return noop(state);
+      }
       const step = stepFor(state.ride.status);
       if (!step) return noop(state);
       // A pinned start without 4 digits never leaves the phone — the button is
@@ -356,10 +384,7 @@ function decideEvent(
         pinLocked: state.pinLocked || event.code === 'pickup_pin_locked',
       };
       if (event.code === 'ride_not_yours' || event.code === 'ride_not_found') {
-        return {
-          state: { ...failed, ended: { kind: 'released', reason: null } },
-          effects: [{ type: 'announce', key: 'driver.ride.released' }],
-        };
+        return released(failed);
       }
       // A 409 means the server's status is not the one on screen — or, after
       // a socket `completed`, that the complete landed and only the answer
@@ -397,46 +422,16 @@ function decideEvent(
       if (e.rideId !== state.rideId || !state.ride) return noop(state);
       if (state.ended) return noop(state); // over is over; a late event changes nothing
       const s = e.status;
-      if (isActive(s)) {
-        // Never ratcheted: `previousStatus` may be "higher" than `status`.
-        return noop({ ...state, ride: { ...state.ride, status: s } });
-      }
-      if (isPooled(s)) {
-        return {
-          state: {
-            ...state,
-            ride: { ...state.ride, status: s },
-            ended: { kind: 'released', reason: e.reason },
-          },
-          effects: [{ type: 'announce', key: 'driver.ride.released' }],
-        };
-      }
-      if (isCancelled(s)) {
-        return {
-          state: {
-            ...state,
-            ride: { ...state.ride, status: s },
-            ended: { kind: 'cancelled', reason: e.reason },
-          },
-          effects: [
-            {
-              type: 'announce',
-              key: 'driver.ride.cancelled',
-              reason: e.reason,
-            },
-          ],
-        };
-      }
+      const moved = { ...state, ride: { ...state.ride, status: s } };
+      // Never ratcheted: `previousStatus` may be "higher" than `status`.
+      if (isActive(s)) return noop(moved);
+      if (isPooled(s)) return released(moved, e.reason);
+      if (isCancelled(s)) return cancelled(state, s, e.reason);
       if (s === 'completed' || s === 'settled') {
         // The receipt comes from the REST answer to `complete`, or — if that
         // answer was lost — from a re-read whose `split` is set at completion.
-        const next: ActiveRideState = {
-          ...state,
-          ride: { ...state.ride, status: s },
-          awaitingReceipt: true,
-        };
         return {
-          state: next,
+          state: { ...moved, awaitingReceipt: true },
           effects: state.busy
             ? [] // the in-flight complete will answer
             : [{ type: 'fetch_ride', rideId: e.rideId }],
@@ -451,7 +446,7 @@ function decideEvent(
       if (e.rideId === state.rideId && !state.ended) return noop(state);
       // Dina's force-assign arrives with no offer at all: open the ride.
       return {
-        state: opened(e.rideId, null),
+        state: opened(state, e.rideId, null),
         effects: [
           { type: 'fetch_ride', rideId: e.rideId },
           { type: 'route_ride' },
@@ -482,7 +477,17 @@ function decideEvent(
     case 'announce_requested':
       return announceNotice(state, event.rideId, event.at) ?? noop(state);
 
+    case 'reachability':
+      return noop({ ...state, unreachable: event.unreachable });
+
+    case 'cancel_pressed':
+    case 'cancel_closed':
+    case 'cancel_confirmed':
+    case 'cancel_done':
+    case 'cancel_failed':
+      return decideCancel(state, event);
+
     case 'dismissed':
-      return { state: initialActiveRide, effects: [{ type: 'route_home' }] };
+      return { state: reset(state), effects: [{ type: 'route_home' }] };
   }
 }

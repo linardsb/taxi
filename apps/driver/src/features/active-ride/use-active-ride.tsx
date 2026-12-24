@@ -4,6 +4,7 @@ import {
   RT_EVENT_SCHEMAS,
   type DriverRide,
   type PaymentMethodType,
+  type RideCancel,
 } from '@taxi/shared';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
@@ -41,6 +42,11 @@ export interface ActiveRideContextValue {
    */
   step(pin?: string): void;
   reload(): void;
+  /** Open the reason sheet for the driver's own cancel (#322). Sends nothing. */
+  openCancel(): void;
+  /** Back to the ride without cancelling. */
+  closeCancel(): void;
+  confirmCancel(reason: RideCancel): void;
   dismissNotice(): void;
   /**
    * The rider asked the driver to call out (#259) — the push leg's way in.
@@ -91,6 +97,9 @@ export function ActiveRideProvider({ children }: { children: ReactNode }) {
    * `post_complete` so a read issued before a step cannot revert it: without
    * that second bump the step's own answer is overtaken by the older read and
    * the driver's button reverts to a step the ride has already passed.
+   * `post_cancel` bumps it too, so an older read cannot close the sheet with a
+   * status from before it. A read issued DURING that POST can still answer
+   * after it; the reducer drops that one, because the ride has ended.
    */
   const seqRef = useRef(0);
   const myDriverId = session.session?.user.id ?? null;
@@ -156,6 +165,18 @@ export function ActiveRideProvider({ children }: { children: ReactNode }) {
           dispatch({ type: 'completed', ride });
         } catch (error) {
           dispatch({ type: 'step_failed', code: codeOf(error) });
+        }
+        return;
+      case 'post_cancel':
+        // Neither the body nor the error is logged: the text is personal data.
+        seqRef.current += 1;
+        try {
+          await api.request('POST', `/rides/${effect.rideId}/cancel`, {
+            body: effect.reason,
+          });
+          dispatch({ type: 'cancel_done', rideId: effect.rideId });
+        } catch {
+          dispatch({ type: 'cancel_failed', rideId: effect.rideId });
         }
         return;
       case 'route_ride':
@@ -242,7 +263,11 @@ export function ActiveRideProvider({ children }: { children: ReactNode }) {
         socket.off('connect', onConnect);
       };
     };
-    const unsubscribe = getLocationRuntime().subscribe({ onSocket: attach });
+    const unsubscribe = getLocationRuntime().subscribe({
+      onSocket: attach,
+      onUnreachable: (unreachable) =>
+        dispatch({ type: 'reachability', unreachable }),
+    });
     return () => {
       unsubscribe();
       detach?.();
@@ -274,6 +299,18 @@ export function ActiveRideProvider({ children }: { children: ReactNode }) {
     () => dispatch({ type: 'reload_pressed' }),
     [dispatch],
   );
+  const openCancel = useCallback(
+    () => dispatch({ type: 'cancel_pressed' }),
+    [dispatch],
+  );
+  const closeCancel = useCallback(
+    () => dispatch({ type: 'cancel_closed' }),
+    [dispatch],
+  );
+  const confirmCancel = useCallback(
+    (reason: RideCancel) => dispatch({ type: 'cancel_confirmed', reason }),
+    [dispatch],
+  );
   const dismissNotice = useCallback(
     () => dispatch({ type: 'notice_dismissed' }),
     [dispatch],
@@ -294,11 +331,25 @@ export function ActiveRideProvider({ children }: { children: ReactNode }) {
       open,
       step,
       reload,
+      openCancel,
+      closeCancel,
+      confirmCancel,
       dismissNotice,
       announceRequested,
       dismiss,
     }),
-    [state, open, step, reload, dismissNotice, announceRequested, dismiss],
+    [
+      state,
+      open,
+      step,
+      reload,
+      openCancel,
+      closeCancel,
+      confirmCancel,
+      dismissNotice,
+      announceRequested,
+      dismiss,
+    ],
   );
   return (
     <ActiveRideContext.Provider value={value}>
