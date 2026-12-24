@@ -117,7 +117,9 @@ function Trips({ driverId }: { driverId: string }) {
 
 const styles = StyleSheet.create({
   list: { flex: 1 },
-  content: { gap: spacing.sm },
+  // The padding is room for the footer button's focus ring, which the list
+  // would clip: 2 px wide, 2 px outside the button.
+  content: { gap: spacing.sm, padding: spacing.xs },
   header: { gap: spacing.md },
   title: { fontSize: fontSize.xl, fontWeight: '700', color: colors.fg },
   note: { fontSize: fontSize.sm, color: colors.fgMuted },
