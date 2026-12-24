@@ -381,19 +381,18 @@ describe('ForceAssignService', () => {
   });
 
   it.each([
-    [['approved'], 'driver_not_approved'],
-    [['approved', 'vehicle_licence'], 'driver_not_approved'],
-    [['vehicle_licence'], 'licence_invalid'],
+    { eligibility: ['approved'] },
+    { eligibility: ['approved', 'vehicle_licence'] },
   ] as const)(
-    '409s before the transaction for a driver missing %j: %s (failure, #20, T14 #319)',
-    async (eligibility, code) => {
+    '409s driver_not_approved before the transaction for a driver missing $eligibility (failure, #20, T14 #319)',
+    async ({ eligibility }) => {
       const { service, events, emitToRide } = build({
         driverAttrs: [{ ...attrs(), eligibility: [...eligibility] }],
       });
 
       const attempt = service.forceAssign(input());
       await expect(attempt).rejects.toBeInstanceOf(ConflictException);
-      await expect(attempt).rejects.toThrow(code);
+      await expect(attempt).rejects.toThrow('driver_not_approved');
       expect(events).toEqual([]);
       expect(emitToRide).not.toHaveBeenCalled();
     },

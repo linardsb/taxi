@@ -755,7 +755,7 @@ export async function licenceDriver(db: Db, userId: string): Promise<void> {
       licence: { number: `ATD-${digits(6)}`, ...TEST_LICENCE },
     });
     const approver = await insertUser(db, {
-      phone: `+3712${digits(7)}`,
+      phone: `+3712${digits(11)}`, // 15 digits, the longest E.164 allows
       role: 'admin',
     });
     await carriers.decide(carrier.id, approver.id, {

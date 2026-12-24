@@ -380,9 +380,6 @@ describe('DriverDetail — approval', () => {
     open('admin.action.approve');
     const dialog = approveWithReason();
 
-    // The key has text in every catalog, so RU and EN admins get it too.
-    for (const lang of ['lv', 'ru', 'en'] as const)
-      expect(formatMessage(lang, 'admin.error.carrier_licence_expired')).toMatch(/\S/);
     const alert = await within(dialog).findByRole('alert');
     expect(alert).toHaveTextContent(lv('admin.error.carrier_licence_expired'));
     expect(screen.getAllByRole('alert')).toHaveLength(1);

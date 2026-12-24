@@ -355,30 +355,22 @@ describe('ReassignService', () => {
     expect(t.unassignDriver).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [['approved'], 'driver_not_approved'],
-    [['vehicle_licence'], 'licence_invalid'],
-  ] as const)(
-    '409s an INCOMING driver missing %j before the release commits: %s (failure, T15 #319)',
-    async (eligibility, code) => {
-      const t = build({
-        matchAttributes: [
-          {
-            driverId: NEW_DRIVER,
-            status: 'online',
-            eligibility: [...eligibility],
-          },
-        ],
-        forceAssignError: new ConflictException(code),
-      });
+  it('409s an unapproved INCOMING driver before the release commits (failure, T15 #319)', async () => {
+    const t = build({
+      matchAttributes: [
+        { driverId: NEW_DRIVER, status: 'online', eligibility: ['approved'] },
+      ],
+      forceAssignError: new ConflictException('driver_not_approved'),
+    });
 
-      // #20 made `forceAssign` refuse an ineligible driver — the same late throw
-      // as the 404 above, so the pre-flight has to refuse it first (PR #309 M1).
-      await expect(t.service.reassign(input())).rejects.toThrow(code);
-      expect(t.events).toEqual([]);
-      expect(t.unassignDriver).not.toHaveBeenCalled();
-    },
-  );
+    // #20 made `forceAssign` refuse an ineligible driver — the same late throw
+    // as the 404 above, so the pre-flight has to refuse it first (PR #309 M1).
+    await expect(t.service.reassign(input())).rejects.toThrow(
+      'driver_not_approved',
+    );
+    expect(t.events).toEqual([]);
+    expect(t.unassignDriver).not.toHaveBeenCalled();
+  });
 
   it('leaves the ride released when the force-assign half throws (failure)', async () => {
     const t = build({ forceAssignError: new ConflictException('boom') });

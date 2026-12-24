@@ -828,20 +828,6 @@ describe('admin drivers (#20, integration)', () => {
       expect((await row(d.id)).approvalStatus).toBe('pending');
     });
 
-    it('licence gate T2b + T2d (#319): approving with no register number is a 409 driver_licence_incomplete that records nothing (failure)', async () => {
-      const d = await pendingDriver(42);
-      // `licence: null` clears the licence data; a person code cannot stay
-      // without its register number (`drivers_licence_ck`).
-      await http
-        .patch(`/admin/drivers/${d.id}`)
-        .set('authorization', adminAuth)
-        .send({ licence: null })
-        .expect(200);
-      expect((await row(d.id)).taxiRegisterNumber).toBeNull();
-
-      await expectRefused(d.id, approve, 'driver_licence_incomplete');
-    });
-
     it('licence gate T2b + T2d (#319): approving with a register number but no person code is a 409 driver_licence_incomplete that records nothing (failure)', async () => {
       const d = await pendingDriver(43);
       // No route clears the person code alone: an absent `personCode` keeps

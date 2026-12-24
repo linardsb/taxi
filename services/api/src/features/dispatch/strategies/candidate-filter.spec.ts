@@ -102,34 +102,21 @@ describe('toCandidates', () => {
     expect(found.map((c) => c.driverId)).toEqual([id(2)]);
   });
 
-  it('excludes an unapproved (pending, suspended T13 #319, rejected) driver even when online (edge, #20)', () => {
+  it('licence gate T12 (#319): excludes an online, matching driver who is unapproved or has no licensed car (edge, #20)', () => {
     // The filter checks eligibility itself, so a path that writes `online`
     // without the go-online gate stays harmless.
     const found = toCandidates(
-      [nearby(1, 100), nearby(2, 200), nearby(3, 300), nearby(4, 150)],
+      [nearby(1, 100), nearby(2, 200), nearby(3, 300)],
       [
         attrs(1, { eligibility: ['approved'] }),
-        attrs(2, { eligibility: ['approved'] }),
-        attrs(3),
-        attrs(4, { eligibility: ['approved'] }),
+        attrs(2, { eligibility: ['vehicle_licence'] }),
+        attrs(3), // the control: same attributes, no gap
       ],
       request(),
       DEBT_LIMIT,
     );
 
     expect(found.map((c) => c.driverId)).toEqual([id(3)]);
-  });
-
-  it('licence gate T12 (#319): excludes an approved, online, matching driver whose only gap is vehicle_licence (edge)', () => {
-    const found = toCandidates(
-      [nearby(1, 100), nearby(2, 200)],
-      [attrs(1, { eligibility: ['vehicle_licence'] }), attrs(2)],
-      request(),
-      DEBT_LIMIT,
-    );
-
-    // Driver 2 is the positive control: same attributes, no gap.
-    expect(found.map((c) => c.driverId)).toEqual([id(2)]);
   });
 
   it('yields nothing when childSeat is required and no vehicle has one (failure)', () => {
