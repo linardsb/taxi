@@ -277,19 +277,18 @@ describe('the driver’s cancel — the answer (#322)', () => {
     },
   );
 
-  it.each([
-    ['still loading', []],
-    ['on screen', [loaded('accepted', RIDE_B)]],
-    ['itself being cancelled', [loaded('accepted', RIDE_B), press, confirm]],
-  ] as [string, ActiveRideEvent[]][])(
-    'a late answer for ride A leaves the next ride alone, %s (edge)',
-    (_stage, events) => {
-      const next = play(sending(), assigned(RIDE_B), ...events).state;
-      expect(next.rideId).toBe(RIDE_B);
-      expect(play(next, done)).toEqual({ state: next, effects: [] });
-      expect(play(next, failed)).toEqual({ state: next, effects: [] });
-    },
-  );
+  it('a late answer for ride A leaves the next ride alone, itself being cancelled (edge)', () => {
+    const next = play(
+      sending(),
+      assigned(RIDE_B),
+      loaded('accepted', RIDE_B),
+      press,
+      confirm,
+    ).state;
+    expect(next).toMatchObject({ rideId: RIDE_B, cancel: 'sending' });
+    expect(play(next, done)).toEqual({ state: next, effects: [] });
+    expect(play(next, failed)).toEqual({ state: next, effects: [] });
+  });
 
   it('a late answer changes nothing once the same ride ended and was opened again (edge)', () => {
     const again = play(

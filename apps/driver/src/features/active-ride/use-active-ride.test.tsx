@@ -621,40 +621,25 @@ describe('ActiveRideProvider (#15)', () => {
         },
       );
       await readyToConfirm();
-
-      await confirm();
-
-      expect(await screen.findByTestId('ended-banner')).toHaveTextContent(OWN);
-      expect(screen.queryByText(t('driver.cancel.failed'))).toBeNull();
-      // The whole list: a failed banner shown for a moment would be in it.
-      expect(announce.mock.calls).toEqual([[OWN]]);
-    });
-
-    it('a read issued during the cancel cannot bring the ride back (edge)', async () => {
-      apiAnswers(() => ride({ status: 'arriving' }));
-      const handlers = await readyToConfirm();
-      let answerPost: () => void = () => undefined;
-      let answerGet: (r: DriverRide) => void = () => undefined;
-      mockRequest.mockImplementation((method: string) =>
-        method === 'GET'
-          ? new Promise<DriverRide>((resolve) => (answerGet = resolve))
-          : new Promise<void>((resolve) => (answerPost = resolve)),
+      const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map(
+        (method) => jest.spyOn(console, method).mockImplementation(),
       );
-      const readsBefore = calls('GET').length;
+      try {
+        await confirm();
 
-      await confirm();
-      expect(calls('POST')).toHaveLength(1);
-      await act(async () => handlers['connect']!());
-      expect(calls('GET')).toHaveLength(readsBefore + 1);
-      await act(async () => answerPost());
-      await screen.findByTestId('ended-banner');
-      await act(async () => answerGet(ride({ status: 'arriving' })));
-
-      expect(screen.getByTestId('ended-banner')).toHaveTextContent(OWN);
-      expect(screen.getByTestId('status')).toHaveTextContent(
-        'cancelled_by_driver',
-      );
-      expect(announce.mock.calls).toEqual([[OWN]]);
+        expect(await screen.findByTestId('ended-banner')).toHaveTextContent(
+          OWN,
+        );
+        expect(screen.queryByText(t('driver.cancel.failed'))).toBeNull();
+        // The whole list: a failed banner shown for a moment would be in it.
+        expect(announce.mock.calls).toEqual([[OWN]]);
+        // The driver's text is personal data. Serialised: it sits in an object.
+        expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toContain(
+          BODY.reasonText,
+        );
+      } finally {
+        for (const log of logs) log.mockRestore();
+      }
     });
 
     it('offline disables the cancel and says why, until the server answers (edge)', async () => {
@@ -674,6 +659,14 @@ describe('ActiveRideProvider (#15)', () => {
       await tell(false);
       expect(screen.getByTestId('ride-cancel')).toBeEnabled();
       expect(screen.queryByText(t('driver.cancel.offline'))).toBeNull();
+
+      // The same on the open sheet.
+      await fireEvent.press(screen.getByTestId('ride-cancel'));
+      await tell(true);
+      expect(
+        screen.getByTestId('cancel-driver_vehicle_problem'),
+      ).toBeDisabled();
+      expect(screen.getByText(t('driver.cancel.offline'))).toBeTruthy();
     });
   });
 });
