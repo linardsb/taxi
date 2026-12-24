@@ -279,7 +279,7 @@ export class DispatchRepository {
   async declineOffer(
     offerId: string,
     driverId: string,
-    declineReason: DeclineReasonCode | null,
+    declineReason: DeclineReasonCode,
     tx?: DbTx,
   ): Promise<OfferRef | undefined> {
     const [row] = await (tx ?? this.db)

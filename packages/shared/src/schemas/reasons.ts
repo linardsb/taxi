@@ -12,16 +12,17 @@ import {
   type RideReasonCode,
 } from '../reasons';
 
+/** Matches `rideStatusEventSchema.reason`: a cancel's text also travels on the `ride:status` wire. */
+export const REASON_TEXT_MAX_CHARS = 280;
+
 /**
- * Free text beside a reason code (D4): trimmed, capped at 280, `''` → null.
+ * Free text beside a reason code (D4): trimmed, capped, `''` → null.
  * It lands in an undeletable `ride_events` row, so it is never logged.
- * `max(280)` matches `rideStatusEventSchema.reason` — the text also travels
- * onto the `ride:status` wire.
  */
 const reasonText = z
   .string()
   .trim()
-  .max(280)
+  .max(REASON_TEXT_MAX_CHARS)
   .nullable()
   .default(null)
   .transform((v) => (v === '' ? null : v));
@@ -35,8 +36,8 @@ const needsText = (b: {
 
 /**
  * A bodiless POST with no content-type reaches the pipe as `undefined`, not
- * `{}` (#316 spike S8: express 5 / body-parser 2). The driver app's decline
- * sends exactly that, so treat it as an empty body.
+ * `{}` (#316 spike S8: express 5 / body-parser 2). A rider may still cancel
+ * without a reason (#326), so for a cancel that is an empty body.
  */
 const bodyOrEmpty = (v: unknown): unknown => v ?? {};
 
@@ -45,7 +46,7 @@ const bodyOrEmpty = (v: unknown): unknown => v ?? {};
  * deliberately absent: it comes from the JWT role, the same rule that keeps
  * `riderId` off `rideRequestBodySchema` and `dispatcherId` off the
  * force-assign body. Which codes an actor may send, and whether one is
- * required, is the api's call (dispatcher/admin must send one).
+ * required, is the api's call (driver, dispatcher and admin must send one).
  */
 export const rideCancelSchema = z.preprocess(
   bodyOrEmpty,
@@ -61,19 +62,16 @@ export const rideCancelSchema = z.preprocess(
 );
 export type RideCancel = z.infer<typeof rideCancelSchema>;
 
-/** The `POST /offers/:offerId/decline` body (#316). Optional until the driver picker lands (#322). */
-export const offerDeclineSchema = z.preprocess(
-  bodyOrEmpty,
-  z
-    .object({
-      reasonCode: z.enum(DECLINE_REASONS).nullable().default(null),
-      reasonText,
-    })
-    .refine(needsText, {
-      path: ['reasonText'],
-      message: 'reason_text_required',
-    }),
-);
+/**
+ * The `POST /dispatch/offers/:offerId/decline` body. The reason is required
+ * (MK 541 p. 7.3, #322), so no `bodyOrEmpty`: a decline without one is a 400.
+ */
+export const offerDeclineSchema = z
+  .object({ reasonCode: z.enum(DECLINE_REASONS), reasonText })
+  .refine(needsText, {
+    path: ['reasonText'],
+    message: 'reason_text_required',
+  });
 export type OfferDecline = z.infer<typeof offerDeclineSchema>;
 
 /**

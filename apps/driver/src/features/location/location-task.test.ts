@@ -2,6 +2,7 @@ import * as TaskManager from 'expo-task-manager';
 import { InMemoryFixQueue } from './in-memory-fix-queue';
 import { LOCATION_TASK } from './location-options';
 import { createLocationRuntime } from './location-task';
+import type { DriverSocket } from './socket';
 
 const T0 = 1_800_000_000_000;
 const raw = (offsetMs: number) => ({
@@ -57,9 +58,10 @@ describe('location runtime', () => {
   });
 
   describe('offer-card listeners (#15)', () => {
-    const socket = {} as Parameters<
-      ReturnType<typeof createLocationRuntime>['setSocket']
-    >[0];
+    const socket = {
+      on: jest.fn(),
+      onAny: jest.fn(),
+    } as unknown as DriverSocket;
 
     it('announces every socket change to subscribers, including the detach (expected)', () => {
       const runtime = createLocationRuntime(new InMemoryFixQueue());
@@ -122,6 +124,103 @@ describe('location runtime', () => {
         ([fix]) => (fix as { speedMps: number | null }).speedMps,
       );
       expect(speeds).toEqual([null, null]);
+    });
+  });
+
+  describe('the server is not answering this phone (#322)', () => {
+    function makeSocket() {
+      const handlers: Record<string, () => void> = {};
+      const acks: ((err: Error | null) => void)[] = [];
+      const anyEvent: (() => void)[] = [];
+      const socket = {
+        connected: true,
+        on: (event: string, handler: () => void) => {
+          handlers[event] = handler;
+        },
+        onAny: (handler: () => void) => anyEvent.push(handler),
+        timeout: () => ({
+          emit: (
+            _event: string,
+            _ping: unknown,
+            ack: (err: Error | null) => void,
+          ) => acks.push(ack),
+        }),
+      } as unknown as DriverSocket;
+      const serverSends = () => anyEvent.forEach((handler) => handler());
+      return { socket, handlers, acks, serverSends };
+    }
+
+    it('follows the socket down and up, tells a late subscriber, and an empty slot is not offline (expected)', () => {
+      const runtime = createLocationRuntime(new InMemoryFixQueue());
+      const { socket, handlers } = makeSocket();
+      const onUnreachable = jest.fn();
+      runtime.subscribe({ onUnreachable });
+      runtime.setSocket(socket);
+
+      handlers['disconnect']!();
+      handlers['connect']!();
+      handlers['connect_error']!();
+      const late = jest.fn();
+      runtime.subscribe({ onUnreachable: late });
+      expect(late.mock.calls).toEqual([[true]]);
+      runtime.setSocket(null);
+
+      expect(onUnreachable.mock.calls).toEqual([
+        [true],
+        [false],
+        [true],
+        [false],
+      ]);
+    });
+
+    describe('a ping with no ack in time', () => {
+      beforeEach(() => {
+        jest.useFakeTimers({
+          doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'],
+        });
+      });
+      afterEach(() => {
+        jest.useRealTimers();
+      });
+      const flush = () =>
+        new Promise<void>((resolve) => setImmediate(() => resolve()));
+
+      async function pingInFlight() {
+        const runtime = createLocationRuntime(new InMemoryFixQueue());
+        const { socket, acks, serverSends } = makeSocket();
+        const onUnreachable = jest.fn();
+        runtime.subscribe({ onUnreachable });
+        runtime.setSocket(socket);
+        await runtime.handleLocations([raw(0)]);
+        await flush();
+        expect(acks).toHaveLength(1);
+        const timeOut = () => acks[0]!(new Error());
+        return { runtime, onUnreachable, timeOut, serverSends };
+      }
+
+      it('any event from the server clears it before the next ping is acked (edge)', async () => {
+        const { runtime, onUnreachable, timeOut, serverSends } =
+          await pingInFlight();
+        timeOut();
+        await flush();
+        expect(onUnreachable.mock.calls).toEqual([[true]]);
+
+        serverSends();
+
+        expect(onUnreachable.mock.calls).toEqual([[true], [false]]);
+        runtime.uploader.stop();
+      });
+
+      it('says nothing once the slot was emptied under it (edge)', async () => {
+        const { runtime, onUnreachable, timeOut } = await pingInFlight();
+
+        runtime.setSocket(null);
+        timeOut();
+        await flush();
+
+        expect(onUnreachable).not.toHaveBeenCalled();
+        runtime.uploader.stop();
+      });
     });
   });
 

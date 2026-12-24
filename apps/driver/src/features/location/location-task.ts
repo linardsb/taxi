@@ -27,6 +27,8 @@ export interface RuntimeListener {
   /** The socket slot changed — attach or detach event handlers (#15). */
   onSocket?(socket: DriverSocket | null): void;
   onLatestFix?(fix: LatestFix): void;
+  /** The server stopped, or resumed, answering this phone (#322). */
+  onUnreachable?(unreachable: boolean): void;
 }
 
 export interface LocationRuntime {
@@ -61,15 +63,33 @@ function toLatestFix(raw: RawFix): LatestFix {
  * restarted for a fix has no `_layout` mounted), so it queues to sqlite and
  * kicks; with no socket set, the kick returns and the queue waits for the
  * next app open.
+ *
+ * It also owns "the server is not answering this phone" (#322): true when the
+ * socket drops or cannot connect, or a ping gets no ack in time; false on a
+ * connect, any ack or any event from the server (the uploader may still be in
+ * its backoff when an offer arrives), and with no socket, where nothing is
+ * known. Not `pillFrom`'s question: that is the age of the last accepted
+ * position, which a lost GPS signal makes old on a working connection.
  */
 export function createLocationRuntime(queue: FixQueue): LocationRuntime {
   let socket: DriverSocket | null = null;
   let lastEnqueuedTs: number | null = null;
+  let unreachable = false;
   const listeners = new Set<RuntimeListener>();
+  const setUnreachable = (next: boolean) => {
+    if (next === unreachable) return;
+    unreachable = next;
+    listeners.forEach((l) => l.onUnreachable?.(next));
+  };
 
   const uploader = new FixUploader(queue, () => socket, {
     onServerOffline: () => listeners.forEach((l) => l.onServerOffline?.()),
     onProgress: (stats) => listeners.forEach((l) => l.onProgress?.(stats)),
+    // A ping can outlive its socket by the ack timeout; its fate then says
+    // nothing about the empty slot, and no later ack would clear the flag.
+    onAnswered: (answered) => {
+      if (socket) setUnreachable(!answered);
+    },
     now: () => Date.now(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   });
@@ -79,6 +99,11 @@ export function createLocationRuntime(queue: FixQueue): LocationRuntime {
     uploader,
     setSocket: (next) => {
       socket = next;
+      setUnreachable(false);
+      next?.on('connect', () => setUnreachable(false));
+      next?.onAny(() => setUnreachable(false));
+      next?.on('disconnect', () => setUnreachable(true));
+      next?.on('connect_error', () => setUnreachable(true));
       listeners.forEach((l) => l.onSocket?.(next));
     },
     getSocket: () => socket,
@@ -87,6 +112,7 @@ export function createLocationRuntime(queue: FixQueue): LocationRuntime {
       // A listener that mounts after presence connected must not wait for the
       // next reconnect to learn the socket exists.
       if (socket) listener.onSocket?.(socket);
+      if (unreachable) listener.onUnreachable?.(true);
       return () => {
         listeners.delete(listener);
       };

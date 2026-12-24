@@ -1,6 +1,6 @@
 import type { lvReasons } from './lv-reasons';
 
-/** Russian reason labels and console cancel picker strings (#316) — see `lv-reasons.ts`. */
+/** Russian reason labels and console cancel picker and driver decline sheet strings (#316, #322) — see `lv-reasons.ts`. */
 export const ruReasons = {
   'reason.rider_changed_plans': 'Изменились планы',
   'reason.rider_wait_too_long': 'Слишком долго ждать',
@@ -49,4 +49,11 @@ export const ruReasons = {
   'console.assign_error_cancel_reason_required': 'Для отмены нужна причина',
   'console.assign_error_cancel_reason_not_allowed':
     'Эту причину нельзя использовать',
+  'driver.decline.title': 'Почему вы отказываетесь?',
+  'driver.decline.note_label': 'Причина, без имён и номеров телефона',
+  'driver.decline.note_required': 'Напишите короткую причину',
+  'driver.decline.send': 'Отправить отказ',
+  'driver.decline.back': 'Вернуться к предложению',
+  'driver.decline.failed': 'Не удалось подтвердить отказ. Попробуйте ещё раз.',
+  'driver.decline.offline': 'Нет связи — отклонить нельзя.',
 } as const satisfies Record<keyof typeof lvReasons, string>;

@@ -1,5 +1,12 @@
+import {
+  HttpException,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { InvalidRideTransitionError, type RideStatus } from '@taxi/shared';
 import type { Db } from '@taxi/db';
+import { DrizzleQueryError } from 'drizzle-orm';
+import { inspect } from 'node:util';
 import type { RideNotificationsService } from '../notifications';
 import type { RealtimeService } from '../realtime';
 import { RideTransitionService, type DbTx } from './ride-transition.service';
@@ -69,6 +76,8 @@ function build(rows: unknown[] = [rideRow('offered')]) {
 const ACTOR = { kind: 'driver', id: RIDER_ID } as const;
 
 describe('RideTransitionService', () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it('appends one status event with the actor on a matched UPDATE (expected, #316)', async () => {
     const { service, insertValues, tx } = build([rideRow('accepted')]);
 
@@ -93,6 +102,38 @@ describe('RideTransitionService', () => {
     await service.transitionInTx(tx, RIDE_ID, 'offered', 'accepted', ACTOR);
 
     expect(insertValues).not.toHaveBeenCalled();
+  });
+
+  it('keeps the reason text out of the log and the error when the event insert fails (failure, #322)', async () => {
+    const text = 'riepa, zvaniet 26123456';
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const { service, insertValues, tx } = build([rideRow('requested')]);
+    const pg = Object.assign(new Error('value too long'), { code: '22001' });
+    const queryError = new DrizzleQueryError('insert …', [text], pg);
+    // The premise: drizzle's own message carries the params.
+    expect(queryError.message).toContain(text);
+    insertValues.mockRejectedValue(queryError);
+
+    const thrown: unknown = await service
+      .transitionInTx(tx, RIDE_ID, 'offered', 'requested', {
+        ...ACTOR,
+        reasonCode: 'decline_other',
+        reasonText: text,
+      })
+      .catch((e: unknown) => e);
+
+    expect(thrown).toBeInstanceOf(InternalServerErrorException);
+    expect((thrown as HttpException).cause).toBeUndefined();
+    expect(inspect(thrown)).not.toContain(text);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'ride.transition.event_write_failed',
+        rideId: RIDE_ID,
+        reason: 'query_failed:22001',
+      }),
+    );
+    expect(inspect(error.mock.calls, { depth: null })).not.toContain(text);
   });
 
   it('updates and emits ride:status with the previous status (expected)', async () => {

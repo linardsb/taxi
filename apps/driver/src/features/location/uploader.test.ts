@@ -18,6 +18,7 @@ function build(outcomes: EmitOutcome[], socketUp = true) {
   let now = T0;
   const hooks: UploaderHooks = {
     onServerOffline: jest.fn(),
+    onAnswered: jest.fn(),
     onProgress: jest.fn(),
     now: () => now,
     sleep: jest.fn((ms: number) => {
@@ -70,6 +71,24 @@ describe('FixUploader', () => {
     expect(await queue.count()).toBe(0);
   });
 
+  it('reports a timeout as unanswered and any ack, even a refusal, as answered (#322, edge)', async () => {
+    const { queue, uploader, hooks } = build([
+      'timeout',
+      { accepted: false, reason: 'store_unavailable' },
+    ]);
+    await queue.enqueue([fix(1)]);
+
+    uploader.kick();
+    await settle();
+
+    // Third call: the script has run out, so the fix is finally accepted.
+    expect(jest.mocked(hooks.onAnswered).mock.calls).toEqual([
+      [false],
+      [true],
+      [true],
+    ]);
+  });
+
   it('stops on not_online with the row still queued and tells presence (failure)', async () => {
     const { queue, uploader, hooks, emit } = build([
       { accepted: false, reason: 'not_online' },
@@ -108,6 +127,7 @@ describe('FixUploader', () => {
     const emit = jest.fn(() => gate);
     const hooks: UploaderHooks = {
       onServerOffline: jest.fn(),
+      onAnswered: jest.fn(),
       onProgress: jest.fn(),
       now: () => T0,
       sleep: () => Promise.resolve(),

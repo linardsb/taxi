@@ -415,11 +415,15 @@ describe('DispatchService', () => {
   });
 
   describe('decline', () => {
-    const NO_REASON = { reasonCode: null, reasonText: null };
+    const REASON = {
+      reasonCode: 'decline_other',
+      reasonText: 'riepa, zvaniet 26123456',
+    } as const;
+
     it('sends no ride:offer_revoked to the decliner (expected)', async () => {
       const { service, emitToDriver, transition } = build();
 
-      await service.decline(DRIVER_ID, OFFER_ID, NO_REASON);
+      await service.decline(DRIVER_ID, OFFER_ID, REASON);
 
       // None of `expired | taken | cancelled` describes "you declined this
       // yourself"; `cancelled` would read as the RIDER cancelling.
@@ -427,9 +431,24 @@ describe('DispatchService', () => {
       expect(transition).toHaveBeenCalledWith(RIDE_ID, 'offered', 'requested', {
         kind: 'driver',
         id: DRIVER_ID,
-        reasonCode: null,
-        reasonText: null,
+        ...REASON,
       });
+    });
+
+    it('keeps the reason text off the ride:status wire and out of every log (edge, #322)', async () => {
+      const spies = (['log', 'warn', 'error', 'debug'] as const).map((level) =>
+        jest.spyOn(Logger.prototype, level).mockImplementation(),
+      );
+      const { service, transition } = build();
+
+      await service.decline(DRIVER_ID, OFFER_ID, REASON);
+
+      // A fifth argument is `ride:status`'s `reason`, which the rider receives.
+      expect(transition.mock.calls).toHaveLength(1);
+      expect(transition.mock.calls[0]).toHaveLength(4);
+      const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
+      expect(logged).toContain('dispatch.offer.declined');
+      expect(logged).not.toContain(REASON.reasonText);
     });
 
     it('409s on a double-tapped decline (failure)', async () => {
@@ -437,7 +456,7 @@ describe('DispatchService', () => {
       (offers.declineOffer as jest.Mock).mockResolvedValue(undefined);
 
       await expect(
-        service.decline(DRIVER_ID, OFFER_ID, NO_REASON),
+        service.decline(DRIVER_ID, OFFER_ID, REASON),
       ).rejects.toBeInstanceOf(ConflictException);
     });
 
@@ -447,7 +466,7 @@ describe('DispatchService', () => {
         offerRef({ status: 'declined', source: 'geozone_queue' }),
       );
 
-      await service.decline(DRIVER_ID, OFFER_ID, NO_REASON);
+      await service.decline(DRIVER_ID, OFFER_ID, REASON);
 
       // Everyone behind the demoted driver moved up one; the whole zone hears
       // its new ranks, not only the driver who declined.
@@ -457,7 +476,7 @@ describe('DispatchService', () => {
     it('does not broadcast for an auto-match decline — no queue moved (#15, edge)', async () => {
       const { service, broadcast } = build({ geozoneId: CITY });
 
-      await service.decline(DRIVER_ID, OFFER_ID, NO_REASON); // offerRef() is auto_match
+      await service.decline(DRIVER_ID, OFFER_ID, REASON); // offerRef() is auto_match
 
       expect(broadcast).not.toHaveBeenCalled();
     });

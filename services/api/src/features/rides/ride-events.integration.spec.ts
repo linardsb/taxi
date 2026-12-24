@@ -478,32 +478,62 @@ describe('ride events (integration, #316)', () => {
     });
   });
 
-  it('accepts a decline with no body at all and stores null reasons (edge)', async () => {
+  it('refuses a decline without a reason and leaves the offer pending (failure, #322)', async () => {
     const d = await onlineDriver(4, near(CENTRE_PICKUP.location, 0.001, 0));
     const r = await rider(57);
     const ride = await book(r.auth);
     await offerTo(ride);
     const offer = await pendingOffer(ride.id);
+    const before = (await eventsFor(ride.id)).length;
 
-    // No `.send()`: no body and no content-type. `.send({})` takes a
-    // different parser path and would pass without the preprocess.
+    const decline = () =>
+      http
+        .post(`/dispatch/offers/${offer!.id}/decline`)
+        .set('authorization', d.auth);
+    // No `.send()`: no body and no content-type reaches the pipe as
+    // `undefined`; `.send({})` takes a different parser path.
+    const bodiless = await decline();
+    const textless = await decline().send({ reasonCode: 'decline_other' });
+
+    for (const res of [bodiless, textless]) {
+      expect(res.status).toBe(400);
+      expect((res.body as { message: string }).message).toBe(
+        'validation_failed',
+      );
+    }
+    expect((await pendingOffer(ride.id))?.id).toBe(offer!.id);
+    expect((await rideRow(ride.id)).status).toBe('offered');
+    expect(await eventsFor(ride.id)).toHaveLength(before);
+  });
+
+  it('stores an "other" decline with its text trimmed on the ride event (edge, #322)', async () => {
+    const d = await onlineDriver(12, near(CENTRE_PICKUP.location, 0.001, 0));
+    const r = await rider(69);
+    const ride = await book(r.auth);
+    await offerTo(ride);
+    const offer = await pendingOffer(ride.id);
+
     await http
       .post(`/dispatch/offers/${offer!.id}/decline`)
       .set('authorization', d.auth)
+      .send({ reasonCode: 'decline_other', reasonText: '  riepa  ' })
       .expect(201);
 
     const [row] = await ctx.db
       .select()
       .from(rideOffers)
       .where(eq(rideOffers.id, offer!.id));
-    expect(row!.status).toBe('declined');
-    expect(row!.declineReason).toBeNull();
-    expect(row!.respondedAt).not.toBeNull();
-
+    expect(row).toMatchObject({
+      status: 'declined',
+      declineReason: 'decline_other',
+    });
     const last = (await eventsFor(ride.id)).at(-1)!;
     expect(shape(last)).toBe('status:offered>requested:driver');
-    expect(last.reasonCode).toBeNull();
-    expect(last.reasonText).toBeNull();
+    expect(last).toMatchObject({
+      actorId: d.id,
+      reasonCode: 'decline_other',
+      reasonText: 'riepa',
+    });
   });
 
   it('records an expired offer as a system transition back to requested (edge)', async () => {
