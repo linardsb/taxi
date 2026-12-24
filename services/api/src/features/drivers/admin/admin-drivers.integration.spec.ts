@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { approvalDecisions, drivers, rideOffers, rides } from '@taxi/db';
+import { approvalDecisions, drivers, rideOffers, rides, users } from '@taxi/db';
 import {
   adminDriverDetailSchema,
   adminDriverSummarySchema,
@@ -177,6 +177,16 @@ describe('admin drivers (#20, integration)', () => {
       .from(approvalDecisions)
       .where(eq(approvalDecisions.driverId, driverId))
       .orderBy(asc(approvalDecisions.seq));
+
+  /** The decisions in an admin detail response, as the client parses them. */
+  const historyIn = (res: request.Response) =>
+    adminDriverDetailSchema.parse(res.body).decisions;
+
+  const getDetail = (id: string) =>
+    http
+      .get(`/admin/drivers/${id}`)
+      .set('authorization', adminAuth)
+      .expect(200);
 
   /** The database's own clock, so `decided_at` is compared on one clock. */
   const dbNow = async () =>
@@ -763,5 +773,100 @@ describe('admin drivers (#20, integration)', () => {
     expect(messageOf(await goOnline(d.auth).expect(409))).toBe(
       'driver_not_approved',
     );
+  });
+
+  it('H3: PUT, PATCH and GET each carry the one decision about this driver, and no other driver’s (expected)', async () => {
+    const other = await pendingDriver(36);
+    await approve(other.id).expect(200);
+    expect(await decisionsOf(other.id)).toHaveLength(1);
+    const d = await pendingDriver(37);
+
+    const put = await approve(d.id).expect(200);
+    const patched = await http
+      .patch(`/admin/drivers/${d.id}`)
+      .set('authorization', adminAuth)
+      .send({ isFemale: true })
+      .expect(200);
+    const got = await getDetail(d.id);
+
+    const [stored] = await decisionsOf(d.id);
+    const expected = [
+      {
+        id: stored!.id,
+        decision: 'approve',
+        reasonCode: 'approve_checks_passed',
+        reasonText: null,
+        // The shared admin has no display name.
+        actorName: null,
+        decidedAt: stored!.decidedAt,
+      },
+    ];
+    expect(historyIn(put)).toEqual(expected);
+    expect(historyIn(patched)).toEqual(expected);
+    expect(historyIn(got)).toEqual(expected);
+  });
+
+  it('H4: lists approve, suspend and reinstate newest first, the note on its own entry (expected)', async () => {
+    const d = await pendingDriver(38);
+    await approve(d.id).expect(200);
+    await decide(
+      d.id,
+      'suspend',
+      'suspend_safety_concern',
+      adminAuth,
+      'Sūdzība',
+    ).expect(200);
+    await reinstate(d.id).expect(200);
+
+    const history = historyIn(await getDetail(d.id));
+    expect(history.map((x) => [x.decision, x.reasonText])).toEqual([
+      ['reinstate', null],
+      ['suspend', 'Sūdzība'],
+      ['approve', null],
+    ]);
+  });
+
+  it('H5: orders by seq, not by time — the last row written is first though its time is oldest (edge)', async () => {
+    const d = await pendingDriver(39);
+    await approve(d.id).expect(200);
+    const decidedAt = new Date('2020-01-01T00:00:00Z');
+    await ctx.db.insert(approvalDecisions).values({
+      driverId: d.id,
+      decision: 'suspend',
+      reasonCode: 'suspend_safety_concern',
+      actorId: adminId,
+      decidedAt,
+    });
+
+    const history = historyIn(await getDetail(d.id));
+    expect(history.map((x) => x.decision)).toEqual(['suspend', 'approve']);
+    expect(history[0]!.decidedAt).toEqual(decidedAt);
+  });
+
+  it('H6: names the admin who decided (expected)', async () => {
+    const d = await pendingDriver(40);
+    const dina = await insertUser(ctx.db, { phone: p(41), role: 'admin' });
+    await ctx.db
+      .update(users)
+      .set({ displayName: 'Dina Ozola' })
+      .where(eq(users.id, dina.id));
+    const dinaAuth = `Bearer ${(await tokens.issue({ id: dina.id, role: 'admin' })).accessToken}`;
+
+    const res = await decide(
+      d.id,
+      'approve',
+      'approve_checks_passed',
+      dinaAuth,
+    ).expect(200);
+    expect(historyIn(res)[0]?.actorName).toBe('Dina Ozola');
+  });
+
+  it('H7: a driver approved before decisions were recorded has an empty history (edge)', async () => {
+    const d = await pendingDriver(42);
+    await approveDriver(ctx.db, d.id);
+
+    const detail = adminDriverDetailSchema.parse((await getDetail(d.id)).body);
+    expect(detail.approvalStatus).toBe('approved');
+    expect(detail.decisions).toEqual([]);
   });
 });
