@@ -340,6 +340,19 @@ describe('declining with a reason (#322)', () => {
     expect(router.replace).not.toHaveBeenCalled();
   });
 
+  it('[Atpakaļ pie piedāvājuma] returns to the card, still open to accept (edge)', async () => {
+    await showCard();
+    await pressDecline();
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: t('driver.decline.back') }),
+    );
+
+    expect(screen.queryByText(t('driver.decline.title'))).toBeNull();
+    expect(screen.getByTestId('offer-accept')).toBeEnabled();
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
   it('decline does nothing while the server is not answering, and opens once it is (edge)', async () => {
     await showCard();
 

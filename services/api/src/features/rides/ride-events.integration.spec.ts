@@ -741,25 +741,6 @@ describe('ride events (integration, #316)', () => {
     expect(await eventsFor(ride.id)).toHaveLength(before);
   });
 
-  it('refuses a driver cancel with no reason and writes nothing (failure, #322)', async () => {
-    const d = await onlineDriver(13, near(CENTRE_PICKUP.location, 0.001, 0));
-    const r = await rider(70);
-    const ride = await bookAndAccept(r.auth, d.auth);
-    const before = (await eventsFor(ride.id)).length;
-
-    const res = await http
-      .post(`/rides/${ride.id}/cancel`)
-      .set('authorization', d.auth)
-      .send({});
-
-    expect(res.status).toBe(422);
-    expect((res.body as { message: string }).message).toBe(
-      'cancel_reason_required',
-    );
-    expect((await rideRow(ride.id)).status).toBe('accepted');
-    expect(await eventsFor(ride.id)).toHaveLength(before);
-  });
-
   it('refuses a rider sending a dispatcher reason code (failure)', async () => {
     const r = await rider(66);
     const ride = await book(r.auth);

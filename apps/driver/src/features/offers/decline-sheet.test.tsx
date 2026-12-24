@@ -86,6 +86,36 @@ describe('DeclineSheet (#322)', () => {
     ]);
   });
 
+  it('the keyboard’s own key sends, and refuses a blank text like the button (failure)', async () => {
+    const onSubmit = jest.fn();
+    await render(sheet({ onSubmit }));
+    await fireEvent.press(button(t('reason.decline_other')));
+
+    await fireEvent(note(), 'submitEditing');
+    expect(screen.getByText(t('driver.decline.note_required'))).toBeTruthy();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(note(), 'riepa');
+    await fireEvent(note(), 'submitEditing');
+    expect(onSubmit.mock.calls).toEqual([
+      [{ reasonCode: 'decline_other', reasonText: 'riepa' }],
+    ]);
+  });
+
+  it('the other reasons make room for the keyboard and come back on a second tap (edge)', async () => {
+    const other = t('reason.decline_other');
+    const shown = () =>
+      REASONS.filter((name) => screen.queryByRole('button', { name }));
+    await render(sheet());
+
+    await fireEvent.press(button(other));
+    expect(shown()).toEqual([other]);
+
+    await fireEvent.press(button(other));
+    expect(shown()).toEqual(REASONS);
+    expect(screen.queryByLabelText(t('driver.decline.note_label'))).toBeNull();
+  });
+
   it.each([
     ['the server is not answering', { unreachable: true }, true],
     ['a decline is being sent', { busy: true }, false],
@@ -93,14 +123,14 @@ describe('DeclineSheet (#322)', () => {
     'nothing can be sent while %s (edge)',
     async (_when, blocked, offlineShown) => {
       const onSubmit = jest.fn();
-      const view = await render(sheet({ onSubmit }));
+      const view = await render(sheet({ onSubmit, ...blocked }));
+      for (const name of REASONS) await fireEvent.press(button(name));
+
+      await view.rerender(sheet({ onSubmit }));
       await fireEvent.press(button(t('reason.decline_other')));
       await fireEvent.changeText(note(), 'riepa');
-
       await view.rerender(sheet({ onSubmit, ...blocked }));
-      for (const name of [...REASONS, t('driver.decline.send')]) {
-        await fireEvent.press(button(name));
-      }
+      await fireEvent.press(button(t('driver.decline.send')));
 
       expect(onSubmit).not.toHaveBeenCalled();
       expect(screen.queryAllByText(t('driver.decline.offline'))).toHaveLength(

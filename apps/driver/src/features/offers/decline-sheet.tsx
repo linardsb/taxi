@@ -20,6 +20,11 @@ import { useT } from '@/features/i18n';
  * on tap; «cits» asks for text first. Nothing is preselected, and
  * `offerDeclineSchema` alone decides what may be sent.
  *
+ * The text field brings up the keyboard, which covers the lower part of the
+ * screen. So while it is open the other reasons are hidden, which moves the
+ * field and [send] up, and the keyboard's own key sends too. Tapping «cits»
+ * again brings the reasons back.
+ *
  * The seconds stay out of the accessibility tree, as on the card (#279): time
  * left is announced once, when the offer arrives.
  */
@@ -66,14 +71,14 @@ export function DeclineSheet({
     if (parsed.success) onSubmit(parsed.data);
     else setNoteMissing(true);
   };
+  const noteOpen = chosen !== null && reasonNeedsText(chosen);
   const choose = (code: DeclineReasonCode) => {
-    setChosen(code);
+    setChosen(noteOpen ? null : code);
     if (!reasonNeedsText(code)) submit(code, null);
   };
 
   const disabled = busy || unreachable;
   const offlineHint = unreachable ? t('driver.decline.offline') : undefined;
-  const noteOpen = chosen !== null && reasonNeedsText(chosen);
 
   return (
     <Screen>
@@ -100,7 +105,7 @@ export function DeclineSheet({
           {t('driver.decline.offline')}
         </Text>
       ) : null}
-      {DECLINE_REASONS.map((code) => (
+      {(noteOpen ? [chosen] : DECLINE_REASONS).map((code) => (
         <Button
           key={code}
           variant="secondary"
@@ -126,6 +131,9 @@ export function DeclineSheet({
             maxLength={REASON_TEXT_MAX_CHARS}
             editable={!busy}
             autoFocus
+            returnKeyType="send"
+            submitBehavior="submit"
+            onSubmitEditing={() => submit(chosen, note)}
             testID="decline-note"
           />
           <Button

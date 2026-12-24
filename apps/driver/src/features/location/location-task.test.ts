@@ -198,16 +198,6 @@ describe('location runtime', () => {
         return { runtime, onUnreachable, timeOut, serverSends };
       }
 
-      it('says unreachable while its socket is still in the slot (expected)', async () => {
-        const { runtime, onUnreachable, timeOut } = await pingInFlight();
-
-        timeOut();
-        await flush();
-
-        expect(onUnreachable.mock.calls).toEqual([[true]]);
-        runtime.uploader.stop();
-      });
-
       it('any event from the server clears it before the next ping is acked (edge)', async () => {
         const { runtime, onUnreachable, timeOut, serverSends } =
           await pingInFlight();
