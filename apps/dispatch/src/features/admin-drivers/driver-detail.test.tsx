@@ -1,4 +1,4 @@
-import { formatMessage, type MessageKey } from '@taxi/shared';
+import { APPROVAL_REASON_LABEL_KEYS, formatMessage, type MessageKey } from '@taxi/shared';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DriverDetail } from './driver-detail';
@@ -39,6 +39,24 @@ const loaded = async () => {
 
 const lastBody = (method: string) =>
   calls().filter(([m]) => m === method).at(-1)?.[2];
+
+const dialogOf = (title: MessageKey) =>
+  screen.getByRole('dialog', { name: formatMessage('lv', title, { name: 'Jānis Ozols' }) });
+/** Focus first (jsdom's click does not move focus), so the dialog captures its opener. */
+const open = (verb: MessageKey) => {
+  const button = screen.getByRole('button', { name: lv(verb) });
+  button.focus();
+  fireEvent.click(button);
+  return button;
+};
+const approveWithReason = () => {
+  const dialog = dialogOf('admin.decision.title_approve');
+  fireEvent.change(within(dialog).getByLabelText(lv('admin.decision.reason')), {
+    target: { value: 'approve_checks_passed' },
+  });
+  fireEvent.click(within(dialog).getByRole('button', { name: lv('admin.action.approve') }));
+  return dialog;
+};
 
 describe('DriverDetail — profile', () => {
   it('clears the commission override with «platform base» (edge)', async () => {
@@ -222,23 +240,6 @@ describe('DriverDetail — approval', () => {
       level: 2,
       name: `${lv('admin.driver.approval')}: ${lv(status)}`,
     });
-  const dialogOf = (title: MessageKey) =>
-    screen.getByRole('dialog', { name: formatMessage('lv', title, { name: 'Jānis Ozols' }) });
-  /** Focus first (jsdom's click does not move focus), so the dialog captures its opener. */
-  const open = (verb: MessageKey) => {
-    const button = screen.getByRole('button', { name: lv(verb) });
-    button.focus();
-    fireEvent.click(button);
-    return button;
-  };
-  const approveWithReason = () => {
-    const dialog = dialogOf('admin.decision.title_approve');
-    fireEvent.change(within(dialog).getByLabelText(lv('admin.decision.reason')), {
-      target: { value: 'approve_checks_passed' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: lv('admin.action.approve') }));
-    return dialog;
-  };
 
   it('offers an approved driver only suspend and reject (expected)', async () => {
     // T24
@@ -399,6 +400,191 @@ describe('DriverDetail — approval', () => {
       }),
     ).toBeInTheDocument();
     expect(calls().filter(([m]) => m === 'PUT')).toHaveLength(2);
+  });
+});
+
+describe('DriverDetail — decision history', () => {
+  const entry = (n: number, overrides: Record<string, unknown> = {}) => ({
+    id: `f0000000-0000-4000-8000-00000000000${n}`,
+    decision: 'approve',
+    reasonCode: 'approve_checks_passed',
+    reasonText: null,
+    actorName: 'Dina Ozola',
+    decidedAt: '2026-12-20T10:05:00.000Z',
+    ...overrides,
+  });
+  const byName = { name: lv('admin.history.title') };
+  const historyList = () => screen.getByRole('list', byName);
+  const items = () => within(historyList()).getAllByRole('listitem');
+  const expectNoHistory = () => {
+    expect(screen.queryByRole('list', byName)).toBeNull();
+    expect(screen.queryByRole('heading', byName)).toBeNull();
+  };
+
+  it('H8: shows what was decided, why, by whom and when in Riga time, in that order (expected)', async () => {
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ decisions: [entry(1)] }) },
+    ]);
+    await loaded();
+
+    expect(items()).toHaveLength(1);
+    // Exactly these four: no empty line for the missing note.
+    expect(Array.from(items()[0]!.children).map((part) => part.textContent)).toEqual([
+      lv('admin.history.decision_approve'),
+      lv(APPROVAL_REASON_LABEL_KEYS.approve_checks_passed),
+      'Dina Ozola',
+      '20.12.26 12:05',
+    ]);
+    const time = within(items()[0]!).getByText('20.12.26 12:05');
+    expect(time.tagName).toBe('TIME');
+    expect(time).toHaveAttribute('datetime', '2026-12-20T10:05:00.000Z');
+  });
+
+  it('H9: a decision made here tops the list, below the buttons, without a refetch (expected)', async () => {
+    const older = entry(1, {
+      decision: 'reject',
+      reasonCode: 'reject_documents_missing',
+    });
+    routeFetch([
+      {
+        path: `/admin/drivers/${DRIVER_A}`,
+        body: detail({ approvalStatus: 'rejected', decisions: [older] }),
+      },
+      {
+        method: 'PUT',
+        path: '/approval',
+        body: detail({ approvalStatus: 'approved', decisions: [entry(2), older] }),
+      },
+    ]);
+    await loaded();
+    expect(items()).toHaveLength(1);
+
+    open('admin.action.approve');
+    approveWithReason();
+
+    // Shown only once the decision has settled, so a refetch would be counted.
+    await screen.findByText(lv('admin.saved'));
+    expect(items()).toHaveLength(2);
+    expect(items()[0]).toHaveTextContent(lv('admin.history.decision_approve'));
+    expect(items()[1]).toHaveTextContent(lv('admin.history.decision_reject'));
+    expect(calls().filter(([m]) => m === 'GET')).toHaveLength(1);
+    for (const verb of ['admin.action.suspend', 'admin.action.reject'] as const) {
+      const button = screen.getByRole('button', { name: lv(verb) });
+      expect(
+        button.compareDocumentPosition(historyList()) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it('H10: keeps the order the api sent, whatever the times say, and shows the note (edge)', async () => {
+    routeFetch([
+      {
+        path: `/admin/drivers/${DRIVER_A}`,
+        body: detail({
+          approvalStatus: 'approved',
+          decisions: [
+            entry(2, {
+              decision: 'reinstate',
+              reasonCode: 'reinstate_issue_resolved',
+              decidedAt: '2026-12-20T09:00:00.000Z',
+            }),
+            entry(1, {
+              decision: 'suspend',
+              reasonCode: 'suspend_safety_concern',
+              reasonText: 'Sūdzība',
+              decidedAt: '2026-12-20T10:00:00.000Z',
+            }),
+          ],
+        }),
+      },
+    ]);
+    await loaded();
+
+    expect(items()).toHaveLength(2);
+    expect(items()[0]).toHaveTextContent(lv('admin.history.decision_reinstate'));
+    expect(items()[0]).not.toHaveTextContent('Sūdzība');
+    expect(items()[1]).toHaveTextContent(lv('admin.history.decision_suspend'));
+    expect(within(items()[1]!).getByText('Sūdzība')).toBeInTheDocument();
+  });
+
+  it('H11: says so when no decision is recorded, with no list (edge)', async () => {
+    routeFetch([
+      {
+        path: `/admin/drivers/${DRIVER_A}`,
+        body: detail({ approvalStatus: 'approved', decisions: [] }),
+      },
+    ]);
+    await loaded();
+
+    expect(screen.getByText(lv('admin.history.empty'))).toBeInTheDocument();
+    expect(screen.queryByRole('list', byName)).toBeNull();
+  });
+
+  it('H12: says the admin has no name rather than leaving a gap (edge)', async () => {
+    routeFetch([
+      {
+        path: `/admin/drivers/${DRIVER_A}`,
+        body: detail({ decisions: [entry(1, { actorName: null })] }),
+      },
+    ]);
+    await loaded();
+
+    expect(
+      within(items()[0]!).getByText(lv('admin.history.no_actor_name')),
+    ).toBeInTheDocument();
+  });
+
+  it('H13: shows no history while the driver is loading (edge)', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ decisions: [entry(1)] }), gate },
+    ]);
+    render(<DriverDetail id={DRIVER_A} backHref="/admin/drivers?approval=pending" />);
+
+    expect(screen.getByText(lv('console.loading'))).toBeInTheDocument();
+    expectNoHistory();
+
+    release();
+    expect(await screen.findByRole('list', byName)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a 500', { status: 500 }, 'admin.error.generic'],
+    ['no network', { offline: true }, 'admin.error.offline'],
+  ] as const)(
+    'H14: a load that fails with %s alerts and shows no history (failure)',
+    async (_label, answer, key) => {
+      routeFetch([{ path: `/admin/drivers/${DRIVER_A}`, ...answer }]);
+      render(<DriverDetail id={DRIVER_A} backHref="/admin/drivers?approval=pending" />);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(lv(key));
+      expectNoHistory();
+    },
+  );
+
+  it('H15: a refetch that fails after a refused decision takes the old history away (failure)', async () => {
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ decisions: [entry(1)] }) },
+      {
+        method: 'PUT',
+        path: '/approval',
+        status: 409,
+        body: { message: 'decision_not_allowed', statusCode: 409 },
+      },
+      { path: `/admin/drivers/${DRIVER_A}`, offline: true },
+    ]);
+    await loaded();
+    expect(historyList()).toBeInTheDocument();
+
+    open('admin.action.approve');
+    approveWithReason();
+
+    // By text: the dialog's own alert may come first.
+    expect(await screen.findByText(lv('admin.error.offline'))).toBeInTheDocument();
+    expectNoHistory();
   });
 });
 

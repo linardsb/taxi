@@ -84,5 +84,13 @@ export const enAdmin = {
   'admin.decision.note_placeholder': 'No person code or phone number',
   'admin.decision.note_required': "The 'other' reason needs a note",
   'admin.decision.keep': 'Back',
+  'admin.history.title': 'Decision history',
+  'admin.history.empty': 'No decisions recorded yet',
+  'admin.history.no_actor_name': 'Admin without a name',
+  'admin.history.decision_approve': 'Approved',
+  'admin.history.decision_reject': 'Rejected',
+  'admin.history.decision_suspend': 'Suspended',
+  'admin.history.decision_reinstate': 'Reinstated',
+  'admin.history.decision_review_requested': 'Review requested',
   'admin.error.generic': 'Something went wrong. Please try again.',
 } as const satisfies Record<keyof typeof lvAdmin, string>;

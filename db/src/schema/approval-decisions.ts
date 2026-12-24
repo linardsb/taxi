@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   check,
+  index,
   pgTable,
   text,
   timestamp,
@@ -21,7 +22,8 @@ import { vehicles } from './vehicles';
  * (migration 0025): a protected record.
  *
  * Order by `seq`, never by `decided_at`. The note (`reason_text`) is never
- * logged. No read index yet: the driver-history member adds `(driver_id, seq)`.
+ * logged. `approval_decisions_driver_seq_idx` serves the one reader,
+ * `listDriverDecisions`.
  */
 export const approvalDecisions = pgTable(
   'approval_decisions',
@@ -61,5 +63,6 @@ export const approvalDecisions = pgTable(
       'approval_decisions_reason_text_ck',
       sql`${t.reasonText} IS NULL OR char_length(${t.reasonText}) <= 280`,
     ),
+    index('approval_decisions_driver_seq_idx').on(t.driverId, t.seq),
   ],
 );

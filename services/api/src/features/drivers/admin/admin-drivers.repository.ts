@@ -4,6 +4,7 @@ import {
   ACTIVE_DRIVER_RIDE_STATUSES,
   driverApprovalMove,
   readDisplayName,
+  type AdminDriverDecision,
   type AdminDriverLicence,
   type AdminDriverSummary,
   type AdminDriverUpdate,
@@ -17,7 +18,10 @@ import {
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../../../common/db/db.module';
 import { violatesConstraint } from '../../../common/db/pg-error';
-import { insertApprovalDecision } from '../../approval-decisions';
+import {
+  insertApprovalDecision,
+  listDriverDecisions,
+} from '../../approval-decisions';
 import { adminLicence } from '../../carriers';
 import { lockEligibility, type EligibilityItem } from '../driver-eligibility';
 import { DriverLicenceRepository } from '../licence/driver-licence.repository';
@@ -158,6 +162,11 @@ export class AdminDriversRepository {
           ? { registerNumber, documentRef, verifiedBy, hasPersonCode }
           : null,
     };
+  }
+
+  /** The driver's recorded decisions, newest first (#319). */
+  decisions(userId: string): Promise<AdminDriverDecision[]> {
+    return listDriverDecisions(this.db, userId);
   }
 
   /**

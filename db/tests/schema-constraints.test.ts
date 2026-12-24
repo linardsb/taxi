@@ -513,6 +513,15 @@ describe('schema constraints', () => {
         'approval_decisions_actor_id_users_id_fk',
       );
     });
+
+    it('H2: has the driver-side composite index the decision history reads by (edge)', async () => {
+      const result = await getTestDb().execute<{ indexdef: string }>(
+        sql`SELECT indexdef FROM pg_indexes
+            WHERE tablename = 'approval_decisions' AND indexname = 'approval_decisions_driver_seq_idx'`,
+      );
+      expect(result.rows).toHaveLength(1);
+      expect(result.rows[0]!.indexdef).toMatch(/\(driver_id, seq\)/);
+    });
   });
 
   describe('migration 0019 in-flight guard', () => {

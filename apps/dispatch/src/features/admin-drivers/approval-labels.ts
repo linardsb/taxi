@@ -1,4 +1,5 @@
 import type {
+  ApprovalDecision,
   DriverApprovalStatus,
   Language,
   MessageKey,
@@ -35,6 +36,18 @@ export const DECISION_TITLE: Record<StatusDecision, MessageKey> = {
   reject: 'admin.decision.title_reject',
   suspend: 'admin.decision.title_suspend',
   reinstate: 'admin.decision.title_reinstate',
+};
+
+/**
+ * A recorded decision in the history (#319): what was decided, beside
+ * `APPROVAL_ACTION`'s verbs. All five, because the record can hold all five.
+ */
+export const DECISION_LABEL: Record<ApprovalDecision, MessageKey> = {
+  approve: 'admin.history.decision_approve',
+  reject: 'admin.history.decision_reject',
+  suspend: 'admin.history.decision_suspend',
+  reinstate: 'admin.history.decision_reinstate',
+  review_requested: 'admin.history.decision_review_requested',
 };
 
 export const EMPTY_LIST: Record<DriverApprovalStatus, MessageKey> = {
