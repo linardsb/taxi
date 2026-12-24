@@ -364,6 +364,8 @@ describe('driver trips (integration, #322)', () => {
     const rideUrl = `/dispatch/rides/${second.id}`;
     await post(`${rideUrl}/assign`, dinaAuth, { driverId: a.id });
     await post(`${rideUrl}/reassign`, dinaAuth, { driverId: b.id });
+    // B's reason must not appear on A's rows for the same ride.
+    await cancel(second, b);
     const forced = (await offersOf(second.id, a.id)).find((o) => o.id !== card);
 
     expect((await list(a)).rows).toEqual([
