@@ -319,7 +319,7 @@ describe('TripsScreen never shows another driver’s trips (#322)', () => {
     expectDanger(t('driver.error.offline'));
   });
 
-  it('T25 the list is the only scroll view: React Native rejects a list inside another (edge)', async () => {
+  it('the list is the only scroll view: React Native rejects a list inside another (edge)', async () => {
     await seenOnline(page([trip(1)]));
     const scrollViews = screen.container.queryAll(
       (node) => node.type === 'RCTScrollView',

@@ -18,8 +18,8 @@ import {
 } from '../../../../test/harness';
 import { AuthTokenService } from '../../auth';
 
-/** `+371400` is this spec file's E.164 range — see phoneFor(). */
-const p = (n: number) => phoneFor('+371400', n);
+/** `+371410` is this spec file's E.164 range — see phoneFor(). */
+const p = (n: number) => phoneFor('+371410', n);
 
 const ADMIN_NAME = 'Dina Ozola';
 
