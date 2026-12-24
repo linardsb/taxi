@@ -60,6 +60,7 @@ import {
   RT,
   type LatLng,
   type MapsProvider,
+  type OfferDecline,
 } from '@taxi/shared';
 import { and, eq, isNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -666,14 +667,25 @@ async function main(): Promise<void> {
             // Declined rather than ignored, so the cascade moves on instead of
             // waiting out the offer's expiry.
             //
-            // `.catch`, not bare `void`: `void` satisfies `no-floating-promises`
-            // but attaches no handler, so a reject (connection reset mid-cascade)
-            // is an unhandled rejection — fatal in Node ≥ 15. The process would
-            // die before teardown and leave the driver `on_ride`, the exact state
-            // that makes the NEXT run find no candidate.
+            // A failed decline is printed, never thrown: `api()` resolves on a
+            // 4xx, and an unhandled rejection (connection reset mid-cascade) is
+            // fatal in Node ≥ 15 — the process would die before teardown and
+            // leave the driver `on_ride`, the exact state that makes the NEXT
+            // run find no candidate.
             api('POST', `/dispatch/offers/${offer.id}/decline`, {
               auth: driver?.accessToken,
-            }).catch(() => {});
+              body: {
+                reasonCode: 'decline_other',
+                reasonText: 'mint:ride: not the ride under test',
+              } satisfies OfferDecline,
+            })
+              .then((res) => {
+                if (res.status !== 201)
+                  console.log(`decline offer ${offer.id} → ${res.status}`);
+              })
+              .catch((error: unknown) => {
+                console.log(`decline offer ${offer.id} → ${String(error)}`);
+              });
           }
         }
         return undefined;

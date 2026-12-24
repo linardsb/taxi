@@ -84,7 +84,7 @@ export class DispatchController {
   async decline(
     @CurrentUser() user: JwtClaims,
     @Param('offerId', ParseUUIDPipe) offerId: string,
-    // A bodiless POST (the driver app today) parses to null code and text — S8.
+    // A decline without a reason is a 400 from the shared schema (#322).
     @Body(new ZodValidationPipe(offerDeclineSchema)) body: OfferDecline,
   ): Promise<{ ok: true }> {
     await this.dispatch.decline(user.sub, offerId, body);

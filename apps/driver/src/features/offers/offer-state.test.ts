@@ -1,4 +1,4 @@
-import { rideOfferSchema, splitFare } from '@taxi/shared';
+import { rideOfferSchema, splitFare, type OfferDecline } from '@taxi/shared';
 import {
   decide,
   initialOffers,
@@ -53,6 +53,14 @@ const pending = (
 
 const received = (p = pending()) =>
   decide(initialOffers, { type: 'offer_received', pending: p });
+
+const REASON: OfferDecline = {
+  reasonCode: 'decline_too_far',
+  reasonText: null,
+};
+const confirm = { type: 'decline_confirmed', reason: REASON } as const;
+const openSheet = (state: OfferState) =>
+  decide(state, { type: 'decline_pressed' }).state;
 
 describe('decide — receiving a card', () => {
   it('shows the card with the full server window and starts the alerts (expected)', () => {
@@ -150,8 +158,11 @@ describe('decide — receiving a card', () => {
    */
   it('a late push for an offer answered TWO cards ago is still dropped (edge — the fix’s own hole)', () => {
     const a = received();
-    const declining = decide(a.state, { type: 'decline_pressed' }).state;
-    const afterA = decide(declining, { type: 'declined' }).state;
+    const declining = decide(openSheet(a.state), confirm).state;
+    const afterA = decide(declining, {
+      type: 'declined',
+      offerId: offer().id,
+    }).state;
 
     const bOffer = offer('22222222-3333-4444-8555-666666666666');
     const b = decide(afterA, {
@@ -270,20 +281,178 @@ describe('decide — answering', () => {
     expect(offline.state.banner).toBe('error');
     expect(offline.state.errorCode).toBe('offline');
   });
+});
 
-  it('decline stops the alerts, posts, and the card is gone whatever the answer (expected)', () => {
-    const shown = received().state;
-    const pressed = decide(shown, { type: 'decline_pressed' });
-    expect(pressed.state.phase).toBe('declining');
-    expect(types(pressed.effects)).toEqual(['alert_stop', 'post_decline']);
+describe('decide — declining with a reason (#322)', () => {
+  const B_ID = '8d7c6b5a-4938-4271-8615-4a3b2c1d0e9f';
+  const post = { type: 'post_decline', offerId: offer().id, reason: REASON };
 
-    const done = decide(pressed.state, { type: 'declined' });
+  it('decline opens the sheet and sends nothing; closing it leaves the offer acceptable (expected)', () => {
+    const opened = decide(received().state, { type: 'decline_pressed' });
+    expect(opened.state).toMatchObject({ phase: 'pending', declineOpen: true });
+    expect(opened.effects).toEqual([]);
+
+    const closed = decide(opened.state, { type: 'decline_closed' });
+    expect(closed.state).toMatchObject({
+      phase: 'pending',
+      declineOpen: false,
+    });
+    expect(closed.effects).toEqual([]);
+    expect(decide(closed.state, { type: 'accept_pressed' }).effects).toEqual([
+      { type: 'post_accept', offerId: offer().id },
+    ]);
+  });
+
+  it('a reason stops the alerts and posts; the card goes once the server has it (expected)', () => {
+    const sent = decide(openSheet(received().state), confirm);
+    expect(sent.state.phase).toBe('declining');
+    expect(sent.effects).toEqual([{ type: 'alert_stop' }, post]);
+
+    const done = decide(sent.state, { type: 'declined', offerId: offer().id });
     expect(done.state).toMatchObject({
       phase: 'idle',
       pending: null,
+      declineOpen: false,
       banner: null,
     });
     expect(types(done.effects)).toContain('route_home');
+  });
+
+  it('the countdown runs under the sheet: at zero both go and nothing can be sent (edge)', () => {
+    const open = openSheet(received(pending({}, T0)).state);
+    const mid = decide(open, { type: 'tick', nowMs: T0 + 12_500 }).state;
+    expect(mid).toMatchObject({ declineOpen: true, remainingMs: 7_500 });
+
+    const expired = decide(mid, { type: 'tick', nowMs: T0 + 20_000 });
+    expect(expired.state).toMatchObject({
+      phase: 'idle',
+      pending: null,
+      declineOpen: false,
+      banner: 'expired',
+    });
+    expect(types(expired.effects)).toEqual(['alert_stop', 'route_home']);
+    expect(decide(expired.state, confirm).effects).toEqual([]);
+    expect(decide(expired.state, { type: 'accept_pressed' }).effects).toEqual(
+      [],
+    );
+  });
+
+  it('a withdrawal closes the sheet with the card and sends nothing (edge)', () => {
+    const revoked = decide(openSheet(received().state), {
+      type: 'revoked',
+      offerId: offer().id,
+      reason: 'cancelled',
+    });
+    expect(revoked.state).toMatchObject({
+      phase: 'idle',
+      pending: null,
+      declineOpen: false,
+      banner: 'cancelled',
+    });
+    expect(types(revoked.effects)).toEqual(['alert_stop', 'route_home']);
+  });
+
+  it('a failed decline returns to the sheet and says so; a retry posts again (failure)', () => {
+    const declining = decide(openSheet(received().state), confirm).state;
+    const failed = decide(declining, {
+      type: 'decline_failed',
+      offerId: offer().id,
+      code: 'offline',
+    });
+    expect(failed.state).toMatchObject({
+      phase: 'pending',
+      declineOpen: true,
+      declineFailed: true,
+    });
+    expect(failed.effects).toEqual([]);
+
+    const retry = decide(failed.state, confirm);
+    expect(retry.state).toMatchObject({
+      phase: 'declining',
+      declineFailed: false,
+    });
+    expect(retry.effects).toContainEqual(post);
+  });
+
+  it('a decline refused because the offer is over clears the card with an error (failure)', () => {
+    const declining = decide(openSheet(received().state), confirm).state;
+    const over = decide(declining, {
+      type: 'decline_failed',
+      offerId: offer().id,
+      code: 'offer_not_pending',
+    });
+    expect(over.state).toMatchObject({
+      phase: 'idle',
+      pending: null,
+      declineOpen: false,
+      banner: 'error',
+      errorCode: 'offer_not_pending',
+    });
+    expect(types(over.effects)).toEqual(['alert_stop', 'route_home']);
+  });
+
+  it('a late answer for a withdrawn offer leaves the next card alone (edge)', () => {
+    const declining = decide(openSheet(received().state), confirm).state;
+    const revoked = decide(declining, {
+      type: 'revoked',
+      offerId: offer().id,
+      reason: 'cancelled',
+    }).state;
+    const b = decide(revoked, {
+      type: 'offer_received',
+      pending: pending({ offer: offer(B_ID) }),
+    }).state;
+    expect(b.pending?.offer.id).toBe(B_ID);
+
+    for (const late of [
+      { type: 'declined', offerId: offer().id },
+      { type: 'decline_failed', offerId: offer().id, code: 'offline' },
+      {
+        type: 'decline_failed',
+        offerId: offer().id,
+        code: 'offer_not_pending',
+      },
+    ] as const) {
+      const after = decide(b, late);
+      expect(after.state).toBe(b);
+      expect(after.effects).toEqual([]);
+    }
+  });
+
+  it('a late push for a card replaced after its decline went unanswered is dropped (edge)', () => {
+    const declining = decide(openSheet(received().state), confirm).state;
+    const failed = decide(declining, {
+      type: 'decline_failed',
+      offerId: offer().id,
+      code: 'offline',
+    }).state;
+    const b = decide(failed, {
+      type: 'offer_received',
+      pending: pending({ offer: offer(B_ID) }, Date.parse(SENT_AT) + 9_000),
+    }).state;
+    expect(b.pending?.offer.id).toBe(B_ID);
+
+    // 10 s in: well inside `deadOnArrival`'s tolerance for a push.
+    const late = decide(b, {
+      type: 'offer_received',
+      pending: pending({ source: 'push' }, Date.parse(SENT_AT) + 10_000),
+    });
+    expect(late.state).toBe(b);
+    expect(late.effects).toEqual([]);
+  });
+
+  it('while the server is not answering the sheet neither opens nor sends (failure)', () => {
+    const offline = { type: 'reachability', unreachable: true } as const;
+    const shown = decide(received().state, offline).state;
+    const pressed = decide(shown, { type: 'decline_pressed' });
+    expect(pressed.state).toBe(shown);
+    expect(pressed.effects).toEqual([]);
+
+    const open = decide(openSheet(received().state), offline).state;
+    expect(open.declineOpen).toBe(true);
+    const confirmed = decide(open, confirm);
+    expect(confirmed.state).toBe(open);
+    expect(confirmed.effects).toEqual([]);
   });
 });
 

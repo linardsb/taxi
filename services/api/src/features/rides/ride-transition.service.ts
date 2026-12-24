@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { DRIZZLE, type DbTx } from '../../common/db/db.module';
 import { RideNotificationsService } from '../notifications';
 import { RealtimeService } from '../realtime';
+import { rideFailureReason, rideFailureToThrow } from './ride-failure-reason';
 import { insertRideEvent, type RideEventActor } from './ride-events.repository';
 
 /**
@@ -96,13 +97,29 @@ export class RideTransitionService {
       .returning();
 
     if (!row) return undefined;
-    await insertRideEvent(tx, {
-      rideId,
-      kind: 'status',
-      fromStatus: from,
-      toStatus: to,
-      actor,
-    });
+    try {
+      await insertRideEvent(tx, {
+        rideId,
+        kind: 'status',
+        fromStatus: from,
+        toStatus: to,
+        actor,
+      });
+    } catch (error) {
+      // The insert binds the actor's reason text, which a raw query error would
+      // carry into the log; #354's global filter will make this unnecessary.
+      this.logger.error({
+        event: 'ride.transition.event_write_failed',
+        rideId,
+        orderId: row.orderId,
+        driverId: row.driverId,
+        from,
+        to,
+        reason: rideFailureReason(error),
+        at: new Date().toISOString(),
+      });
+      throw rideFailureToThrow(error);
+    }
     return toTransitioned(row);
   }
 

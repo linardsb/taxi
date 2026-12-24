@@ -5,6 +5,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react-native';
+import { usePathname } from 'expo-router';
 import { useEffect } from 'react';
 import { AccessibilityInfo, Text } from 'react-native';
 import { formatMessage, splitFare, type RideOfferEvent } from '@taxi/shared';
@@ -270,6 +271,104 @@ describe('OffersProvider (#15)', () => {
       ),
     );
     warn.mockRestore();
+  });
+});
+
+describe('declining with a reason (#322)', () => {
+  const TOO_FAR = t('reason.decline_too_far');
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockListeners.length = 0;
+    ctx = null;
+    // `route_home` only moves a driver who is on the offer screen.
+    jest.mocked(usePathname).mockReturnValue('/offer');
+  });
+  afterEach(() => {
+    jest.mocked(usePathname).mockReturnValue('/home');
+  });
+
+  async function showCard() {
+    const handlers = await mountWithSocket();
+    await act(async () => handlers['ride:offer']!(wire()));
+    await screen.findByText(/€12\.40/);
+  }
+  const pressDecline = () =>
+    fireEvent.press(
+      screen.getByRole('button', { name: t('driver.offer.decline') }),
+    );
+  const setUnreachable = (unreachable: boolean) =>
+    act(async () => {
+      for (const listener of mockListeners) {
+        listener.onUnreachable?.(unreachable);
+      }
+    });
+
+  it('[Atteikt] then a reason posts that reason and the offer is gone (expected)', async () => {
+    await showCard();
+    await pressDecline();
+    expect(mockRequest).not.toHaveBeenCalled();
+
+    mockRequest.mockResolvedValueOnce(undefined);
+    await fireEvent.press(screen.getByRole('button', { name: TOO_FAR }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('phase')).toHaveTextContent('idle'),
+    );
+    expect(mockRequest.mock.calls).toEqual([
+      [
+        'POST',
+        `/dispatch/offers/${OFFER_ID}/decline`,
+        { body: { reasonCode: 'decline_too_far', reasonText: null } },
+      ],
+    ]);
+    expect(router.replace).toHaveBeenCalledWith('/home');
+    expect(screen.queryByText(t('driver.decline.title'))).toBeNull();
+  });
+
+  it('a decline that never reached the server stays on the sheet and says so (failure)', async () => {
+    await showCard();
+    await pressDecline();
+
+    mockRequest.mockRejectedValueOnce(new ApiError(0, 'offline'));
+    await fireEvent.press(screen.getByRole('button', { name: TOO_FAR }));
+
+    await screen.findByText(t('driver.decline.failed'));
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(t('driver.decline.title'))).toBeTruthy();
+    expect(screen.getByTestId('phase')).toHaveTextContent('pending');
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it('[Atpakaļ pie piedāvājuma] returns to the card, still open to accept (edge)', async () => {
+    await showCard();
+    await pressDecline();
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: t('driver.decline.back') }),
+    );
+
+    expect(screen.queryByText(t('driver.decline.title'))).toBeNull();
+    expect(screen.getByTestId('offer-accept')).toBeEnabled();
+    expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it('decline does nothing while the server is not answering, and opens once it is (edge)', async () => {
+    await showCard();
+
+    await setUnreachable(true);
+    expect(screen.getByText(t('driver.decline.offline'))).toBeTruthy();
+    await pressDecline();
+    expect(screen.queryByText(t('driver.decline.title'))).toBeNull();
+    expect(mockRequest).not.toHaveBeenCalled();
+
+    await setUnreachable(false);
+    await pressDecline();
+    expect(screen.getByText(t('driver.decline.title'))).toBeTruthy();
+
+    await setUnreachable(true);
+    expect(screen.getByText(t('driver.decline.offline'))).toBeTruthy();
+    expect(screen.getByText(t('driver.decline.title'))).toBeTruthy();
   });
 });
 
