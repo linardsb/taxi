@@ -7,6 +7,7 @@ import { AdminDriversController } from './admin/admin-drivers.controller';
 import { AdminDriversRepository } from './admin/admin-drivers.repository';
 import { AdminDriversService } from './admin/admin-drivers.service';
 import { AdminVehiclesController } from './admin/admin-vehicles.controller';
+import { DriverReviewService } from './approval/driver-review.service';
 import { DriversController } from './drivers.controller';
 import { DriversRepository } from './drivers.repository';
 import { DriversService } from './drivers.service';
@@ -53,6 +54,7 @@ import { VehiclesService } from './vehicles.service';
     AdminDriversService,
     AdminDriversRepository,
     DriverLicenceRepository,
+    DriverReviewService,
     PersonalDataCipher,
     DriverLocationService,
     DriverLocationGateway,

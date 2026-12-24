@@ -17,20 +17,26 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { useSession } from '@/features/auth';
+import { ApiError, useSession } from '@/features/auth';
 
 export type MeStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 export interface MeContextValue {
   me: DriverMe | null;
   status: MeStatus;
+  /** Why the last read failed — the api's code or `offline`; `null` otherwise. */
+  errorCode: string | null;
   refetch(): Promise<DriverMe | null>;
   patchProfile(patch: DriverProfileUpdate): Promise<void>;
   createVehicle(vehicle: VehicleCreate): Promise<Vehicle>;
   updateVehicle(id: string, patch: VehicleUpdate): Promise<Vehicle>;
+  /** Rejects when the request may not have reached the server (#322). */
+  requestReview(): Promise<void>;
 }
 
 const MeContext = createContext<MeContextValue | null>(null);
+
+const codeOf = (e: unknown) => (e instanceof ApiError ? e.code : 'generic');
 
 /**
  * `GET /drivers/me` as React state — the whole bootstrap in one call. No
@@ -55,6 +61,8 @@ function MeState({ children }: { children: ReactNode }) {
     state.status === 'signedIn' ? 'loading' : 'idle',
   );
 
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+
   const refetch = useCallback(async () => {
     try {
       const next = await api.request('GET', '/drivers/me', {
@@ -62,9 +70,11 @@ function MeState({ children }: { children: ReactNode }) {
       });
       setMe(next);
       setStatus('ready');
+      setErrorCode(null);
       return next;
-    } catch {
+    } catch (e) {
       setStatus('error');
+      setErrorCode(codeOf(e));
       return null;
     }
   }, [api]);
@@ -81,9 +91,12 @@ function MeState({ children }: { children: ReactNode }) {
         if (cancelled) return;
         setMe(next);
         setStatus('ready');
+        setErrorCode(null);
       })
-      .catch(() => {
-        if (!cancelled) setStatus('error');
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        setStatus('error');
+        setErrorCode(codeOf(e));
       });
     return () => {
       cancelled = true;
@@ -125,9 +138,38 @@ function MeState({ children }: { children: ReactNode }) {
     [api, refetch],
   );
 
+  const requestReview = useCallback(async () => {
+    try {
+      await api.request('POST', '/drivers/me/review-request');
+    } catch (e) {
+      // A 409 means an admin has decided since this screen loaded: the
+      // refetch below shows that decision, which is the answer.
+      if (!(e instanceof ApiError && e.status === 409)) throw e;
+    }
+    await refetch();
+  }, [api, refetch]);
+
   const value = useMemo<MeContextValue>(
-    () => ({ me, status, refetch, patchProfile, createVehicle, updateVehicle }),
-    [me, status, refetch, patchProfile, createVehicle, updateVehicle],
+    () => ({
+      me,
+      status,
+      errorCode,
+      refetch,
+      patchProfile,
+      createVehicle,
+      updateVehicle,
+      requestReview,
+    }),
+    [
+      me,
+      status,
+      errorCode,
+      refetch,
+      patchProfile,
+      createVehicle,
+      updateVehicle,
+      requestReview,
+    ],
   );
   return <MeContext.Provider value={value}>{children}</MeContext.Provider>;
 }

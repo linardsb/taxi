@@ -5,6 +5,7 @@ import {
   Get,
   HttpCode,
   Patch,
+  Post,
   Put,
 } from '@nestjs/common';
 import {
@@ -20,6 +21,7 @@ import {
 } from '@taxi/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { CurrentUser, Roles } from '../auth';
+import { DriverReviewService } from './approval/driver-review.service';
 import { DriversService } from './drivers.service';
 
 /**
@@ -34,7 +36,10 @@ import { DriversService } from './drivers.service';
 @Controller('drivers')
 @Roles('driver')
 export class DriversController {
-  constructor(private readonly drivers: DriversService) {}
+  constructor(
+    private readonly drivers: DriversService,
+    private readonly reviews: DriverReviewService,
+  ) {}
 
   @Get('me')
   getMe(@CurrentUser() user: JwtClaims): Promise<DriverMe> {
@@ -57,6 +62,13 @@ export class DriversController {
     body: DriverStatusUpdate,
   ): Promise<DriverProfile> {
     return this.drivers.setPresence(user.sub, body.status);
+  }
+
+  /** Asks for a review of a rejection or suspension (#322); a repeat is a 204 too. */
+  @Post('me/review-request')
+  @HttpCode(204)
+  requestReview(@CurrentUser() user: JwtClaims): Promise<void> {
+    return this.reviews.requestReview(user.sub);
   }
 
   /** Registered on every signed-in app start (#14); the token never appears in any response body. */

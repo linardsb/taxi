@@ -4,6 +4,7 @@ import {
   APPROVAL_REASONS,
   APPROVAL_REASON_CODES,
   approvalMove,
+  canRequestReview,
   driverApprovalMove,
   driverDecisionsFrom,
   STATUS_DECISIONS,
@@ -118,6 +119,22 @@ describe('driverDecisionsFrom (#319, T1b)', () => {
   ] as const)('T1b: %s offers %j', (from, decisions) => {
     expect(driverDecisionsFrom(from)).toEqual(decisions);
   });
+});
+
+describe('canRequestReview (#322, T1)', () => {
+  it.each(['suspended', 'rejected'] as const)(
+    'T1 (#322): a %s driver may ask for a review (expected)',
+    (status) => {
+      expect(canRequestReview(status)).toBe(true);
+    },
+  );
+
+  it.each(['pending', 'approved'] as const)(
+    'T1 (#322): a %s driver may not ask for a review (failure)',
+    (status) => {
+      expect(canRequestReview(status)).toBe(false);
+    },
+  );
 });
 
 describe('approval reason codes (#319)', () => {

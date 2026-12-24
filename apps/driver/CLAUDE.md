@@ -9,7 +9,8 @@ The driver app (Expo SDK 57 / React Native, expo-router). Read the root `CLAUDE.
 | Slice | Owns |
 |---|---|
 | `auth` | SecureStore session (`sakta.driver.session`), the one `ApiClient` (bearer, 8 s timeout, 401 → `signOut`), OTP screens |
-| `onboarding` | `GET /drivers/me` as context (`MeProvider`), the gate's `nextRoute`, profile / vehicle / documents-stub screens |
+| `onboarding` | `GET /drivers/me` as context (`MeProvider`), the gate's `nextRoute` (a rejected or suspended driver goes home even with no vehicle, #322), profile / vehicle / documents-stub screens |
+| `approval` | the decision notice on home (#322): the status, its reason, [Request a review] |
 | `location` | the durable fix queue (sqlite `sakta-driver.db`, table `fixes`; in-memory twin for tests), the 4 s throttle, the uploader, the typed socket, the background task, permissions, and the one "the server is not answering this phone" fact (`onUnreachable`, #322) |
 | `availability` | the presence reducer (`presence-state.ts` — every online/offline rule lives there), its effect runner (`use-presence.tsx`), the home screen, the today card |
 | `offers` | the offer card (#15): `offer-state.ts` (one card at a time, server-relative countdown, no accept after zero, REST answer beats a racing revoke), `use-offers.tsx` (socket `ride:offer` / `ride:offer_revoked` / `driver:queue`, accept over REST and decline over REST with its required reason, tone + haptics), the whole-card-target view, the decline sheet (`decline-sheet.tsx`, #322, a wrapper over `components/ReasonSheet`), `QueuePosition` |
@@ -19,7 +20,7 @@ The driver app (Expo SDK 57 / React Native, expo-router). Read the root `CLAUDE.
 | `push` | Expo push token registration, notification routing (`route-notification.ts`: an offer push → the card, hydrated from `data.offer` when the api fitted it in; anything else → the gate), foreground offer suppression |
 | `i18n` | `useT()` over the shared catalog, the device language, `errorMessageKey` |
 
-Provider nesting in `src/app/_layout.tsx`: `Session → Me → Presence → ActiveRide → Offers → (PushRegistrar + Stack)`. Import direction between the new slices, kept by hand (no `import/no-cycle`): `availability → offers → active-ride`, `push → offers`, `earnings → active-ride + availability`, `trips → active-ride`, `onboarding(gate) → active-ride`; `active-ride` imports none of them. The shared effect loop lives in `src/lib/run-effects.ts`.
+Provider nesting in `src/app/_layout.tsx`: `Session → Me → Presence → ActiveRide → Offers → (PushRegistrar + Stack)`. Import direction between the new slices, kept by hand (no `import/no-cycle`): `availability → offers → active-ride`, `availability → approval → onboarding`, `push → offers`, `earnings → active-ride + availability`, `trips → active-ride`, `onboarding(gate) → active-ride`; `active-ride` imports none of them. The shared effect loop lives in `src/lib/run-effects.ts`.
 
 Route files under `src/app/**` are thin `export { X as default }` re-exports of feature screens.
 
