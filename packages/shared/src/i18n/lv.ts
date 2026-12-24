@@ -162,7 +162,7 @@ export const lv = {
   'console.assign_error_driver_not_approved':
     'Šoferis nav apstiprināts — piešķirt nevar',
   'console.assign_error_licence_invalid':
-    'Trūkst šofera licences datu vai to derīguma termiņš ir beidzies',
+    'Piešķirt nevar: trūkst derīgu šofera licences datu, auto licences kartītes vai pārvadātāja licences, vai pārvadātājs nav aktīvs',
   'console.assign_error_ride_not_assignable':
     'Brauciens jau ir piešķirts vai atcelts — saraksts atjaunosies pats',
   'console.assign_error_ride_already_assigned':

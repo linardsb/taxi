@@ -123,7 +123,7 @@ export const en = {
   'console.assign_error_driver_not_approved':
     'The driver is not approved — cannot assign',
   'console.assign_error_licence_invalid':
-    "This driver's licence data is missing or expired",
+    'Cannot assign: the driver licence data, car licence card or carrier licence is missing or expired, or the carrier is not active',
   'console.assign_error_ride_not_assignable':
     'The ride is already assigned or cancelled — the board will catch up',
   'console.assign_error_ride_already_assigned':

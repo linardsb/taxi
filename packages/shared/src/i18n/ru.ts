@@ -127,7 +127,7 @@ export const ru = {
   'console.assign_error_driver_not_approved':
     'Водитель не одобрен — назначить нельзя',
   'console.assign_error_licence_invalid':
-    'Лицензионные данные водителя отсутствуют или просрочены',
+    'Назначить нельзя: нет действительных данных лицензии водителя, лицензионной карточки автомобиля или лицензии перевозчика, либо перевозчик не активен',
   'console.assign_error_ride_not_assignable':
     'Поездка уже назначена или отменена — список обновится сам',
   'console.assign_error_ride_already_assigned':
