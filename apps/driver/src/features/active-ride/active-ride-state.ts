@@ -326,7 +326,7 @@ function decideEvent(
         ...state,
         loading: false,
         cancel: afterRead(state.cancel),
-        // The cancel sheet says it itself; the banner's Retry posts a step.
+        // Not under the cancel sheet: the banner's Retry would post a step.
         errorCode: state.cancel ? state.errorCode : event.code,
       });
 

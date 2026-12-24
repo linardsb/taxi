@@ -123,7 +123,7 @@ export function decideCancel(
       };
 
     case 'cancel_done':
-      if (event.rideId !== state.rideId || state.ended) return noop;
+      if (event.rideId !== state.rideId || cancel !== 'sending') return noop;
       return cancelled(state, 'cancelled_by_driver', null);
 
     case 'cancel_failed':

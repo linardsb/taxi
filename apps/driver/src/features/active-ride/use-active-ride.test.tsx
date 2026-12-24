@@ -532,4 +532,148 @@ describe('ActiveRideProvider (#15)', () => {
     expect(ctx!.state.ride?.status).toBe('arriving');
     expect(screen.getByTestId('status')).toHaveTextContent('arriving');
   });
+
+  describe('the driver’s own cancel (#322)', () => {
+    const OWN = t('driver.ride.cancelled_by_driver');
+    const BODY = { reasonCode: 'driver_other', reasonText: 'riepa' };
+    const { replace } = jest
+      .requireMock<{ useRouter: () => { replace: jest.Mock } }>('expo-router')
+      .useRouter();
+    const calls = (method: string) =>
+      mockRequest.mock.calls.filter(([m]: [string]) => m === method);
+
+    let announce: jest.SpyInstance;
+    beforeEach(() => {
+      announce = jest
+        .spyOn(AccessibilityInfo, 'announceForAccessibility')
+        .mockImplementation();
+    });
+    afterEach(() => announce.mockRestore());
+
+    /** At arriving, with a live socket and a reason chosen: one tap from sent. */
+    async function readyToConfirm() {
+      await mount();
+      const { handlers, socket } = makeSocket();
+      await act(async () => {
+        for (const listener of mockListeners) {
+          listener.onSocket?.(
+            socket as unknown as Parameters<
+              NonNullable<RuntimeListener['onSocket']>
+            >[0],
+          );
+        }
+      });
+      await act(async () => ctx!.open(RIDE_ID));
+      await fireEvent.press(await screen.findByTestId('ride-cancel'));
+      await fireEvent.press(
+        screen.getByRole('button', { name: t('reason.driver_other') }),
+      );
+      await fireEvent.changeText(
+        screen.getByLabelText(t('driver.decline.note_label')),
+        'riepa',
+      );
+      expect(calls('POST')).toEqual([]);
+      announce.mockClear();
+      return handlers;
+    }
+    const confirm = () =>
+      fireEvent.press(
+        screen.getByRole('button', { name: t('driver.cancel.confirm') }),
+      );
+
+    it('posts once, is shown and announced once, and done goes home (expected)', async () => {
+      apiAnswers(() => ride({ status: 'arriving' }));
+      const handlers = await readyToConfirm();
+
+      await confirm();
+      await screen.findByTestId('ended-banner');
+      await act(async () =>
+        handlers['ride:status']!({
+          rideId: RIDE_ID,
+          orderId: '11111111-2222-4333-8444-555555555555',
+          status: 'cancelled_by_driver',
+          previousStatus: 'arriving',
+          reason: 'riepa',
+          at: '2026-09-04T10:05:00.000Z',
+        }),
+      );
+
+      expect(calls('POST')).toEqual([
+        ['POST', `/rides/${RIDE_ID}/cancel`, { body: BODY }],
+      ]);
+      expect(announce.mock.calls).toEqual([[OWN]]);
+      expect(screen.getByTestId('ended-banner')).toHaveTextContent(OWN);
+
+      expect(replace).not.toHaveBeenCalled();
+      await fireEvent.press(screen.getByTestId('ride-done'));
+      expect(replace.mock.calls).toEqual([['/home']]);
+    });
+
+    it('recorded but its answer lost: the driver sees it cancelled, never failed (failure)', async () => {
+      let recorded = false;
+      apiAnswers(
+        () => ride({ status: recorded ? 'cancelled_by_driver' : 'arriving' }),
+        {
+          cancel: () => {
+            recorded = true;
+            return Promise.reject(new ApiError(0, 'offline'));
+          },
+        },
+      );
+      await readyToConfirm();
+
+      await confirm();
+
+      expect(await screen.findByTestId('ended-banner')).toHaveTextContent(OWN);
+      expect(screen.queryByText(t('driver.cancel.failed'))).toBeNull();
+      // The whole list: a failed banner shown for a moment would be in it.
+      expect(announce.mock.calls).toEqual([[OWN]]);
+    });
+
+    it('a read issued during the cancel cannot bring the ride back (edge)', async () => {
+      apiAnswers(() => ride({ status: 'arriving' }));
+      const handlers = await readyToConfirm();
+      let answerPost: () => void = () => undefined;
+      let answerGet: (r: DriverRide) => void = () => undefined;
+      mockRequest.mockImplementation((method: string) =>
+        method === 'GET'
+          ? new Promise<DriverRide>((resolve) => (answerGet = resolve))
+          : new Promise<void>((resolve) => (answerPost = resolve)),
+      );
+      const readsBefore = calls('GET').length;
+
+      await confirm();
+      expect(calls('POST')).toHaveLength(1);
+      await act(async () => handlers['connect']!());
+      expect(calls('GET')).toHaveLength(readsBefore + 1);
+      await act(async () => answerPost());
+      await screen.findByTestId('ended-banner');
+      await act(async () => answerGet(ride({ status: 'arriving' })));
+
+      expect(screen.getByTestId('ended-banner')).toHaveTextContent(OWN);
+      expect(screen.getByTestId('status')).toHaveTextContent(
+        'cancelled_by_driver',
+      );
+      expect(announce.mock.calls).toEqual([[OWN]]);
+    });
+
+    it('offline disables the cancel and says why, until the server answers (edge)', async () => {
+      apiAnswers(() => ride());
+      await mount();
+      await act(async () => ctx!.open(RIDE_ID));
+      await screen.findByTestId('ride-cancel');
+      const tell = (unreachable: boolean) =>
+        act(async () => {
+          for (const l of mockListeners) l.onUnreachable?.(unreachable);
+        });
+
+      await tell(true);
+      expect(screen.getByTestId('ride-cancel')).toBeDisabled();
+      expect(screen.getByText(t('driver.cancel.offline'))).toBeTruthy();
+
+      await tell(false);
+      expect(screen.getByTestId('ride-cancel')).toBeEnabled();
+      expect(screen.queryByText(t('driver.cancel.offline'))).toBeNull();
+    });
+  });
 });

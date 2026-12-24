@@ -48,11 +48,13 @@ export interface ReasonSheetProps<C extends RideReasonCode> {
  * Nothing is preselected, and the caller's schema decides what may be sent.
  *
  * Without `consequence` a plain reason sends on tap and «cits» asks for text
- * first. With it, a tap only chooses, and [send] is the one sender.
+ * first. With it, a tap only chooses, and [send] is the one sender. [send] then
+ * comes below the reasons, which stay where they are: were they to close up, it
+ * would land under the finger and a double tap on a reason would send.
  *
  * The text field brings up the keyboard, which covers the lower part of the
- * screen. So while [send] is showing the other reasons are hidden, which moves
- * the field and [send] up. Tapping the chosen reason again brings them back.
+ * screen. So while it is open the other reasons are hidden, which moves the
+ * field and [send] up. Tapping «cits» again brings the reasons back.
  */
 export function ReasonSheet<C extends RideReasonCode>({
   title,
@@ -102,7 +104,10 @@ export function ReasonSheet<C extends RideReasonCode>({
     }
   };
   const choose = (code: C) => {
-    setChosen(sendOpen ? null : code);
+    setChosen(noteOpen ? null : code);
+    // Text kept from before could be sent by a double tap on «cits»: [send]
+    // opens near it. An empty text is refused.
+    if (confirms && noteOpen) setNote('');
     if (!confirms && !reasonNeedsText(code)) submit(code);
   };
 
@@ -128,10 +133,10 @@ export function ReasonSheet<C extends RideReasonCode>({
           {offlineText}
         </Text>
       ) : null}
-      {(sendOpen ? [chosen] : reasons).map((code) => (
+      {(noteOpen ? [chosen] : reasons).map((code) => (
         <Button
           key={code}
-          variant="secondary"
+          variant={confirms && chosen === code ? 'primary' : 'secondary'}
           label={reasonLabel(code)}
           onPress={() => choose(code)}
           disabled={disabled}

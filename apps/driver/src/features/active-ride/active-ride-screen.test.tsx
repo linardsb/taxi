@@ -5,7 +5,13 @@ import {
   screen,
   within,
 } from '@testing-library/react-native';
-import { AccessibilityInfo, Linking } from 'react-native';
+import {
+  AccessibilityInfo,
+  Linking,
+  StyleSheet,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import {
   formatMessage,
   driverRideSchema,
@@ -57,12 +63,18 @@ const mockStep = jest.fn();
 const mockReload = jest.fn();
 const mockDismiss = jest.fn();
 const mockDismissNotice = jest.fn();
+const mockOpenCancel = jest.fn();
+const mockCloseCancel = jest.fn();
+const mockConfirmCancel = jest.fn();
 jest.mock('./use-active-ride', () => ({
   useActiveRide: () => ({
     state: mockState,
     open: jest.fn(),
     step: mockStep,
     reload: mockReload,
+    openCancel: mockOpenCancel,
+    closeCancel: mockCloseCancel,
+    confirmCancel: mockConfirmCancel,
     dismissNotice: mockDismissNotice,
     dismiss: mockDismiss,
   }),
@@ -311,6 +323,120 @@ describe('ActiveRideScreen (#15)', () => {
         '1234',
       );
       expect(screen.getByTestId('ride-step')).toBeDisabled();
+    });
+
+    it('a PIN typed before the cancel choice is gone after it (edge — #322)', async () => {
+      mockState = pinnedAt('arrived');
+      const view = await render(<ActiveRideScreen />);
+      const field = () => screen.getByTestId('pickup-pin-input');
+      await fireEvent.changeText(field(), '0042');
+      expect(field()).toHaveDisplayValue('0042');
+      expect(screen.getByTestId('ride-step')).toBeEnabled();
+
+      mockState = pinnedAt('arrived', { cancel: 'choosing' });
+      await view.rerender(<ActiveRideScreen />);
+      expect(screen.queryByTestId('pickup-pin-input')).toBeNull();
+
+      mockState = pinnedAt('arrived');
+      await view.rerender(<ActiveRideScreen />);
+      expect(field()).toHaveDisplayValue('');
+      expect(screen.getByTestId('ride-step')).toBeDisabled();
+      await fireEvent.press(screen.getByTestId('ride-step'));
+      expect(mockStep).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the driver’s own cancel (#322)', () => {
+    const cancelButton = () =>
+      screen.getByRole('button', { name: t('driver.cancel.open') });
+    const minHeight = (element: ReturnType<typeof cancelButton>) =>
+      Number(
+        StyleSheet.flatten(element.props.style as StyleProp<ViewStyle>)
+          .minHeight,
+      );
+
+    it.each(['accepted', 'arriving', 'arrived'] as const)(
+      'at %s it is offered, smaller than the step (expected)',
+      async (status) => {
+        mockState = showing(status);
+        await render(<ActiveRideScreen />);
+
+        expect(minHeight(cancelButton())).toBeGreaterThanOrEqual(44);
+        expect(minHeight(cancelButton())).toBeLessThan(
+          minHeight(screen.getByTestId('ride-step')),
+        );
+        await fireEvent.press(cancelButton());
+        expect(mockOpenCancel).toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it('is gone once the passenger is aboard (failure)', async () => {
+      mockState = showing('in_progress');
+      await render(<ActiveRideScreen />);
+      expect(screen.getByTestId('ride-step')).toBeTruthy();
+      expect(
+        screen.queryByRole('button', { name: t('driver.cancel.open') }),
+      ).toBeNull();
+    });
+
+    it('is disabled while a step is in flight (edge)', async () => {
+      mockState = showing('accepted', { busy: true });
+      await render(<ActiveRideScreen />);
+      expect(cancelButton()).toBeDisabled();
+    });
+
+    it.each([
+      ['choosing', true, 0],
+      ['sending', false, 0],
+      ['checking', false, 0],
+      ['failed', true, 1],
+    ] as const)(
+      'while %s the sheet goes back only when nothing is under way, and says failed only then (edge)',
+      async (cancel, canGoBack, failedShown) => {
+        mockState = showing('arriving', { cancel });
+        await render(<ActiveRideScreen />);
+
+        await fireEvent.press(
+          screen.getByRole('button', { name: t('driver.cancel.back') }),
+        );
+        expect(mockCloseCancel).toHaveBeenCalledTimes(canGoBack ? 1 : 0);
+        expect(screen.queryAllByText(t('driver.cancel.failed'))).toHaveLength(
+          failedShown,
+        );
+      },
+    );
+
+    it.each([
+      ['cancelled_by_driver', null, t('driver.ride.cancelled_by_driver')],
+      [
+        'cancelled_by_rider',
+        'changed plans',
+        t('driver.ride.cancelled', { reason: 'changed plans' }),
+      ],
+    ] as const)(
+      'a ride ended as %s says who and why (expected)',
+      async (status, reason, text) => {
+        mockState = showing(status, { ended: { kind: 'cancelled', reason } });
+        await render(<ActiveRideScreen />);
+        expect(screen.getByTestId('ended-banner')).toHaveTextContent(text);
+      },
+    );
+
+    it('a ride that can no longer be cancelled says so, with Reload and no Retry (failure)', async () => {
+      mockState = showing('in_progress', { errorCode: 'ride_not_cancellable' });
+      await render(<ActiveRideScreen />);
+
+      const banner = within(screen.getByTestId('ride-error'));
+      expect(
+        banner.getByText(t('driver.error.ride_not_cancellable')),
+      ).toBeTruthy();
+      expect(
+        banner.queryByRole('button', { name: t('driver.action.retry') }),
+      ).toBeNull();
+      await fireEvent.press(
+        banner.getByRole('button', { name: t('driver.ride.reload') }),
+      );
+      expect(mockReload).toHaveBeenCalledTimes(1);
     });
   });
 

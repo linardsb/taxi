@@ -97,9 +97,9 @@ export function ActiveRideProvider({ children }: { children: ReactNode }) {
    * `post_complete` so a read issued before a step cannot revert it: without
    * that second bump the step's own answer is overtaken by the older read and
    * the driver's button reverts to a step the ride has already passed.
-   * `post_cancel` bumps it too, so an older read cannot close the sheet with a
-   * status from before it. A read issued DURING that POST can still answer
-   * after it; the reducer drops that one, because the ride has ended.
+   * `post_cancel` bumps it for the same reason. That does not cover a read
+   * issued DURING the POST and answered after it: the reducer drops that one,
+   * because the ride has ended.
    */
   const seqRef = useRef(0);
   const myDriverId = session.session?.user.id ?? null;
