@@ -1,5 +1,11 @@
-import { approvalDecisions } from '@taxi/db';
-import type { ApprovalDecision, ApprovalReasonCode } from '@taxi/shared';
+import { approvalDecisions, users, type Db } from '@taxi/db';
+import {
+  readDisplayName,
+  type AdminDriverDecision,
+  type ApprovalDecision,
+  type ApprovalReasonCode,
+} from '@taxi/shared';
+import { desc, eq } from 'drizzle-orm';
 import type { DbTx } from '../../common/db/db.module';
 import { violatesConstraint } from '../../common/db/pg-error';
 
@@ -39,6 +45,32 @@ export async function insertApprovalDecision(
     reasonText: d.reasonText,
     actorId: d.actorId,
   });
+}
+
+/**
+ * A driver's decisions, newest first by `seq`, never by `decided_at`. No
+ * limit: a cut list would hide a decision the record exists to explain, and
+ * rows grow with admins' decisions, not with traffic. The note goes to admins
+ * and is never logged.
+ */
+export async function listDriverDecisions(
+  db: Db,
+  driverId: string,
+): Promise<AdminDriverDecision[]> {
+  const rows = await db
+    .select({
+      id: approvalDecisions.id,
+      decision: approvalDecisions.decision,
+      reasonCode: approvalDecisions.reasonCode,
+      reasonText: approvalDecisions.reasonText,
+      actorName: users.displayName,
+      decidedAt: approvalDecisions.decidedAt,
+    })
+    .from(approvalDecisions)
+    .innerJoin(users, eq(users.id, approvalDecisions.actorId))
+    .where(eq(approvalDecisions.driverId, driverId))
+    .orderBy(desc(approvalDecisions.seq));
+  return rows.map((r) => ({ ...r, actorName: readDisplayName(r.actorName) }));
 }
 
 /**

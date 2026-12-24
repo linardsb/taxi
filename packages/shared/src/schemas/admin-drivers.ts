@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APPROVAL_DECISIONS, APPROVAL_REASON_CODES } from '../approval';
 import {
   DRIVER_APPROVAL_STATUSES,
   DRIVER_STATUSES,
@@ -41,12 +42,31 @@ export const adminDriverSummarySchema = z.object({
 });
 export type AdminDriverSummary = z.infer<typeof adminDriverSummarySchema>;
 
-/** `GET /admin/drivers/:id` — the summary plus the profile, licence data and full vehicles. */
+/** One recorded decision about a driver (#319), as an admin reads it back. */
+export const adminDriverDecisionSchema = z.object({
+  id: z.string().uuid(),
+  decision: z.enum(APPROVAL_DECISIONS),
+  reasonCode: z.enum(APPROVAL_REASON_CODES),
+  /** The deciding admin's note, or `null` when they wrote none. */
+  reasonText: z.string().nullable(),
+  /** The deciding admin's current display name; `null` when they have none. */
+  actorName: z.string().nullable(),
+  decidedAt: z.coerce.date(),
+});
+export type AdminDriverDecision = z.infer<typeof adminDriverDecisionSchema>;
+
+/** `GET /admin/drivers/:id` — the summary plus the profile, licence data, full vehicles and decisions. */
 export const adminDriverDetailSchema = adminDriverSummarySchema.extend({
   profile: driverProfileSchema,
   vehicles: z.array(vehicleSchema),
   /** Says whether a person code is stored, never the code (#319). */
   licence: adminDriverLicenceSchema.nullable().default(null),
+  /**
+   * Newest first by the record's `seq`; never re-sort by time. Empty for a
+   * driver approved before decisions were recorded. No default: a response
+   * without the field must fail, not read as "no decisions".
+   */
+  decisions: z.array(adminDriverDecisionSchema),
 });
 export type AdminDriverDetail = z.infer<typeof adminDriverDetailSchema>;
 

@@ -78,5 +78,13 @@ export const ruAdmin = {
   'admin.decision.note_placeholder': 'Без персонального кода и номера телефона',
   'admin.decision.note_required': "Для причины 'другая' нужно примечание",
   'admin.decision.keep': 'Назад',
+  'admin.history.title': 'История решений',
+  'admin.history.empty': 'Решений пока нет',
+  'admin.history.no_actor_name': 'Администратор без имени',
+  'admin.history.decision_approve': 'Одобрен',
+  'admin.history.decision_reject': 'Отклонён',
+  'admin.history.decision_suspend': 'Приостановлен',
+  'admin.history.decision_reinstate': 'Восстановлен',
+  'admin.history.decision_review_requested': 'Запрошен пересмотр',
   'admin.error.generic': 'Что-то пошло не так. Попробуйте ещё раз.',
 } as const satisfies Record<keyof typeof lvAdmin, string>;

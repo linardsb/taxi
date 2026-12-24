@@ -55,6 +55,7 @@ export const detail = (overrides: Record<string, unknown> = {}) => ({
     commissionPctOverride: 12,
   },
   vehicles: [vehicle],
+  decisions: [],
   ...overrides,
 });
 

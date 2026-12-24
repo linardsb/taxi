@@ -49,10 +49,11 @@ export class AdminDriversService {
   }
 
   async detail(userId: string): Promise<AdminDriverDetail> {
-    const [profile, fields, vehicles] = await Promise.all([
+    const [profile, fields, vehicles, decisions] = await Promise.all([
       this.drivers.find(userId),
       this.admin.detailFields(userId),
       this.vehicles.listForDriver(userId),
+      this.admin.decisions(userId),
     ]);
     if (!profile || !fields) throw new NotFoundException('driver_not_found');
     return {
@@ -62,6 +63,7 @@ export class AdminDriversService {
       status: profile.status,
       profile,
       vehicles,
+      decisions,
     };
   }
 

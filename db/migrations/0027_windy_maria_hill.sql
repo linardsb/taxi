@@ -1,0 +1,1 @@
+CREATE INDEX "approval_decisions_driver_seq_idx" ON "approval_decisions" USING btree ("driver_id","seq");
