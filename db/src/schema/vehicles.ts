@@ -38,8 +38,9 @@ export const vehicles = pgTable(
     /**
      * #319 (K3). The carrier link, the licence card and the wheelchair flag
      * are written only by the admin (`PATCH /admin/vehicles/:id`); the
-     * driver's own routes cannot reach them. Every UPDATE copies the previous
-     * row into `vehicle_versions` (migration 0021).
+     * driver's own routes cannot set them, but a driver changing the plate
+     * clears the card. Every UPDATE copies the previous row into
+     * `vehicle_versions` (migration 0021).
      */
     carrierId: uuid('carrier_id').references(() => carriers.id),
     /** The expiry is the last valid day, Europe/Riga (`licenceExpirySchema`). */

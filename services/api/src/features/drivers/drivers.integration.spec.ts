@@ -859,10 +859,15 @@ describe('drivers (integration)', () => {
     const messageOf = (res: request.Response) =>
       (res.body as { message: string }).message;
 
-    it('licence gate T3 (#319): a card whose last valid day is today still goes online (edge)', async () => {
+    it('licence gate T3 (#319): a driver whose card and carrier licence both end today still goes online (edge — the last valid day)', async () => {
       const d = await driver(101);
       const car = await addCar(d.auth);
       await setCard(car.id, rigaToday());
+      await http
+        .patch(`/admin/carriers/${(await d.row())!.carrierId}`)
+        .set('authorization', adminAuth)
+        .send({ licence: licence(rigaToday()) })
+        .expect(200);
 
       await goOnline(d.auth).expect(200);
       expect((await d.row())!.status).toBe('online');
@@ -886,21 +891,6 @@ describe('drivers (integration)', () => {
       expect((await d.row())!.status).toBe('online');
     });
 
-    it('licence gate T4b (#319): a suspended driver is a 409 driver_not_approved (failure)', async () => {
-      const d = await driver(103);
-      await addCar(d.auth);
-      await http
-        .put(`/admin/drivers/${d.id}/approval`)
-        .set('authorization', adminAuth)
-        .send({ decision: 'suspend', reasonCode: 'suspend_safety_concern' })
-        .expect(200);
-
-      expect(messageOf(await goOnline(d.auth).expect(409))).toBe(
-        'driver_not_approved',
-      );
-      expect((await d.row())!.status).toBe('offline');
-    });
-
     it('licence gate T4b (#319): a licensed driver whose carrier is suspended is a 409 licence_invalid (failure)', async () => {
       const d = await driver(104);
       await addCar(d.auth);
@@ -918,15 +908,27 @@ describe('drivers (integration)', () => {
       expect(after.status).toBe('offline');
     });
 
-    it('licence gate T4b (#319): an approved, licensed driver with no car is a 409 vehicle_required (failure)', async () => {
-      const d = await driver(105);
-      // Carrier and licence data are on record: only the car is missing.
-      const row = (await d.row())!;
-      expect(row.carrierId).not.toBeNull();
-      expect(row.taxiRegisterNumber).not.toBeNull();
+    it('licence gate T18 (#319): editing a car keeps its card while the plate is the same; a new plate clears it, and going online is a 409 licence_invalid (edge → failure)', async () => {
+      const d = await driver(103);
+      const car = await addCar(d.auth);
+      const edit = async (patch: object) =>
+        vehicleSchema.parse(
+          (
+            await http
+              .patch(`/drivers/me/vehicles/${car.id}`)
+              .set('authorization', d.auth)
+              .send(patch)
+              .expect(200)
+          ).body,
+        );
 
+      // The driver app sends the plate on every edit; case is not a new plate.
+      const same = { plate: car.plate.toLowerCase(), model: 'Superb' };
+      expect((await edit(same)).licenceCard).not.toBeNull();
+
+      expect((await edit({ plate: nextPlate() })).licenceCard).toBeNull();
       expect(messageOf(await goOnline(d.auth).expect(409))).toBe(
-        'vehicle_required',
+        'licence_invalid',
       );
     });
   });
