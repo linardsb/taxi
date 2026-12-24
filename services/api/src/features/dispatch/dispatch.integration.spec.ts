@@ -345,6 +345,7 @@ describe('dispatch (integration)', () => {
     await http
       .post(`/dispatch/offers/${live!.id}/decline`)
       .set('authorization', nearD.auth)
+      .send({ reasonCode: 'decline_too_far' })
       .expect(201);
 
     // Back to `requested`, so the next tick tries somebody else.
@@ -1191,6 +1192,7 @@ describe('dispatch (integration)', () => {
     await http
       .post(`/dispatch/offers/${card!.id}/decline`)
       .set('authorization', only.auth)
+      .send({ reasonCode: 'decline_too_far' })
       .expect(201);
 
     await sweeper.tick();

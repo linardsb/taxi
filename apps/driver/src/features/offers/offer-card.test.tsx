@@ -28,6 +28,7 @@ const card = (over: Partial<OfferCardProps> = {}): OfferCardProps => ({
   queue: null,
   a11yLabel: t('driver.offer.a11y_card', { amount: '€12.40', net: '€10.54' }),
   accepting: false,
+  unreachable: false,
   ...over,
 });
 
@@ -119,6 +120,31 @@ describe('OfferCard (#15)', () => {
       screen.getByTestId('offer-countdown', { includeHiddenElements: true })
         .props.children,
     ).toBe(t('driver.offer.accepting'));
+  });
+});
+
+describe('OfferCard while the server is not answering (#322)', () => {
+  it('decline is disabled and says why; accept still works (failure)', async () => {
+    const onAccept = jest.fn();
+    const onDecline = jest.fn();
+    await render(
+      <OfferCard
+        card={card({ unreachable: true })}
+        onAccept={onAccept}
+        onDecline={onDecline}
+      />,
+    );
+    const why = t('driver.decline.offline');
+
+    const decline = screen.getByTestId('offer-decline');
+    expect(decline).toBeDisabled();
+    expect(decline.props.accessibilityHint).toBe(why);
+    expect(screen.getByText(why)).toBeTruthy();
+    await fireEvent.press(decline);
+    expect(onDecline).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('offer-accept'));
+    expect(onAccept).toHaveBeenCalledTimes(1);
   });
 });
 

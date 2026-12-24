@@ -1,7 +1,8 @@
 /**
  * Cancel and decline reason labels (#316), approval reason labels (#319), the
- * driver's decision notice (`driver.approval.*`, #322) and the console cancel
- * picker's strings, split out of `lv.ts` like `lvAdmin`.
+ * driver's decision notice (`driver.approval.*`, #322) and the strings of the
+ * console cancel picker and the driver decline sheet (#322), split out of
+ * `lv.ts` like `lvAdmin`.
  * Spread into `lv`, so `MessageKey` covers them. Keys are `reason.<code>` —
  * `REASON_LABEL_KEYS` in `reasons.ts` pins one per code — and
  * `approval_reason.<code>`, pinned by `APPROVAL_REASON_LABEL_KEYS` in
@@ -63,4 +64,11 @@ export const lvReasons = {
   'console.cancel_note_placeholder': 'Bez vārdiem vai tālruņa numuriem',
   'console.assign_error_cancel_reason_required': 'Atcelšanai vajag iemeslu',
   'console.assign_error_cancel_reason_not_allowed': 'Šo iemeslu nevar izmantot',
+  'driver.decline.title': 'Kāpēc atsakāties?',
+  'driver.decline.note_label': 'Iemesls, bez vārdiem un tālruņa numuriem',
+  'driver.decline.note_required': 'Uzrakstiet īsu iemeslu',
+  'driver.decline.send': 'Nosūtīt atteikumu',
+  'driver.decline.back': 'Atpakaļ pie piedāvājuma',
+  'driver.decline.failed': 'Neizdevās apstiprināt atteikumu. Mēģiniet vēlreiz.',
+  'driver.decline.offline': 'Nav savienojuma — atteikt nevar.',
 } as const;

@@ -1,6 +1,6 @@
 import type { lvReasons } from './lv-reasons';
 
-/** English reason labels and console cancel picker strings (#316) — see `lv-reasons.ts`. */
+/** English reason labels and console cancel picker and driver decline sheet strings (#316, #322) — see `lv-reasons.ts`. */
 export const enReasons = {
   'reason.rider_changed_plans': 'Plans changed',
   'reason.rider_wait_too_long': 'Wait too long',
@@ -58,4 +58,11 @@ export const enReasons = {
     'A cancellation needs a reason',
   'console.assign_error_cancel_reason_not_allowed':
     'This reason cannot be used',
+  'driver.decline.title': 'Why are you declining?',
+  'driver.decline.note_label': 'Reason, no names or phone numbers',
+  'driver.decline.note_required': 'Write a short reason',
+  'driver.decline.send': 'Send decline',
+  'driver.decline.back': 'Back to the offer',
+  'driver.decline.failed': 'Could not confirm the decline. Try again.',
+  'driver.decline.offline': 'No connection — you cannot decline.',
 } as const satisfies Record<keyof typeof lvReasons, string>;

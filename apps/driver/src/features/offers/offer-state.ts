@@ -1,5 +1,6 @@
 import type {
   DriverQueueEvent,
+  OfferDecline,
   PaymentMethodType,
   RideOffer,
 } from '@taxi/shared';
@@ -30,6 +31,15 @@ export interface OfferState {
   phase: OfferPhase;
   pending: PendingOffer | null;
   remainingMs: number;
+  /**
+   * The reason sheet covers the card (#322). A flag inside `pending`, not a
+   * phase, so expiry and revoke close the sheet with the card.
+   */
+  declineOpen: boolean;
+  /** The last decline was refused or never answered; the sheet says so. */
+  declineFailed: boolean;
+  /** The server is not answering this phone — no decline can be sent. */
+  unreachable: boolean;
   banner: OfferBanner | null;
   /** The api's snake code behind an `error` banner, for `errorMessageKey`. */
   errorCode: string | null;
@@ -45,9 +55,9 @@ export interface OfferState {
    * offer answered before Expo delivers its push would otherwise be re-shown
    * as a brand-new card over the active ride.
    *
-   * A card REPLACED by a second live offer is deliberately not recorded here:
-   * `dispatch.service.ts` (`findDriverIdsWithLiveOffers`) keeps one live card
-   * per driver, so that branch has no reachable case to remember.
+   * A card REPLACED by a second offer is recorded too. The api keeps one live
+   * card per driver, so the replaced one is over: a decline whose answer was
+   * lost (#322) is how it is still on screen.
    *
    * A set rather than one id, because one id remembers only the last card:
    * declining A, being offered B and answering B would forget A, and A's slow
@@ -70,6 +80,9 @@ export const initialOffers: OfferState = {
   phase: 'idle',
   pending: null,
   remainingMs: 0,
+  declineOpen: false,
+  declineFailed: false,
+  unreachable: false,
   banner: null,
   errorCode: null,
   speedMps: null,
@@ -83,7 +96,10 @@ export type OfferEvent =
   | { type: 'accept_pressed' }
   | { type: 'accepted'; rideId: string }
   | { type: 'decline_pressed' }
-  | { type: 'declined' }
+  | { type: 'decline_closed' }
+  | { type: 'decline_confirmed'; reason: OfferDecline }
+  | { type: 'declined'; offerId: string }
+  | { type: 'decline_failed'; offerId: string; code: string }
   | { type: 'rejected'; code: string }
   | {
       type: 'revoked';
@@ -92,11 +108,12 @@ export type OfferEvent =
     }
   | { type: 'queue'; event: DriverQueueEvent }
   | { type: 'speed'; mps: number | null }
+  | { type: 'reachability'; unreachable: boolean }
   | { type: 'banner_dismissed' };
 
 export type OfferEffect =
   | { type: 'post_accept'; offerId: string }
-  | { type: 'post_decline'; offerId: string }
+  | { type: 'post_decline'; offerId: string; reason: OfferDecline }
   | { type: 'open_ride'; rideId: string; paymentMethod: PaymentMethodType }
   | { type: 'route_offer' }
   | { type: 'route_home' }
@@ -149,6 +166,24 @@ function deadOnArrival(pending: PendingOffer): boolean {
   return pending.receivedAtMs - expiresAtMs > pending.durationMs;
 }
 
+/** A live card, time left, and a server that answers. */
+const canDecline = (
+  state: OfferState,
+): state is OfferState & { pending: PendingOffer } =>
+  state.phase === 'pending' &&
+  state.pending !== null &&
+  state.remainingMs > 0 &&
+  !state.unreachable;
+
+/** The remembered ids with the card on screen added; no card adds nothing and forgets nothing. */
+const withCardOver = (state: OfferState): string[] =>
+  state.pending
+    ? [state.pending.offer.id, ...state.answeredOfferIds].slice(
+        0,
+        ANSWERED_MEMORY,
+      )
+    : state.answeredOfferIds;
+
 const cleared = (
   state: OfferState,
   banner: OfferBanner | null,
@@ -158,23 +193,18 @@ const cleared = (
   phase: 'idle',
   pending: null,
   remainingMs: 0,
+  declineOpen: false,
+  declineFailed: false,
   banner,
   errorCode,
-  // Every clearing path runs through here, so this is the one place that has
-  // to remember the id. A `cleared` with no card on screen adds nothing and
-  // forgets nothing.
-  answeredOfferIds: state.pending
-    ? [state.pending.offer.id, ...state.answeredOfferIds].slice(
-        0,
-        ANSWERED_MEMORY,
-      )
-    : state.answeredOfferIds,
+  answeredOfferIds: withCardOver(state),
 });
 
 /**
  * The offer card's whole policy as a pure reducer: one card at a time,
  * server-relative countdown, no accept after zero, no decline on expiry (the
- * sweeper owns that), the REST answer authoritative over a racing revoke.
+ * sweeper owns that), no decline without a reason (#322), the REST answer
+ * authoritative over a racing revoke.
  * Time arrives on `tick`; nothing here reads a clock.
  */
 export function decide(state: OfferState, event: OfferEvent): OfferDecision {
@@ -207,8 +237,11 @@ export function decide(state: OfferState, event: OfferEvent): OfferDecision {
           phase: 'pending',
           pending: incoming,
           remainingMs: incoming.durationMs,
+          declineOpen: false,
+          declineFailed: false,
           banner: null,
           errorCode: null,
+          answeredOfferIds: withCardOver(state),
         },
         effects: [
           { type: 'alert_start' },
@@ -265,20 +298,47 @@ export function decide(state: OfferState, event: OfferEvent): OfferDecision {
       };
 
     case 'decline_pressed':
-      if (state.phase !== 'pending' || !state.pending) return noop(state);
+      if (!canDecline(state)) return noop(state);
+      return noop({ ...state, declineOpen: true });
+
+    case 'decline_closed':
+      if (state.phase !== 'pending') return noop(state);
+      return noop({ ...state, declineOpen: false, declineFailed: false });
+
+    case 'decline_confirmed':
+      if (!canDecline(state) || !state.declineOpen) return noop(state);
       return {
-        state: { ...state, phase: 'declining' },
+        state: { ...state, phase: 'declining', declineFailed: false },
         effects: [
           { type: 'alert_stop' },
-          { type: 'post_decline', offerId: state.pending.offer.id },
+          {
+            type: 'post_decline',
+            offerId: state.pending.offer.id,
+            reason: event.reason,
+          },
         ],
       };
 
+    // Both answers name their offer: a revoke can clear this card while its
+    // decline is in flight, and the late answer must not touch the next card.
     case 'declined':
+      if (state.pending?.offer.id !== event.offerId) return noop(state);
       return {
         state: cleared(state, null),
         effects: [{ type: 'alert_stop' }, { type: 'route_home' }],
       };
+
+    case 'decline_failed':
+      if (state.pending?.offer.id !== event.offerId) return noop(state);
+      // The offer is over: nothing is left to decline. Not «taken» — a first
+      // attempt that timed out may itself have been recorded.
+      if (event.code === 'offer_not_pending') {
+        return {
+          state: cleared(state, 'error', event.code),
+          effects: [{ type: 'alert_stop' }, { type: 'route_home' }],
+        };
+      }
+      return noop({ ...state, phase: 'pending', declineFailed: true });
 
     case 'rejected':
       // 409 `offer_not_pending` = someone else took it, or it expired
@@ -307,6 +367,9 @@ export function decide(state: OfferState, event: OfferEvent): OfferDecision {
 
     case 'speed':
       return noop({ ...state, speedMps: event.mps });
+
+    case 'reachability':
+      return noop({ ...state, unreachable: event.unreachable });
 
     case 'banner_dismissed':
       return noop({ ...state, banner: null, errorCode: null });

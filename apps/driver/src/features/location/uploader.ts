@@ -15,6 +15,8 @@ export interface UploaderStats {
 export interface UploaderHooks {
   /** The server said `not_online` — the presence layer re-asserts and re-kicks. */
   onServerOffline(): void;
+  /** One ping's fate: a readable ack, whatever it said, or a timeout. */
+  onAnswered(answered: boolean): void;
   onProgress(stats: UploaderStats): void;
   now(): number;
   sleep(ms: number): Promise<void>;
@@ -79,6 +81,7 @@ export class FixUploader {
         if (!socket) return; // no session yet — the connect handler re-kicks
         const outcome = await this.emit(socket, toPing(fix), ACK_TIMEOUT_MS);
         if (outcome === 'disconnected') return; // ditto
+        this.hooks.onAnswered(outcome !== 'timeout');
         if (
           outcome === 'timeout' ||
           (!outcome.accepted && outcome.reason === 'store_unavailable')
