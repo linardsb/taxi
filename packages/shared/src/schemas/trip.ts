@@ -18,7 +18,7 @@ export const tripSchema = z.object({
   status: z.enum(TRIP_STATUSES),
   /** Only on a `refused` trip; `null` when the driver gave none. */
   reasonCode: z.enum(RIDE_REASON_CODES).nullable(),
-  /** The pickup's zone name; `null` when it lies in no zone. */
+  /** The pickup's zone name; `null` when no zone was recorded on the ride. */
   pickupArea: z.string().min(1).nullable(),
   /** The full ride fare before commission; the quoted one unless `provided`. */
   fareCents: nonNegativeCentsSchema,
