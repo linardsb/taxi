@@ -97,7 +97,7 @@ erDiagram
 - New `carrier` value in `USER_ROLES` (pgEnum migration) and a `carrier_users` link. Same phone-OTP + JWT auth; the web login stops hardcoding role `rider`. Carriers are provisioned by admin (extend `provision-staff`), not self-signup.
 - A `/carrier` area in `apps/dispatch`: register drivers and vehicles (carrier-created drivers still need admin approval), see licence expiry, list trips. **Carrier scoping is the main risk**: every carrier route takes `carrierId` from the token, never the request, and a shared guard + repository parameter enforce it; a test proves carrier A cannot read carrier B.
 - Trip access for **≥ 5 years** (p. 7.5): list + CSV export read from `ride_events`/`ride_snapshots`/`ride_offers` (accepted, refused, provided).
-- **Driver 3-month history (p. 7.4)**: a 90-day trip list in the driver app from the same read model. This reverses `earnings-screen.tsx`'s "Q1 = Option B" (Linards, decided). It also serves APL 40. (10): the driver shows the trip record to an inspector.
+- **Driver 3-month history (p. 7.4)**: a trip list in the driver app covering 3 calendar months (92 days, `derived`: 31 + 31 + 30), from the same read model. This reverses `earnings-screen.tsx`'s "Q1 = Option B" (Linards, decided). It also serves APL 40. (10): the driver shows the trip record to an inspector.
 
 ### K5 Card-only and the hold-at-booking flow (largest change)
 
@@ -195,7 +195,7 @@ One read model serves the rider status screen and the public tracking page: carr
 |---|---|---|---|---|
 | Protected record layer: `ride_events`, reasons, triggers, no-delete test, vehicle delete removal | K1, K2, G1–G4, G9 | — | L | #316 |
 | Carrier + licence model, approval decisions, suspension, expiry gates | K3, C2, C3, G5, G10 | protected layer | L | #319 |
-| Carrier login + scoped registration + 5-year trips; driver 90-day history + decline reason picker | K4, R3, R4, C1 | carrier model | L | #323 (carrier portal), #322 (driver app) |
+| Carrier login + scoped registration + 5-year trips; driver 3-month history (92 days) + decline reason picker | K4, R3, R4, C1 | carrier model | L | #323 (carrier portal), #322 (driver app) |
 | Cash removal | K5 | — | M | #317 |
 | Payments: seam authorise/capture/release, webhook, `awaiting_payment`, app hold, phone SMS link, expiry | K5, C4 | cash removal | XL (likely two tickets: app path, then phone path) | #321 (app path), #324 (phone path) |
 | Connect destination charge + ledger rewrite + email seam + invoice | K6, K7, R7 | payments, carrier model | L | #325 (Connect + ledger), #329 (email + invoice) |

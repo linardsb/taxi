@@ -9,8 +9,8 @@ import { useT } from '@/features/i18n';
 /**
  * Today's total (`GET /drivers/me/earnings/today`, NET of commission — never
  * present it as gross) and the receipt of the ride just completed, held by
- * the active-ride provider until the driver dismisses it. No per-ride history
- * (Q1 = Option B): the receipt covers the ride just completed.
+ * the active-ride provider until the driver dismisses it. Past trips are the
+ * `trips` slice's screens (#322), one tap from here.
  *
  * The total is not announced here (#279). Home stays mounted beneath this
  * screen, and its `EarningsCard` already speaks a changed total; a second
@@ -54,6 +54,12 @@ export function EarningsScreen() {
       <View style={styles.footer}>
         <Button
           variant="secondary"
+          label={t('driver.trips.title')}
+          onPress={() => router.push('/trips')}
+          testID="earnings-trips"
+        />
+        <Button
+          variant="secondary"
           label={t('driver.action.done')}
           onPress={() => router.back()}
           testID="earnings-back"
@@ -74,5 +80,5 @@ const styles = StyleSheet.create({
   },
   today: { fontSize: fontSize.lg, fontWeight: '600', color: colors.fg },
   empty: { fontSize: fontSize.md, color: colors.fgMuted },
-  footer: { marginTop: 'auto' },
+  footer: { marginTop: 'auto', gap: spacing.sm },
 });

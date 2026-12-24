@@ -9,8 +9,8 @@ import { LedgerService } from './ledger.service';
  * driver's self view. `me` only — the driver id comes from the JWT, the same
  * rule as `DriversController`. The per-ride receipt (#15) did NOT land here:
  * it reads `ride.split` from `POST /rides/:rideId/complete` and, on recovery,
- * from `GET /rides/:rideId` with a driver token. A per-ride earnings HISTORY
- * endpoint is unassigned (Q1 = Option B, 2026-09-04).
+ * from `GET /rides/:rideId` with a driver token. The trip HISTORY is
+ * `features/trips` (#322), not here.
  */
 @Controller('drivers/me/earnings')
 @Roles('driver')
