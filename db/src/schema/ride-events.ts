@@ -56,7 +56,9 @@ export const rideEvents = pgTable(
   },
   (t) => [
     index('ride_events_ride_seq_idx').on(t.rideId, t.seq),
-    // #322's 90-day driver history (K12).
+    // The (driver, time) read path of the architecture's systems check (K12).
+    // The driver's own trip list (#322) reads `ride_offers` instead: declines
+    // and cancels carry no `driver_id` here.
     index('ride_events_driver_idx').on(t.driverId, t.occurredAt),
     check(
       'ride_events_actor_id_ck',

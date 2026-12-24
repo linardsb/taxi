@@ -1,6 +1,7 @@
 import type { MessageKey } from './lv';
 import { ruAdmin } from './ru-admin';
 import { ruReasons } from './ru-reasons';
+import { ruTrips } from './ru-trips';
 
 /**
  * The RUSSIAN catalog. Keys are pinned to `lv` by the `satisfies` clause below,
@@ -442,4 +443,5 @@ export const ru = {
   'rider.error.generic': 'Что-то пошло не так. Попробуйте снова.',
   ...ruAdmin,
   ...ruReasons,
+  ...ruTrips,
 } as const satisfies Record<MessageKey, string>;

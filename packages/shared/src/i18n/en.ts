@@ -1,6 +1,7 @@
 import type { MessageKey } from './lv';
 import { enAdmin } from './en-admin';
 import { enReasons } from './en-reasons';
+import { enTrips } from './en-trips';
 
 /**
  * The ENGLISH catalog. Keys are pinned to `lv` by the `satisfies` clause below,
@@ -434,4 +435,5 @@ export const en = {
   'rider.error.generic': 'Something went wrong. Please try again.',
   ...enAdmin,
   ...enReasons,
+  ...enTrips,
 } as const satisfies Record<MessageKey, string>;
