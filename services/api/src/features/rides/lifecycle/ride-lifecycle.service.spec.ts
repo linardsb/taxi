@@ -548,7 +548,7 @@ describe('RideLifecycleService', () => {
         rideId: RIDE_ID,
         actorId: DRIVER_ID,
         eventActor: 'driver',
-        reasonCode: null,
+        reasonCode: 'driver_vehicle_problem',
         reasonText: null,
       });
 
@@ -604,16 +604,21 @@ describe('RideLifecycleService', () => {
       expect(transitionInTx).not.toHaveBeenCalled();
     });
 
-    it('422s a dispatcher or admin cancel with no reason code, before any write (failure, #316)', async () => {
-      for (const eventActor of ['dispatcher', 'admin'] as const) {
+    it('422s a driver, dispatcher or admin cancel with no reason code, before any write (failure, #316, #322)', async () => {
+      for (const [eventActor, actorId] of [
+        ['driver', DRIVER_ID],
+        ['dispatcher', DISPATCHER_ID],
+        ['admin', DISPATCHER_ID],
+      ] as const) {
+        // The driver's own accepted ride: only the missing reason can refuse it.
         const { service, transitionInTx, events } = build({
-          ride: lifecycleRide({ status: 'requested', driverId: null }),
+          ride: lifecycleRide({ status: 'accepted' }),
         });
         await expect(
           service.cancel({
             rideId: RIDE_ID,
             eventActor,
-            actorId: DISPATCHER_ID,
+            actorId,
             reasonCode: null,
             reasonText: null,
           }),
@@ -829,14 +834,14 @@ describe('RideLifecycleService', () => {
 
       await service.cancel({
         rideId: RIDE_ID,
-        actorId: DRIVER_ID,
-        eventActor: 'driver',
+        actorId: RIDER_ID,
+        eventActor: 'rider',
         reasonCode: null,
         reasonText: null,
       });
 
       expect(find(log, 'ride.lifecycle.transition_applied')).toMatchObject({
-        actorId: DRIVER_ID,
+        actorId: RIDER_ID,
         hasReason: false,
       });
     });

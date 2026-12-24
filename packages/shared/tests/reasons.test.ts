@@ -13,7 +13,7 @@ import {
 import { offerDeclineSchema, rideCancelSchema } from '../src/schemas/reasons';
 
 describe('rideCancelSchema', () => {
-  it('an empty body parses to null code and text — rider and driver need not explain (expected)', () => {
+  it('an empty body parses to null code and text — a rider need not explain (expected)', () => {
     expect(rideCancelSchema.parse({})).toEqual({
       reasonCode: null,
       reasonText: null,
@@ -78,15 +78,10 @@ describe('rideCancelSchema', () => {
 });
 
 describe('offerDeclineSchema', () => {
-  it('undefined and {} both parse to nulls (expected)', () => {
-    expect(offerDeclineSchema.parse(undefined)).toEqual({
-      reasonCode: null,
-      reasonText: null,
-    });
-    expect(offerDeclineSchema.parse({})).toEqual({
-      reasonCode: null,
-      reasonText: null,
-    });
+  it('a decline without a reason code is rejected (failure, #322)', () => {
+    for (const body of [undefined, {}, { reasonCode: null }]) {
+      expect(offerDeclineSchema.safeParse(body).success).toBe(false);
+    }
   });
 
   it('a decline code passes; decline_other needs text (edge)', () => {

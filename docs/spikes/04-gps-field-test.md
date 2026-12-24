@@ -80,6 +80,7 @@ Means that already exist: a provisioned dispatcher (`pnpm --filter @taxi/api pro
 12. Two devices online in the RIX zone (queue mode in the seed), a RIX pickup booked: expect both to show «Rindā: N. no 2 · rix» on home, updating when one declines.
 13. Rider app on a second phone: book cash, and while device A's card is up switch to card; device A accepts. Expect: the active-ride screen opens with the «Ar karti» pill and a one-time «Pasažieris nomainīja apmaksas veidu: Ar karti» banner, announced by the screen reader.
 14. TalkBack / VoiceOver on the card: expect the whole-card label («Jauns brauciens. Cena €X, jūs saņemat €Y. …», no seconds in it since #263), one «Atlikušas N s» announcement at arrival and none after it (#279), and the decline button as a separate 44 px target.
+15. The reason sheet (#322), TalkBack on: tap «Atteikt» on a card. Expect: the sheet replaces the card and its title «Kāpēc atsakāties?» is announced once, with no seconds after it; Android back returns to the card, which can still be accepted. Open the sheet again and let the offer expire. Expect: home with «Piedāvājuma laiks beidzās», and the offer row is `expired`, not `declined`. Book again, decline with «Pārāk tālu». Expect: home, and `ride_offers.decline_reason` and the ride's last `ride_events.reason_code` are both `decline_too_far`. Airplane mode with a card up: expect «Atteikt» disabled with «Nav savienojuma — atteikt nevar.» under it; time how long it takes to appear.
 
 ## Field results
 

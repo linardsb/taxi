@@ -164,6 +164,9 @@ describe('PushRegistrar tap routing (#15)', () => {
     await mount();
     await act(async () => ctx!.receive(wire(), 'socket'));
     await act(async () => ctx!.decline());
+    await act(async () =>
+      ctx!.submitDecline({ reasonCode: 'decline_too_far', reasonText: null }),
+    );
     await waitFor(() => expect(ctx!.state.phase).toBe('idle'));
     router.navigate.mockClear();
     router.replace.mockClear();

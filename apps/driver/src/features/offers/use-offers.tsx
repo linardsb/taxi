@@ -3,6 +3,7 @@ import {
   rideOfferSchema,
   RT,
   RT_EVENT_SCHEMAS,
+  type OfferDecline,
   type RideOfferEvent,
 } from '@taxi/shared';
 import { usePathname, useRouter } from 'expo-router';
@@ -40,7 +41,10 @@ export interface OffersContextValue {
   /** The phone's newest fix — pickup distance on the card. */
   latest: LatestFix | null;
   accept(): void;
+  /** Opens the reason sheet; nothing is sent until {@link submitDecline}. */
   decline(): void;
+  closeDecline(): void;
+  submitDecline(reason: OfferDecline): void;
   dismissBanner(): void;
   /** The push path's entry: the same wire event the socket delivers. */
   receive(event: RideOfferEvent, source: 'socket' | 'push'): void;
@@ -126,11 +130,20 @@ export function OffersProvider({ children }: { children: ReactNode }) {
         }
         return;
       case 'post_decline':
-        // The card is gone either way; a failed decline is the sweeper's to expire.
-        await api
-          .request('POST', `/dispatch/offers/${effect.offerId}/decline`)
-          .catch(() => undefined);
-        dispatch({ type: 'declined' });
+        try {
+          await api.request(
+            'POST',
+            `/dispatch/offers/${effect.offerId}/decline`,
+            { body: effect.reason },
+          );
+          dispatch({ type: 'declined', offerId: effect.offerId });
+        } catch (error) {
+          dispatch({
+            type: 'decline_failed',
+            offerId: effect.offerId,
+            code: codeOf(error),
+          });
+        }
         return;
       case 'open_ride':
         openRef.current(effect.rideId, effect.paymentMethod);
@@ -237,6 +250,8 @@ export function OffersProvider({ children }: { children: ReactNode }) {
         setLatest(fix);
         dispatch({ type: 'speed', mps: fix.speedMps });
       },
+      onUnreachable: (unreachable) =>
+        dispatch({ type: 'reachability', unreachable }),
     });
     return () => {
       unsubscribe();
@@ -262,6 +277,14 @@ export function OffersProvider({ children }: { children: ReactNode }) {
     () => dispatch({ type: 'decline_pressed' }),
     [dispatch],
   );
+  const closeDecline = useCallback(
+    () => dispatch({ type: 'decline_closed' }),
+    [dispatch],
+  );
+  const submitDecline = useCallback(
+    (reason: OfferDecline) => dispatch({ type: 'decline_confirmed', reason }),
+    [dispatch],
+  );
   const dismissBanner = useCallback(
     () => dispatch({ type: 'banner_dismissed' }),
     [dispatch],
@@ -273,11 +296,23 @@ export function OffersProvider({ children }: { children: ReactNode }) {
       latest,
       accept,
       decline,
+      closeDecline,
+      submitDecline,
       dismissBanner,
       receive,
       hasCard,
     }),
-    [state, latest, accept, decline, dismissBanner, receive, hasCard],
+    [
+      state,
+      latest,
+      accept,
+      decline,
+      closeDecline,
+      submitDecline,
+      dismissBanner,
+      receive,
+      hasCard,
+    ],
   );
   return (
     <OffersContext.Provider value={value}>{children}</OffersContext.Provider>

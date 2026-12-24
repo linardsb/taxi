@@ -27,6 +27,8 @@ export interface OfferCardProps {
   queue: string | null;
   a11yLabel: string;
   accepting: boolean;
+  /** The server is not answering: decline is disabled and the card says why. */
+  unreachable: boolean;
 }
 
 const EARTH_RADIUS_KM = 6_371;
@@ -143,6 +145,7 @@ export function offerCardProps(
       .map((line) => (/[.!?]$/.test(line) ? line : `${line}.`))
       .join(' '),
     accepting: state.phase === 'accepting',
+    unreachable: state.unreachable,
   };
 }
 

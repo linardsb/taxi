@@ -115,9 +115,17 @@ export function OfferCard({
         variant="secondary"
         label={t('driver.offer.decline')}
         onPress={onDecline}
-        disabled={card.accepting}
+        disabled={card.accepting || card.unreachable}
+        accessibilityHint={
+          card.unreachable ? t('driver.decline.offline') : undefined
+        }
         testID="offer-decline"
       />
+      {card.unreachable ? (
+        <Text style={styles.offline} testID="offer-decline-offline">
+          {t('driver.decline.offline')}
+        </Text>
+      ) : null}
     </Screen>
   );
 }
@@ -151,4 +159,5 @@ const styles = StyleSheet.create({
     marginTop: spacing.md,
   },
   hint: { fontSize: fontSize.sm },
+  offline: { fontSize: fontSize.sm, color: colors.fgMuted },
 });
