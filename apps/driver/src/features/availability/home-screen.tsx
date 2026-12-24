@@ -65,7 +65,7 @@ export function HomeScreen() {
   const offerBanner = offerBannerFor(offers.state, t, offers.dismissBanner);
 
   return (
-    <Screen scroll={hasNotice}>
+    <Screen scrollEnabled={hasNotice}>
       <View style={styles.header}>
         <Text style={styles.status} accessibilityRole="header">
           {t(

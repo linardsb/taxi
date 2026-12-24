@@ -5,30 +5,38 @@ import { colors, spacing } from '@taxi/shared';
 
 /**
  * Every screen's frame: safe area, the theme's background, one padding.
- * `scroll` (default) keeps a form reachable above the keyboard; the home
- * screen turns it off so the toggle stays where the thumb expects it, except
- * while it shows a decision notice (#322).
+ * `scroll` (default) keeps a form reachable above the keyboard; the offer card
+ * and the trip list turn it off, and a list must: it scrolls itself.
  *
- * One tree for both, so turning `scroll` on or off never remounts the children:
- * a remounted `Banner` speaks again, and a screen reader loses its place. Off,
- * the content is exactly the viewport's height, as it would be in a plain view.
+ * `scrollEnabled` is for a screen that scrolls only some of the time (home,
+ * while it shows a decision notice, #322). Switching it keeps the same tree, so
+ * the children never remount: a remounted `Banner` speaks again, and a screen
+ * reader loses its place. Off, the content is exactly the viewport's height,
+ * as it would be in a plain view.
  */
 export function Screen({
   children,
   scroll = true,
+  scrollEnabled = true,
 }: {
   children: ReactNode;
   scroll?: boolean;
+  scrollEnabled?: boolean;
 }) {
+  const body = <View style={styles.body}>{children}</View>;
   return (
     <SafeAreaView style={styles.safe}>
-      <ScrollView
-        scrollEnabled={scroll}
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={scroll ? styles.content : styles.fixed}
-      >
-        <View style={styles.body}>{children}</View>
-      </ScrollView>
+      {scroll ? (
+        <ScrollView
+          scrollEnabled={scrollEnabled}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={scrollEnabled ? styles.content : styles.fixed}
+        >
+          {body}
+        </ScrollView>
+      ) : (
+        body
+      )}
     </SafeAreaView>
   );
 }
