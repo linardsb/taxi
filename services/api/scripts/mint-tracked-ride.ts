@@ -48,9 +48,9 @@
  *
  * Run:  pnpm --filter @taxi/api mint:ride
  */
-import { ConsoleLogger, Logger } from '@nestjs/common';
+import { ConsoleLogger, Logger, type INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { drivers, type Db } from '@taxi/db';
+import { carriers, drivers, users, vehicles, type Db } from '@taxi/db';
 import {
   authSessionSchema,
   IDEMPOTENCY_KEY_HEADER,
@@ -61,7 +61,7 @@ import {
   type LatLng,
   type MapsProvider,
 } from '@taxi/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { io, type Socket } from 'socket.io-client';
@@ -70,6 +70,7 @@ import { APP_ENV, type Env } from '../src/common/config/env.schema';
 import { DRIZZLE } from '../src/common/db/db.module';
 import { KV_STORE, type KeyValueStore } from '../src/common/kv/kv.store';
 import { maskPhone } from '../src/features/auth';
+import { CarriersRepository } from '../src/features/carriers/carriers.repository';
 import {
   OTP_MAX_REQUESTS_PER_HOUR,
   OTP_RATE_WINDOW_SECONDS,
@@ -88,6 +89,7 @@ import {
   type DriverLocationStore,
 } from '../src/features/drivers';
 import { SWEEP_INTERVAL_MS } from '../src/features/dispatch/dispatch.policy';
+import { AdminDriversRepository } from '../src/features/drivers/admin/admin-drivers.repository';
 import { COORD_PRECISION, MAPS_PROVIDER_ETA } from '../src/features/geo';
 import {
   routeCacheKey,
@@ -111,6 +113,16 @@ import { RedisIoAdapter } from '../src/features/realtime';
  */
 const RIDER_PHONE = '+371290001';
 const DRIVER_PHONE = '+371290002';
+/** The admin who approves the rehearsal carrier (#319). */
+const ADMIN_PHONE = '+371290003';
+
+/**
+ * The rehearsal carrier and the made-up licence data that let the driver work
+ * (#319, `driver-eligibility.ts`). Found by register number, so reruns reuse
+ * it. Never the seed's placeholder carrier, which stays pending and expired.
+ */
+const REHEARSAL_CARRIER_REGISTER = '40000000290';
+const REHEARSAL_LICENCE = { expiresOn: '2099-12-31', documentRef: 'mint:ride' };
 
 /**
  * `vehicles_plate_uix` is `UNIQUE btree(upper(plate))` among ACTIVE cars
@@ -566,6 +578,7 @@ async function main(): Promise<void> {
 
     // ── driver setup ──────────────────────────────────────────────────────
     await ensureVehicle(driver.accessToken);
+    await licenceDriver(app, driver.id);
     // #20: only an approved driver may go online. This stands in for the
     // admin's decision at /admin/drivers — the same upsert as the test
     // harness, and like it, it touches only a still-pending driver (#319): a
@@ -811,6 +824,75 @@ async function signIn(
     );
   }
   return { id: session.user.id, accessToken: session.accessToken };
+}
+
+/**
+ * Makes the driver licensed (#319) through the owners of each record: the
+ * rehearsal carrier (created, then approved by `decide`, when missing), the
+ * carrier link and licence data (`AdminDriversRepository.update`), and a card
+ * on the script's car when it has none (`updateVehicle`). Idempotent; a
+ * carrier an admin suspended stays so, and go-online fails loudly.
+ */
+async function licenceDriver(
+  app: INestApplication,
+  driverId: string,
+): Promise<void> {
+  const db = app.get<Db>(DRIZZLE);
+  const carrierRepo = app.get(CarriersRepository);
+  const admin = app.get(AdminDriversRepository);
+
+  const [found] = await db
+    .select({ id: carriers.id, status: carriers.status })
+    .from(carriers)
+    .where(eq(carriers.registerNumber, REHEARSAL_CARRIER_REGISTER));
+  const carrier =
+    found ??
+    (await carrierRepo.create({
+      legalName: 'Mint rehearsal SIA',
+      registerNumber: REHEARSAL_CARRIER_REGISTER,
+      vatStatus: 'registered',
+      licence: { number: 'ATD-MINT', ...REHEARSAL_LICENCE },
+    }));
+  if (carrier.status === 'pending') {
+    await db
+      .insert(users)
+      .values({ phone: ADMIN_PHONE, role: 'admin' })
+      .onConflictDoNothing();
+    const [approver] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.phone, ADMIN_PHONE));
+    await carrierRepo.decide(carrier.id, approver!.id, {
+      decision: 'approve',
+      reasonCode: 'approve_checks_passed',
+      reasonText: null,
+    });
+  }
+
+  // A re-sent identical person code is not rewritten (`writeColumns`).
+  await admin.update(driverId, {
+    carrierId: carrier.id,
+    licence: {
+      registerNumber: 'TR-MINT',
+      personCode: '00000000000',
+      documentRef: REHEARSAL_LICENCE.documentRef,
+    },
+  });
+  const [car] = await db
+    .select({ id: vehicles.id })
+    .from(vehicles)
+    .where(
+      and(
+        eq(vehicles.driverId, driverId),
+        isNull(vehicles.retiredAt),
+        isNull(vehicles.licenceCardNumber),
+      ),
+    );
+  if (car)
+    await admin.updateVehicle(car.id, {
+      licenceCard: { number: 'LK-MINT', ...REHEARSAL_LICENCE },
+    });
+  console.log(`driver licensed under carrier ${REHEARSAL_CARRIER_REGISTER}`);
 }
 
 /** GET before POST: the plate is unique among active cars, so a blind POST fails on run 2. */

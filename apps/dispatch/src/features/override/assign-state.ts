@@ -48,9 +48,10 @@ export type DriverWarning = 'offline' | 'on_ride';
 /**
  * Why this driver needs a second confirm — or `null` when they need none.
  *
- * A WARNING, never a block. #10's force-assign is "deliberately NOT filtered
- * through the eligibility rules: overriding the algorithm — including onto an
- * offline or otherwise ineligible driver — is the feature, not a hole in it."
+ * A WARNING, never a block. #10's force-assign is deliberately NOT filtered
+ * through the matching rules: overriding the algorithm — including onto an
+ * offline driver — is the feature, not a hole in it. Eligibility (approval
+ * and licences, #319) is the api's 409, not a warning here.
  * Dina has the driver on the phone; his app crashed; she still needs to send
  * him. Disabling the button here would break S9-2 from the client side while
  * the api happily allows it.
@@ -87,6 +88,7 @@ const ERROR_KEYS: Record<string, MessageKey> = {
   ride_not_found: 'console.assign_error_ride_not_found',
   driver_not_found: 'console.assign_error_driver_not_found',
   driver_not_approved: 'console.assign_error_driver_not_approved',
+  licence_invalid: 'console.assign_error_licence_invalid',
   ride_not_assignable: 'console.assign_error_ride_not_assignable',
   ride_already_assigned: 'console.assign_error_ride_already_assigned',
   ride_not_reassignable: 'console.assign_error_ride_not_reassignable',

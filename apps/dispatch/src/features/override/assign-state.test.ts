@@ -57,7 +57,7 @@ describe('driverWarning', () => {
   });
 
   it('warns about an offline driver WITHOUT blocking them (edge)', () => {
-    // S9-2: overriding onto an ineligible driver is the feature. This function
+    // S9-2: overriding onto an offline or busy driver is the feature. This function
     // returns a warning, never a refusal — there is no "blocked" case to test.
     expect(driverWarning(driver({ status: 'offline' }))).toBe('offline');
     expect(warningKey('offline')).toBe('console.assign_offline_warning');
@@ -89,6 +89,14 @@ describe('assignErrorKey', () => {
     // #20: force-assign refuses a driver the admin has not approved.
     expect(assignErrorKey('driver_not_approved')).toBe(
       'console.assign_error_driver_not_approved',
+    );
+  });
+
+  it('licence gate T15 (#319): maps licence_invalid to its own operator message (expected)', () => {
+    // Force-assign and reassign refuse a driver whose licence, card or
+    // carrier is not valid; the generic «could not assign» would hide why.
+    expect(assignErrorKey('licence_invalid')).toBe(
+      'console.assign_error_licence_invalid',
     );
   });
 

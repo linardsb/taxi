@@ -65,6 +65,12 @@ export const ruAdmin = {
   'admin.error.invalid_input': 'Проверьте введённые данные',
   'admin.error.decision_not_allowed':
     'Это решение больше нельзя принять: статус изменился',
+  'admin.error.carrier_not_active': 'У водителя нет активного перевозчика',
+  'admin.error.carrier_licence_expired': 'Срок лицензии ATD перевозчика истёк',
+  'admin.error.driver_licence_incomplete':
+    'Не указан регистрационный номер или персональный код водителя',
+  'admin.error.no_licensed_vehicle':
+    'У водителя нет действующего автомобиля с действительной лицензионной карточкой',
   'admin.error.offline': 'Нет подключения к интернету. Попробуйте ещё раз.',
   'admin.decision.title_approve': 'Одобрить водителя {name}',
   'admin.decision.title_reject': 'Отклонить водителя {name}',

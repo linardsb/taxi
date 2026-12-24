@@ -6,21 +6,42 @@ import {
   vehicleSchema,
   type VehicleUpdate,
 } from '@taxi/shared';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import {
   approveDriver,
   createTestApp,
+  insertUser,
+  licenceDriver,
   phoneFor,
   type TestApp,
 } from '../../../test/harness';
 import { APP_ENV, type Env } from '../../common/config/env.schema';
+import { AuthTokenService } from '../auth';
+import { businessDay } from './driver-eligibility';
 import { DriversRepository } from './drivers.repository';
 import { DriversService } from './drivers.service';
 import { VehiclesRepository } from './vehicles.repository';
 
 /** `+371220` is this spec file's E.164 range — see phoneFor(). */
 const p = (n: number) => phoneFor('+371220', n);
+
+/** Today in Europe/Riga, the business day an expiry is read in (#319). */
+const rigaToday = () =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Riga' }).format(
+    new Date(),
+  );
+/** The Riga day before today: a licence that expired at 00:00 today. */
+const rigaYesterday = () =>
+  new Date(Date.parse(`${rigaToday()}T00:00:00Z`) - 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+const licence = (expiresOn: string) => ({
+  number: `LIC-${randomUUID().slice(0, 8)}`,
+  expiresOn,
+  documentRef: 'test-fixture',
+});
 
 const CAR = {
   plate: 'AB1234',
@@ -85,13 +106,16 @@ describe('drivers (integration)', () => {
   let plateSeq = 0;
   const nextPlate = () => `TS${String(++plateSeq).padStart(4, '0')}`;
 
+  /** A car with a licence card (#319), so it counts towards going online. */
   const addCar = async (auth: string) => {
     const res = await http
       .post('/drivers/me/vehicles')
       .set('authorization', auth)
       .send({ ...CAR, plate: nextPlate() })
       .expect(201);
-    return vehicleSchema.parse(res.body);
+    const car = vehicleSchema.parse(res.body);
+    await licenceDriver(ctx.db, car.driverId);
+    return car;
   };
 
   it('provisions the drivers row on first read and returns schema defaults (expected)', async () => {
@@ -180,7 +204,16 @@ describe('drivers (integration)', () => {
   it('creates a vehicle and lists it back (expected)', async () => {
     const d = await driver(2);
 
-    const created = await addCar(d.auth);
+    // Not `addCar`: its licence card would make the listed car differ.
+    const created = vehicleSchema.parse(
+      (
+        await http
+          .post('/drivers/me/vehicles')
+          .set('authorization', d.auth)
+          .send({ ...CAR, plate: nextPlate() })
+          .expect(201)
+      ).body,
+    );
     expect(created.driverId).toBe(d.id);
     expect(created.hasChildSeat).toBe(true);
     expect(created.category).toBe('standard'); // the column default (#20: admin-set)
@@ -680,6 +713,7 @@ describe('drivers (integration)', () => {
         .set('authorization', d.auth)
         .send({ ...CAR, plate: 'STD002', hasChildSeat: false }) // a second `standard`
         .expect(201);
+      await licenceDriver(ctx.db, d.id); // cards on the two cars added above
 
       const [attrs] = await service().findMatchAttributes([d.id]);
 
@@ -799,5 +833,111 @@ describe('drivers (integration)', () => {
       .post(`/drivers/me/vehicles/${theirs.id}/retire`)
       .set('authorization', d.auth)
       .expect(404);
+  });
+
+  describe('licence gate (#319): going online', () => {
+    let adminAuth: string;
+
+    beforeAll(async () => {
+      const admin = await insertUser(ctx.db, { phone: p(100), role: 'admin' });
+      adminAuth = `Bearer ${(await ctx.app.get(AuthTokenService).issue({ id: admin.id, role: 'admin' })).accessToken}`;
+    });
+
+    const setCard = (carId: string, expiresOn: string) =>
+      http
+        .patch(`/admin/vehicles/${carId}`)
+        .set('authorization', adminAuth)
+        .send({ licenceCard: licence(expiresOn) })
+        .expect(200);
+
+    const goOnline = (auth: string) =>
+      http
+        .put('/drivers/me/status')
+        .set('authorization', auth)
+        .send({ status: 'online' });
+
+    const messageOf = (res: request.Response) =>
+      (res.body as { message: string }).message;
+
+    it('licence gate T3 (#319): a driver whose card and carrier licence both end today still goes online (edge — the last valid day)', async () => {
+      const d = await driver(101);
+      const car = await addCar(d.auth);
+      await setCard(car.id, rigaToday());
+      await http
+        .patch(`/admin/carriers/${(await d.row())!.carrierId}`)
+        .set('authorization', adminAuth)
+        .send({ licence: licence(rigaToday()) })
+        .expect(200);
+
+      await goOnline(d.auth).expect(200);
+      expect((await d.row())!.status).toBe('online');
+      expect(ctx.locations.isOnline(cityId, d.id)).toBe(true);
+    });
+
+    it('licence gate T4 (#319): an approved driver whose card expired yesterday is a 409 licence_invalid and stays approved; a corrected date lets them on (failure → expected)', async () => {
+      const d = await driver(102);
+      const car = await addCar(d.auth);
+      await setCard(car.id, rigaYesterday());
+
+      const refused = await goOnline(d.auth).expect(409);
+      expect(messageOf(refused)).toBe('licence_invalid');
+      const after = (await d.row())!;
+      expect(after.approvalStatus).toBe('approved');
+      expect(after.status).toBe('offline');
+      expect(ctx.locations.isOnline(cityId, d.id)).toBe(false);
+
+      await setCard(car.id, '2099-12-31');
+      await goOnline(d.auth).expect(200);
+      expect((await d.row())!.status).toBe('online');
+    });
+
+    it('licence gate T4b (#319): a licensed driver whose carrier is suspended is a 409 licence_invalid (failure)', async () => {
+      const d = await driver(104);
+      await addCar(d.auth);
+      await http
+        .put(`/admin/carriers/${(await d.row())!.carrierId}/approval`)
+        .set('authorization', adminAuth)
+        .send({ decision: 'suspend', reasonCode: 'suspend_documents_expired' })
+        .expect(200);
+
+      expect(messageOf(await goOnline(d.auth).expect(409))).toBe(
+        'licence_invalid',
+      );
+      const after = (await d.row())!;
+      expect(after.approvalStatus).toBe('approved');
+      expect(after.status).toBe('offline');
+    });
+
+    it('licence gate T18 (#319): editing a car keeps its card while the plate is the same; a new plate clears it, and going online is a 409 licence_invalid (edge → failure)', async () => {
+      const d = await driver(103);
+      const car = await addCar(d.auth);
+      const edit = async (patch: object) =>
+        vehicleSchema.parse(
+          (
+            await http
+              .patch(`/drivers/me/vehicles/${car.id}`)
+              .set('authorization', d.auth)
+              .send(patch)
+              .expect(200)
+          ).body,
+        );
+
+      // The driver app sends the plate on every edit; case is not a new plate.
+      const same = { plate: car.plate.toLowerCase(), model: 'Superb' };
+      expect((await edit(same)).licenceCard).not.toBeNull();
+
+      expect((await edit({ plate: nextPlate() })).licenceCard).toBeNull();
+      expect(messageOf(await goOnline(d.auth).expect(409))).toBe(
+        'licence_invalid',
+      );
+    });
+  });
+
+  it('licence gate T17 (#319): businessDay cuts the day in Europe/Riga — 22:30Z on 23 Dec is 24 Dec (edge)', async () => {
+    // December: Riga is UTC+2, so 22:30Z is 00:30 local on the 24th.
+    const { rows } = await ctx.db.execute<{ d: string }>(
+      sql`select ${businessDay(sql`'2026-12-23T22:30Z'::timestamptz`)}::text as d`,
+    );
+    expect(rows[0]!.d).toBe('2026-12-24');
   });
 });

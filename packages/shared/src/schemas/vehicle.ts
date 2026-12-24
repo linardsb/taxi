@@ -19,7 +19,10 @@ export const vehicleSchema = z.object({
   wheelchairAccessible: z.boolean().default(false),
   /** The licensed carrier that holds this car; null until an admin links one. */
   carrierId: z.string().uuid().nullable().default(null),
-  /** The car's licence card, with its provenance; null until an admin records it. */
+  /**
+   * The car's licence card, with its provenance; null until an admin records
+   * it, and again once the driver changes the plate.
+   */
   licenceCard: licenceSchema.nullable().default(null),
 });
 export type Vehicle = z.infer<typeof vehicleSchema>;

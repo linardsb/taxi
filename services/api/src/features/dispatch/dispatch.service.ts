@@ -30,6 +30,7 @@ import {
   type DispatchQueueStore,
 } from './queue/dispatch-queue.store';
 import { QueueNotifier } from './queue/queue-notifier';
+import { vehicleMatches } from './strategies/candidate-filter';
 import { DispatchStrategyResolver } from './strategies/dispatch-strategy.resolver';
 
 @Injectable()
@@ -213,6 +214,21 @@ export class DispatchService {
         );
         if (!moved) throw new ConflictException('ride_not_offered');
 
+        // An offer can still be on the screen at midnight, or after a
+        // suspension (#20, #319), so eligibility is re-decided here, under the
+        // lock, before `assignDriver` records a car. The ride is locked by the
+        // transition above: rides → drivers → carriers → vehicles. With the
+        // cars share-locked, a licensed car must still match the ride.
+        const refusal = await this.drivers.lockEligibleForAssignment(
+          driverId,
+          tx,
+        );
+        if (refusal) throw new ConflictException(refusal);
+        const [attrs] = await this.drivers.findMatchAttributes([driverId], tx);
+        const found = await this.rides.findWithQuote(rideId, tx);
+        if (!attrs || !found || !vehicleMatches(attrs, found.ride.request))
+          throw new ConflictException('licence_invalid');
+
         if (
           !(await this.rides.assignDriver(
             rideId,
@@ -228,13 +244,6 @@ export class DispatchService {
         // pool and the next tick offers them a SECOND car. `false` is still not
         // an error — see `RideLifecycleService.claimDriver` — but unlike
         // force-assign, nobody chose it here, so it is worth a line in the log.
-        //
-        // An offline driver can still accept the offer on their screen, so a
-        // driver revoked (#20) since it was sent is refused here, rolling the
-        // whole accept back. Just before the claim, where this row is locked
-        // anyway: locking it first would invert the rides → drivers order.
-        if (!(await this.drivers.lockApprovedForAssignment(driverId, tx)))
-          throw new ConflictException('driver_not_approved');
         const claimed = await this.lifecycle.claimDriver(tx, driverId);
 
         await this.offers.insertAudit(

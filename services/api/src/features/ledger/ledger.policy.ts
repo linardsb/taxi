@@ -1,3 +1,5 @@
+import { BUSINESS_DAY_TIMEZONE } from '../../common/business-day';
+
 /**
  * Ledger policy. Constants only.
  */
@@ -9,4 +11,4 @@
  * Postgres does the arithmetic (`date_trunc('day', now() AT TIME ZONE …)`);
  * the api never computes a midnight.
  */
-export const LEDGER_DAY_TIMEZONE = 'Europe/Riga';
+export const LEDGER_DAY_TIMEZONE = BUSINESS_DAY_TIMEZONE;

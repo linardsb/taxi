@@ -2,15 +2,23 @@ import { Inject, Injectable } from '@nestjs/common';
 import { drivers, rides, users, vehicles, type Db } from '@taxi/db';
 import {
   ACTIVE_DRIVER_RIDE_STATUSES,
-  type DriverApprovalStatus,
   type DriverProfile,
   type DriverProfileUpdate,
   type DriverStatus,
   type Language,
   type RideCategory,
 } from '@taxi/shared';
-import { and, eq, exists, inArray, isNull, notExists, sql } from 'drizzle-orm';
+import { and, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { DRIZZLE, type DbTx } from '../../common/db/db.module';
+import {
+  eligibilityColumns,
+  gapsOf,
+  isEligible,
+  licensedVehicle,
+  readEligibility,
+  type EligibilityItem,
+  type EligibilityRead,
+} from './driver-eligibility';
 
 type DriverRow = typeof drivers.$inferSelect;
 
@@ -22,8 +30,11 @@ type DriverRow = typeof drivers.$inferSelect;
 export interface DriverMatchAttributes {
   driverId: string;
   status: DriverStatus;
-  /** Only `approved` is a candidate (#20) — see `candidate-filter.ts`. */
-  approvalStatus: DriverApprovalStatus;
+  /**
+   * The items of `driver-eligibility.ts` that fail; only `[]` is a candidate
+   * or may be assigned (#319).
+   */
+  eligibility: EligibilityItem[];
   isFemale: boolean | null;
   balanceCents: number;
   /**
@@ -33,9 +44,9 @@ export interface DriverMatchAttributes {
    * whole pitch — is quietly wrong for any driver on an override.
    */
   commissionPctOverride: number | null;
-  /** Distinct categories across the driver's vehicles. */
+  /** Distinct categories across the driver's licensed cars (`licensedVehicle`). */
   categories: RideCategory[];
-  /** True when ANY of the driver's vehicles has one. */
+  /** True when ANY of the driver's licensed cars has one. */
   hasChildSeat: boolean;
   maxPassengerSeats: number;
 }
@@ -166,19 +177,18 @@ export class DriversRepository {
   }
 
   /**
-   * Goes online ONLY if the driver is approved (#20), still has a vehicle AND
-   * no live post-acceptance ride, as one statement. `undefined` means a
-   * precondition failed — a 409, not a 500; `hasActiveRide` and the profile's
-   * `approvalStatus` pick which one. Approval is inside the WHERE for the same
-   * L8 reason as the vehicle: a revocation landing between a read and this
-   * write must not let the driver through.
+   * Goes online ONLY if the driver is eligible (`isEligible()`, #319: approved,
+   * licensed carrier, licence data, a licensed car) AND has no live
+   * post-acceptance ride, as one statement. `undefined` means a precondition
+   * failed — a 409, not a 500; `hasActiveRide` and `readEligibility` pick which
+   * one.
    *
-   * The checks have to live inside the UPDATE (L8). Counting vehicles and then
-   * setting the status leaves a window: a concurrent retire of the last vehicle
-   * lands between the two and the driver ends up online with no car — online
-   * and unable to be matched, which is the exact disagreement between "you are
-   * online" and "you can be offered a ride" that `vehicle_required` exists to
-   * prevent. No transaction needed; one statement cannot interleave.
+   * The checks have to live inside the UPDATE (L8). Reading and then setting
+   * the status leaves a window: a revocation, or a concurrent retire of the
+   * last licensed car, lands between the two and the driver ends up online and
+   * unable to be matched, which is the exact disagreement between "you are
+   * online" and "you can be offered a ride" the refusal exists to prevent. No
+   * transaction needed; one statement cannot interleave.
    */
   async setOnlineIfEligible(
     userId: string,
@@ -191,15 +201,7 @@ export class DriversRepository {
       .where(
         and(
           eq(drivers.userId, userId),
-          eq(drivers.approvalStatus, 'approved'),
-          exists(
-            this.db
-              .select({ one: sql`1` })
-              .from(vehicles)
-              .where(
-                and(eq(vehicles.driverId, userId), isNull(vehicles.retiredAt)),
-              ),
-          ),
+          isEligible(),
           // #61 chain A: the rides table decides, not `drivers.status` — an
           // offline driver who accepted mid-disconnect has a live ride and no
           // `on_ride` status. Inside the WHERE (L8), so an accept landing
@@ -240,20 +242,9 @@ export class DriversRepository {
     return row?.id ?? null;
   }
 
-  /**
-   * Row-locks the driver inside the caller's accept or force-assign
-   * transaction and answers "still approved?" (#20). Callers take it just
-   * before `claimForRide`, where they already lock this row, so it adds no new
-   * lock order (rides → drivers everywhere). A revocation holding the lock
-   * makes this wait, then read the committed `rejected`.
-   */
-  async lockApprovedForAssignment(userId: string, tx: DbTx): Promise<boolean> {
-    const [row] = await tx
-      .select({ approvalStatus: drivers.approvalStatus })
-      .from(drivers)
-      .where(eq(drivers.userId, userId))
-      .for('update');
-    return row?.approvalStatus === 'approved';
+  /** Follow-up read for go-online's message ONLY — the UPDATE above decides. */
+  readEligibility(userId: string): Promise<EligibilityRead | undefined> {
+    return readEligibility(this.db, userId);
   }
 
   /** Follow-up read for the error message ONLY — the WHERE above decides. */
@@ -295,7 +286,7 @@ export class DriversRepository {
    * would let a concurrent `PUT /drivers/me/status` slip between them.
    *
    * Guarded on `online` DELIBERATELY. A force-assigned driver may be `offline`
-   * — overriding the eligibility rules is Dina's feature, not a hole in it —
+   * — overriding the matching rules is Dina's feature, not a hole in it —
    * and claiming them would end the ride by putting an offline driver online.
    * `false` is therefore an ordinary outcome, not an error: that driver stays
    * offline for the whole ride and `releaseFromRide` correctly does nothing.
@@ -358,20 +349,20 @@ export class DriversRepository {
   }
 
   /**
-   * Every APPROVED driver, for #19's override picker — otherwise unfiltered.
+   * Every ELIGIBLE driver (`isEligible()`, #319), for #19's override picker —
+   * otherwise unfiltered.
    *
    * `findBoardContacts` above answers "who is in the online set"; this answers
-   * "who may be assigned at all", because force-assign is documented as NOT
-   * filtered through the eligibility rules and a picker that hid offline
-   * drivers could not express S9-2. Approval (#20) is the one rule it does
-   * apply: force-assign refuses an unapproved driver, so offering one in the
-   * picker would only produce a 409.
+   * "who may be assigned at all", because force-assign bypasses the matching
+   * rules and a picker that hid offline drivers could not express S9-2.
+   * Eligibility is the one rule it does apply: force-assign refuses an
+   * ineligible driver, so offering one in the picker would only produce a 409.
    *
-   * `min(plate)` rather than a row per vehicle: a driver may own several cars
-   * and the picker shows one identifying plate, so aggregating here keeps the
-   * result one row per driver. Which plate wins is arbitrary and stated to be
-   * — the plate is a hint for Dina, not the vehicle stamped on the ride (#86
-   * picks that at assignment, by category).
+   * `min(plate)` over licensed cars rather than a row per vehicle: a driver may
+   * own several cars and the picker shows one identifying plate, so
+   * aggregating here keeps the result one row per driver. Which licensed plate
+   * wins is arbitrary and stated to be — the plate is a hint for Dina, not the
+   * vehicle stamped on the ride (#86 picks that at assignment, by category).
    *
    * BOUNDED, like every other read in the dispatch slice (#120 review L1). The
    * caller's ceiling, not a page: there is no cursor and nothing here reads a
@@ -391,15 +382,10 @@ export class DriversRepository {
         })
         .from(drivers)
         .innerJoin(users, eq(users.id, drivers.userId))
-        // Active cars only: a retired car is history, not a match (#316).
-        .leftJoin(
-          vehicles,
-          and(
-            eq(vehicles.driverId, drivers.userId),
-            isNull(vehicles.retiredAt),
-          ),
-        )
-        .where(eq(drivers.approvalStatus, 'approved'))
+        // Licensed cars only (#319): a retired car is history (#316), and one
+        // with an expired card is not a car Dina can put on a ride.
+        .leftJoin(vehicles, licensedVehicle(drivers.userId))
+        .where(isEligible())
         .groupBy(drivers.userId, users.displayName, users.phone, drivers.status)
         .orderBy(users.displayName)
         .limit(limit)
@@ -410,48 +396,60 @@ export class DriversRepository {
    * The read #10 calls once per dispatch round to filter a proximity list.
    * Aggregated in JS: correct and readable for a ≤10-driver pilot; if the
    * cascade ends up calling this per offer, move the aggregation into SQL.
+   *
+   * Re-read from Postgres each round because a licence expiring at midnight
+   * changes neither `status` nor Redis (#319). Only licensed cars count towards
+   * categories, seats and child seat.
    */
   async findMatchAttributes(
     driverIds: string[],
+    tx?: DbTx,
   ): Promise<DriverMatchAttributes[]> {
     // Drizzle compiles `inArray(col, [])` to `false`, so this guard is a saved
     // round trip on a hot path, not a correctness fix.
     if (driverIds.length === 0) return [];
 
-    const rows = await this.db
-      .select()
+    const rows = await (tx ?? this.db)
+      .select({
+        driverId: drivers.userId,
+        status: drivers.status,
+        isFemale: drivers.isFemale,
+        balanceCents: drivers.balanceCents,
+        commissionPctOverride: drivers.commissionPctOverride,
+        eligibility: eligibilityColumns(),
+        category: vehicles.category,
+        hasChildSeat: vehicles.hasChildSeat,
+        passengerSeats: vehicles.passengerSeats,
+      })
       .from(drivers)
-      // Active cars only: a retired car is history, not a match (#316).
-      .leftJoin(
-        vehicles,
-        and(eq(vehicles.driverId, drivers.userId), isNull(vehicles.retiredAt)),
-      )
+      .leftJoin(vehicles, licensedVehicle(drivers.userId))
       .where(inArray(drivers.userId, driverIds));
 
     const byDriver = new Map<string, DriverMatchAttributes>();
-    for (const { drivers: driver, vehicles: vehicle } of rows) {
-      let attrs = byDriver.get(driver.userId);
+    for (const row of rows) {
+      let attrs = byDriver.get(row.driverId);
       if (!attrs) {
         attrs = {
-          driverId: driver.userId,
-          status: driver.status,
-          approvalStatus: driver.approvalStatus,
-          isFemale: driver.isFemale,
-          balanceCents: driver.balanceCents,
-          commissionPctOverride: driver.commissionPctOverride,
+          driverId: row.driverId,
+          status: row.status,
+          eligibility: gapsOf(row.eligibility),
+          isFemale: row.isFemale,
+          balanceCents: row.balanceCents,
+          commissionPctOverride: row.commissionPctOverride,
           categories: [],
           hasChildSeat: false,
           maxPassengerSeats: 0,
         };
-        byDriver.set(driver.userId, attrs);
+        byDriver.set(row.driverId, attrs);
       }
-      if (!vehicle) continue; // leftJoin: a driver with no vehicle still has a row
-      if (!attrs.categories.includes(vehicle.category))
-        attrs.categories.push(vehicle.category);
-      attrs.hasChildSeat ||= vehicle.hasChildSeat;
+      // leftJoin: a driver with no licensed car still has a row
+      if (row.category === null) continue;
+      if (!attrs.categories.includes(row.category))
+        attrs.categories.push(row.category);
+      attrs.hasChildSeat ||= row.hasChildSeat === true;
       attrs.maxPassengerSeats = Math.max(
         attrs.maxPassengerSeats,
-        vehicle.passengerSeats,
+        row.passengerSeats ?? 0,
       );
     }
     return [...byDriver.values()];

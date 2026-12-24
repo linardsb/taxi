@@ -574,6 +574,47 @@ an admin token and a body such as
 `{ "decision": "approve", "reasonCode": "approve_checks_passed", "reasonText": "…" }`.
 Each call records an `approval_decisions` row with the reason and the admin.
 
+#### The licence gate (#319) — approved drivers stop until their licence data is in
+
+```
+LIVE CHANGE
+Site / system:   Hetzner box, compose stack (api + Postgres), through the api's admin routes
+Target folder:   none — no files are written, and the gate has no migration of its own
+Files written:   none
+Files never touched: .env, compose.prod.yml, Caddyfile
+Backup first:    BACKUP_RCLONE_REMOTE=r2crypt: scripts/backup-db.sh (note the time)
+Rollback:        image rollback (§5.2): the older api checks approval only; the entered data stays
+Check after:     GET /dispatch/drivers with an admin token lists every driver expected to work
+```
+
+From this release an approved driver works only with all of: an active carrier
+whose ATD licence has not expired, a register number and person code, and a
+car in service whose licence card has not expired. Drivers approved earlier
+are not exempt: without the data they cannot go online, are offered nothing
+and cannot be assigned, while `/health` stays green.
+
+Enter the data with an admin token, in this order:
+
+1. `POST /admin/carriers`, once per carrier.
+2. `PUT /admin/carriers/:id/approval`, once per carrier.
+3. `PATCH /admin/drivers/:id`: the driver's carrier and licence data.
+4. `PATCH /admin/vehicles/:id`: the car's licence card.
+
+The request bodies are in `driver-device-day.md` step 1. The values there are
+made up; here they are the real ones, so keep the person code out of notes,
+chat and shell history. A driver who is already approved needs no new approval.
+
+**When:** before the deploy if the running image already has these routes (it
+was built from #353 or later), so that no driver stops. Otherwise straight
+after the deploy, at a time when no driver is needed until the data is in.
+
+**Check:** `GET /dispatch/drivers` lists only drivers who may work. After the
+deploy, compare it with the drivers you expect; one who is missing lacks an
+item above.
+
+Later, a driver who changes a car's plate clears that car's licence card:
+repeat step 4 for that car.
+
 The `Caddyfile` is bind-mounted and Caddy reads it at start only; `up` does
 not recreate a service because a mounted file's *content* changed. The
 workflow therefore runs `caddy reload` after `up` — zero-downtime, a no-op

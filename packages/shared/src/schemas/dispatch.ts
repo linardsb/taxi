@@ -40,17 +40,18 @@ export type ReassignBody = z.infer<typeof reassignBodySchema>;
  *
  * Note what this is NOT: `DispatchBoardEvent['drivers']` carries the Redis
  * ONLINE set with live positions, because that is what a live board shows.
- * This carries EVERY approved driver including the offline ones — force-assign
- * "deliberately is NOT filtered through the eligibility rules", so a picker
- * that only listed online drivers could not express the feature. Dina has
- * Jānis on the phone; his app crashed; she still needs to send him.
+ * This carries EVERY driver who may work (approved and licensed, #319),
+ * offline ones included — force-assign deliberately bypasses the matching
+ * rules, so a picker that only listed online drivers could not express the
+ * feature. Dina has Jānis on the phone; his app crashed; she still needs to
+ * send him.
  */
 export const dispatchDriverSchema = z.object({
   driverId: z.string().uuid(),
   name: z.string(),
   phone: z.string(),
   status: z.enum(DRIVER_STATUSES),
-  /** Null when the driver owns no vehicle — force-assign permits that. */
+  /** A licensed car's plate; every listed driver has one since #319. */
   vehiclePlate: z.string().nullable(),
   /** Null when the driver has no position in Redis (i.e. is offline). */
   zoneName: z.string().nullable(),

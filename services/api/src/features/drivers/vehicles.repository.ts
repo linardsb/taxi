@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { vehicles, type Db } from '@taxi/db';
 import type { Vehicle, VehicleCreate, VehicleUpdate } from '@taxi/shared';
 import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { DRIZZLE } from '../../common/db/db.module';
 import { violatesConstraint } from '../../common/db/pg-error';
 
@@ -47,6 +48,25 @@ export function toVehicle(row: VehicleRow): Vehicle {
 }
 
 /**
+ * The four licence-card columns after a driver writes `plate` (#319): kept when
+ * it is the plate already stored, NULL when it is another. The admin checked
+ * the card for one plate, so a new plate has no card, and the car does not
+ * count (`licensedVehicle`) until an admin records one. Compared inside the
+ * UPDATE, on `upper(plate)` as `vehicles_plate_uix` does, because the driver
+ * app sends the plate on every edit.
+ */
+function cardForPlate(plate: string) {
+  const keep = (column: AnyPgColumn) =>
+    sql`case when upper(${vehicles.plate}) = upper(${plate}) then ${column} end`;
+  return {
+    licenceCardNumber: keep(vehicles.licenceCardNumber),
+    licenceCardExpiresOn: keep(vehicles.licenceCardExpiresOn),
+    licenceCardVerifiedBy: keep(vehicles.licenceCardVerifiedBy),
+    licenceCardDocumentRef: keep(vehicles.licenceCardDocumentRef),
+  };
+}
+
+/**
  * THE OWNERSHIP BOUNDARY: every mutating query is scoped by `driverId` in the
  * SQL, never fetched and then compared in JS. That is what makes another
  * driver's vehicle simply not exist — a fetch-then-403 leaks existence, telling
@@ -78,7 +98,8 @@ export class VehiclesRepository {
    * The `set` object is an explicit ALLOWLIST, exactly as
    * `DriversRepository.updateProfile` is — `id` and `driverId` are never in it,
    * so no request shape can re-parent a car onto another driver, and neither
-   * are the admin-only carrier link, licence card and wheelchair flag (#319).
+   * are the admin-only carrier link, licence card and wheelchair flag (#319):
+   * a driver can only lose a card, by changing the plate it was checked for.
    * Today `vehicleUpdateSchema` also leaves them out, but that is one schema
    * edit away in a different package; do not replace this with a spread of
    * the patch.
@@ -91,7 +112,9 @@ export class VehiclesRepository {
     const [row] = await this.db
       .update(vehicles)
       .set({
-        ...(patch.plate === undefined ? {} : { plate: patch.plate }),
+        ...(patch.plate === undefined
+          ? {}
+          : { plate: patch.plate, ...cardForPlate(patch.plate) }),
         ...(patch.make === undefined ? {} : { make: patch.make }),
         ...(patch.model === undefined ? {} : { model: patch.model }),
         ...(patch.year === undefined ? {} : { year: patch.year }),

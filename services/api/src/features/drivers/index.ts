@@ -9,8 +9,9 @@
  * KNOWN GAPS — seen and accepted for the pilot, not overlooked:
  *
  * - Vehicle `category` is admin-set (`PATCH /admin/vehicles/:id`, #20); a
- *   driver-created vehicle starts `standard`. Only an `approved` driver may go
- *   online, be offered a ride or be force-assigned one (`admin/`, #20).
+ *   driver-created vehicle starts `standard`. Only an eligible driver may go
+ *   online, be offered a ride or be force-assigned one: approved (`admin/`,
+ *   #20) and licensed, as `driver-eligibility.ts` decides (#319).
  * - DARK DETECTION (#14) CLOSES REVIEW FINDING L7 — a driver whose socket
  *   stays up but whose GPS goes silent is offline within
  *   `PRESENCE_DARK_AFTER_SECONDS + PRESENCE_SWEEP_INTERVAL_MS` = 75 s of the
@@ -26,6 +27,8 @@
  */
 export { DriversModule } from './drivers.module';
 export { DriversService } from './drivers.service';
+export { assignmentRefusal, licensedVehicle } from './driver-eligibility';
+export type { EligibilityItem } from './driver-eligibility';
 export type {
   DriverBoardContact,
   DriverMatchAttributes,

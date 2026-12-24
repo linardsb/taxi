@@ -17,6 +17,7 @@ import type {
 } from '@taxi/shared';
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
 import { isUnknownActor } from '../../approval-decisions';
+import { APPROVAL_REFUSAL } from '../driver-eligibility';
 import { DriversRepository } from '../drivers.repository';
 import {
   DRIVER_LOCATION_STORE,
@@ -96,7 +97,9 @@ export class AdminDriversService {
    *
    * A move `ALLOWED_DECISIONS` does not list, a repeat included, is a 409 and
    * records nothing. Every branch below reads the move's RESULT, not the
-   * decision: approve and reinstate both lead to `approved`.
+   * decision: approve and reinstate both lead to `approved`, and both are
+   * refused with a 409 naming the missing or expired item unless the driver
+   * is licensed (`APPROVAL_REFUSAL`, #319), again recording nothing.
    */
   async setApproval(
     actorId: string,
@@ -118,6 +121,8 @@ export class AdminDriversService {
       throw new ConflictException('decision_not_allowed');
     if (result.outcome === 'on_ride')
       throw new ConflictException('driver_on_ride');
+    if (result.outcome === 'not_eligible')
+      throw new ConflictException(APPROVAL_REFUSAL[result.item]);
 
     const approved = result.approval === 'approved';
     // Idempotent, and also drops a stale member for an already-offline row.

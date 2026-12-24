@@ -145,9 +145,9 @@ export const lv = {
   'console.assign_cancel': 'Atcelt',
   'console.assign_submitting': 'Piešķir…',
   'console.assign_on_ride': 'Izpilda braucienu',
-  // The override is deliberately NOT filtered through the eligibility rules
-  // (S9-2) — so an ineligible driver is a WARNING plus a second confirm, never
-  // a block. Dina has the driver on the phone; his app crashed.
+  // The override is deliberately NOT filtered through the matching rules
+  // (S9-2) — so an offline or busy driver is a WARNING plus a second confirm,
+  // never a block. Dina has the driver on the phone; his app crashed.
   'console.assign_offline_warning':
     '{name} nav tiešsaistē — piešķirt tik un tā?',
   'console.assign_on_ride_warning':
@@ -161,6 +161,8 @@ export const lv = {
   'console.assign_error_driver_not_found': 'Šoferis nav atrasts',
   'console.assign_error_driver_not_approved':
     'Šoferis nav apstiprināts — piešķirt nevar',
+  'console.assign_error_licence_invalid':
+    'Piešķirt nevar: trūkst derīgu šofera licences datu, auto licences kartītes vai pārvadātāja licences, vai pārvadātājs nav aktīvs',
   'console.assign_error_ride_not_assignable':
     'Brauciens jau ir piešķirts vai atcelts — saraksts atjaunosies pats',
   'console.assign_error_ride_already_assigned':
@@ -277,6 +279,8 @@ export const lv = {
   'driver.error.driver_on_ride': 'Jūs pašlaik izpildāt braucienu.',
   'driver.error.driver_not_approved':
     'Jūsu profils vēl gaida apstiprinājumu. Mēs sazināsimies.',
+  'driver.error.licence_invalid':
+    'Jūsu licence, auto licences kartīte vai pārvadātājs nav derīgs. Sazinieties ar dispečeru.',
   'driver.error.plate_taken': 'Šī numura zīme jau ir reģistrēta.',
   'driver.error.offline': 'Nav savienojuma ar serveri.',
   'driver.error.generic': 'Kaut kas nogāja greizi. Mēģiniet vēlreiz.',

@@ -157,6 +157,17 @@ describe('adminErrorKey', () => {
     );
   });
 
+  // Literals: the keys are reached only through `admin.error.${code}`, so
+  // nothing else notices one being renamed or removed.
+  it.each([
+    ['carrier_not_active', 'admin.error.carrier_not_active'],
+    ['carrier_licence_expired', 'admin.error.carrier_licence_expired'],
+    ['driver_licence_incomplete', 'admin.error.driver_licence_incomplete'],
+    ['no_licensed_vehicle', 'admin.error.no_licensed_vehicle'],
+  ])('maps the licence gate refusal %s to its own key (#319)', (code, key) => {
+    expect(adminErrorKey(new AdminApiError(code))).toBe(key);
+  });
+
   it('falls back to generic for an unknown code, a network error, or a prototype name (edge)', () => {
     expect(adminErrorKey(new AdminApiError('no_such_code'))).toBe(
       'admin.error.generic',

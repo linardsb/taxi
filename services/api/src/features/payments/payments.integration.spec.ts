@@ -363,7 +363,7 @@ describe('payments + ledger (integration)', () => {
       .set('authorization', dina.auth)
       .send({ driverId: d.id })
       .expect(201);
-    // "Deliberately NOT filtered through the eligibility rules" — overriding the
+    // "Deliberately NOT filtered through the matching rules" — overriding the
     // algorithm IS the feature, and a debt-blocked driver is exactly the case a
     // dispatcher overrides for.
     expect((await rideRow(forced.id)).driverId).toBe(d.id);

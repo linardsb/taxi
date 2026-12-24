@@ -3,6 +3,21 @@ import type { DriverMatchAttributes, NearbyDriver } from '../../drivers';
 import { etaSecondsFor } from '../dispatch.policy';
 
 /**
+ * Whether the driver's licensed cars can serve the ride: category and child
+ * seat. `categories` and `hasChildSeat` count licensed cars only (#319), so
+ * an expired car never matches. Accept re-checks it under its locks.
+ */
+export function vehicleMatches(
+  a: DriverMatchAttributes,
+  request: RideRequest,
+): boolean {
+  return (
+    a.categories.includes(request.category) &&
+    (!request.options.childSeat || a.hasChildSeat)
+  );
+}
+
+/**
  * The eligibility filter both strategies share: a proximity list in, the
  * drivers who may actually be offered THIS ride out, nearest-first order
  * preserved.
@@ -29,14 +44,12 @@ export function toCandidates(
     // drivers: these are two stores, and `drivers.status` is the durable truth.
     if (a.status !== 'online') continue;
 
-    // Defence in depth (#20): unreachable today — the go-online gate refuses
-    // an unapproved driver and `setApproval` refuses revoking one on a ride.
-    // It guards any path that writes `online` without the gate, such as an
-    // approval changed by SQL.
-    if (a.approvalStatus !== 'approved') continue;
+    // `driver-eligibility.ts` (#319), read from Postgres each round: a licence
+    // that expired at midnight changes neither `status` nor Redis, so an
+    // online driver can stop being eligible without going offline.
+    if (a.eligibility.length > 0) continue;
 
-    if (!a.categories.includes(request.category)) continue;
-    if (request.options.childSeat && !a.hasChildSeat) continue;
+    if (!vehicleMatches(a, request)) continue;
 
     // `=== true`, never truthiness: `isFemale` is `boolean | null` and `null`
     // means "not stated". A rider who asked for a female driver must not be

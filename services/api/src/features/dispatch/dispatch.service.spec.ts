@@ -76,6 +76,8 @@ function build(
     claimDriver?: boolean;
     /** `false` models a driver revoked (#20) after the offer was sent. */
     approvedAtLock?: boolean;
+    /** What `findWithQuote` returns; defaults to a standard ride for accept. */
+    found?: unknown;
     /** What the drivers slice reports for the accepted driver at warn time. */
     driverStatus?: 'offline' | 'on_ride';
     /** The zone a declined ride was dispatched from — `null` = no zone (#15). */
@@ -130,7 +132,13 @@ function build(
   );
   const rides = {
     assignDriver,
-    findWithQuote: jest.fn(() => Promise.resolve(undefined)),
+    findWithQuote: jest.fn(() =>
+      Promise.resolve(
+        'found' in over
+          ? over.found
+          : { ride: { request: { category: 'standard', options: {} } } },
+      ),
+    ),
     setGeozone: jest.fn(() => Promise.resolve()),
     findGeozoneId: jest.fn(() => Promise.resolve(over.geozoneId ?? null)),
   } as unknown as RidesRepository;
@@ -182,14 +190,20 @@ function build(
     {} as DispatchStrategyResolver,
     {
       findMatchAttributes: () =>
-        Promise.resolve(
-          over.driverStatus
-            ? [{ driverId: DRIVER_ID, status: over.driverStatus }]
-            : [],
-        ),
-      lockApprovedForAssignment: () => {
+        Promise.resolve([
+          {
+            driverId: DRIVER_ID,
+            status: over.driverStatus ?? 'online',
+            eligibility: [],
+            categories: ['standard'],
+            hasChildSeat: false,
+          },
+        ]),
+      lockEligibleForAssignment: () => {
         events.push('lock:approval');
-        return Promise.resolve(over.approvedAtLock ?? true);
+        return Promise.resolve(
+          over.approvedAtLock === false ? 'driver_not_approved' : null,
+        );
       },
     } as unknown as DriversService,
     realtime,
@@ -452,7 +466,7 @@ describe('DispatchService', () => {
   describe('offerNext — the cascade budget after a release (#19, #120 review H3)', () => {
     it('counts attempts only since the ride was released (expected)', async () => {
       const pooledSince = new Date('2026-08-17T10:00:00.000Z');
-      const t = build({ lastReleasedAt: pooledSince });
+      const t = build({ lastReleasedAt: pooledSince, found: undefined });
 
       await t.service.offerNext(awaitingRide());
 
@@ -485,7 +499,7 @@ describe('DispatchService', () => {
     });
 
     it('reads the whole history for a ride that was never released (edge)', async () => {
-      const t = build({ lastReleasedAt: null });
+      const t = build({ lastReleasedAt: null, found: undefined });
 
       await t.service.offerNext(awaitingRide());
 

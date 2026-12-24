@@ -54,11 +54,11 @@ const quote: FareQuote = {
 };
 
 // OFFLINE on purpose: the override is deliberately not filtered through the
-// eligibility rules, so the fixture driver is one the cascade would never pick.
+// matching rules, so the fixture driver is one the cascade would never pick.
 const attrs = (): DriverMatchAttributes => ({
   driverId: DRIVER_ID,
   status: 'offline',
-  approvalStatus: 'approved',
+  eligibility: [],
   isFemale: null,
   balanceCents: 0,
   commissionPctOverride: null,
@@ -197,9 +197,11 @@ function build(
       findMatchAttributes: jest.fn(() =>
         Promise.resolve(over.driverAttrs ?? [attrs()]),
       ),
-      lockApprovedForAssignment: jest.fn(() => {
+      lockEligibleForAssignment: jest.fn(() => {
         events.push('lock:approval');
-        return Promise.resolve(over.approvedAtLock ?? true);
+        return Promise.resolve(
+          over.approvedAtLock === false ? 'driver_not_approved' : null,
+        );
       }),
     } as unknown as DriversService,
     new DispatchNotifier(realtime, transitions, {
@@ -378,11 +380,14 @@ describe('ForceAssignService', () => {
     expect(emitStatus).not.toHaveBeenCalled();
   });
 
-  it.each(['pending', 'suspended'] as const)(
-    '409s driver_not_approved before the transaction for a %s driver (failure, #20, T14 #319)',
-    async (approvalStatus) => {
+  it.each([
+    { eligibility: ['approved'] },
+    { eligibility: ['approved', 'vehicle_licence'] },
+  ] as const)(
+    '409s driver_not_approved before the transaction for a driver missing $eligibility (failure, #20, T14 #319)',
+    async ({ eligibility }) => {
       const { service, events, emitToRide } = build({
-        driverAttrs: [{ ...attrs(), approvalStatus }],
+        driverAttrs: [{ ...attrs(), eligibility: [...eligibility] }],
       });
 
       const attempt = service.forceAssign(input());

@@ -206,6 +206,8 @@ function bannerFor(
       return { tone: 'info', text: t('driver.error.driver_on_ride') };
     case 'driver_not_approved':
       return { tone: 'warning', text: t('driver.error.driver_not_approved') };
+    case 'licence_invalid':
+      return { tone: 'warning', text: t('driver.error.licence_invalid') };
     case 'battery':
       return {
         tone: 'info',

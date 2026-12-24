@@ -47,10 +47,10 @@ export const rides = pgTable(
     driverId: uuid('driver_id').references(() => drivers.userId),
     /**
      * The car serving this ride (#86), stamped by `assignDriver` in the same
-     * UPDATE as `driver_id` — category match, else first by plate, else NULL
-     * (a force-assigned driver may own no vehicle). Null also = pre-#86 rows
-     * and unassigned rides. NO ACTION on delete: vehicles are retired, never
-     * deleted (#316, 35.² (5)), so a past ride keeps its car.
+     * UPDATE as `driver_id` — a licensed car (#319) in the ride's category,
+     * else the first licensed one by plate. Null = an unassigned ride, or a
+     * row from before #86 or #319. NO ACTION on delete: vehicles are
+     * retired, never deleted (#316, 35.² (5)), so a past ride keeps its car.
      */
     vehicleId: uuid('vehicle_id').references(() => vehicles.id),
     /** Pickup zone — drives queue mode and Dina's district stats (S7-2). */
