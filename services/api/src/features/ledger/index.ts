@@ -25,7 +25,7 @@
  *   survive to open enrolment.
  * - ONE AGGREGATE READ ONLY (#14): `GET /drivers/me/earnings/today` sums the
  *   driver's settlement entries since Rīga midnight for the home card. The
- *   per-ride statement is #15's; `GET /drivers/me` still carries `balanceCents`.
+ *   per-trip record is `features/trips` (#322); `GET /drivers/me` still carries `balanceCents`.
  * - NO DATABASE-LEVEL DOUBLE-ENTRY ENFORCEMENT. `sum(amount_cents) = 0` per
  *   transaction is guaranteed by the pure builder (which throws on an unbalanced
  *   set) and asserted in tests, not by a constraint. A deferred constraint

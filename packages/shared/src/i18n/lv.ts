@@ -1,6 +1,7 @@
 import { lvAdmin } from './lv-admin';
 import { lvReasons } from './lv-reasons';
 import { lvRider } from './lv-rider';
+import { lvTrips } from './lv-trips';
 
 /**
  * The LATVIAN catalog — and the REFERENCE dictionary for the other two.
@@ -420,6 +421,7 @@ export const lv = {
   ...lvRider,
   ...lvAdmin,
   ...lvReasons,
+  ...lvTrips,
 } as const;
 
 /**

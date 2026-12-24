@@ -1,0 +1,1 @@
+CREATE INDEX "ride_offers_driver_sent_idx" ON "ride_offers" USING btree ("driver_id","sent_at");

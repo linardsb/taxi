@@ -210,5 +210,7 @@ export const rideOffers = pgTable(
     index('ride_offers_ride_idx').on(t.rideId),
     // Dispatch's driver-side hot read is always status-filtered ("pending offer for driver X?").
     index('ride_offers_driver_idx').on(t.driverId, t.status),
+    // The driver's trip history (#322): its 92-day window and its order.
+    index('ride_offers_driver_sent_idx').on(t.driverId, t.sentAt),
   ],
 );

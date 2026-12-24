@@ -19,6 +19,7 @@ import { RealtimeModule } from './features/realtime';
 import { RidersModule } from './features/riders';
 import { RidesModule } from './features/rides';
 import { TelephonyModule } from './features/telephony';
+import { TripsModule } from './features/trips';
 
 @Module({
   imports: [
@@ -51,6 +52,8 @@ import { TelephonyModule } from './features/telephony';
     // transition writer.
     DispatchModule,
     LedgerModule,
+    // Order-independent: read-only, injects nothing but the global DRIZZLE.
+    TripsModule,
     // After RidesModule and LedgerModule: payments composes the rides slice's
     // transition writer and repository with the ledger's posting engine. The
     // dependency runs one way only — RidesModule must never import this.

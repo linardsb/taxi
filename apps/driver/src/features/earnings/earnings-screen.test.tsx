@@ -112,6 +112,17 @@ describe('EarningsScreen (#15)', () => {
       .useRouter();
     expect(router.back).toHaveBeenCalled();
   });
+
+  it('T27 the trips button opens the trip history (expected)', async () => {
+    await render(<EarningsScreen />);
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Braucieni (3 mēneši)' }),
+    );
+    const router = jest
+      .requireMock<{ useRouter: () => { push: jest.Mock } }>('expo-router')
+      .useRouter();
+    expect(router.push).toHaveBeenCalledWith('/trips');
+  });
 });
 
 // #279: home's `EarningsCard`, mounted beneath this screen, is the one

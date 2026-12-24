@@ -35,6 +35,21 @@ jest.mock('expo-sqlite', () => ({
   ),
 }));
 
+// The offline copy of the trip list (#322).
+const mockKv = new Map<string, string>();
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: {
+    getItemAsync: jest.fn((key: string) =>
+      Promise.resolve(mockKv.get(key) ?? null),
+    ),
+    setItemAsync: jest.fn((key: string, value: string) => {
+      mockKv.set(key, value);
+      return Promise.resolve();
+    }),
+  },
+}));
+
 jest.mock('expo-location', () => ({
   Accuracy: { BestForNavigation: 6 },
   ActivityType: { AutomotiveNavigation: 2 },
