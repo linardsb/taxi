@@ -19,9 +19,9 @@ const LANG: Language = 'lv';
  *
  * The second step exists ONLY because of what step one is allowed to offer.
  * Force-assign is documented as not filtered through the matching rules, so
- * the picker lists offline and busy drivers (eligible ones only, #319) — and a one-click assign onto a
- * driver whose app is dead would be a mis-click with a real car behind it. The
- * confirm is where the warning lands.
+ * the picker lists offline and busy drivers (eligible ones only, #319) — and a
+ * one-click assign onto a driver whose app is dead would be a mis-click with a
+ * real car behind it. The confirm is where the warning lands.
  *
  * It is a WARNING, not a block. The ticket's AC asks for "a clear error" when
  * assigning a just-went-offline driver; #10 built the opposite deliberately,

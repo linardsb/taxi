@@ -145,9 +145,9 @@ export const lv = {
   'console.assign_cancel': 'Atcelt',
   'console.assign_submitting': 'Piešķir…',
   'console.assign_on_ride': 'Izpilda braucienu',
-  // The override is deliberately NOT filtered through the eligibility rules
-  // (S9-2) — so an ineligible driver is a WARNING plus a second confirm, never
-  // a block. Dina has the driver on the phone; his app crashed.
+  // The override is deliberately NOT filtered through the matching rules
+  // (S9-2) — so an offline or busy driver is a WARNING plus a second confirm,
+  // never a block. Dina has the driver on the phone; his app crashed.
   'console.assign_offline_warning':
     '{name} nav tiešsaistē — piešķirt tik un tā?',
   'console.assign_on_ride_warning':
@@ -162,7 +162,7 @@ export const lv = {
   'console.assign_error_driver_not_approved':
     'Šoferis nav apstiprināts — piešķirt nevar',
   'console.assign_error_licence_invalid':
-    'Šofera licences dati trūkst vai ir beigušies',
+    'Trūkst šofera licences datu vai to derīguma termiņš ir beidzies',
   'console.assign_error_ride_not_assignable':
     'Brauciens jau ir piešķirts vai atcelts — saraksts atjaunosies pats',
   'console.assign_error_ride_already_assigned':

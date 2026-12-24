@@ -52,7 +52,7 @@ describe('DriverPicker', () => {
 
     const options = screen.getAllByRole('option');
     expect(options).toHaveLength(3);
-    // S9-2: overriding onto an ineligible driver is the feature. Nothing here
+    // S9-2: overriding onto an offline or busy driver is the feature. Nothing here
     // may be disabled — the warning belongs to the confirm step.
     for (const option of options) expect(option).not.toBeDisabled();
 

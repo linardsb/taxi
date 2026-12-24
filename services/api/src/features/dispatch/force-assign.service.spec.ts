@@ -54,7 +54,7 @@ const quote: FareQuote = {
 };
 
 // OFFLINE on purpose: the override is deliberately not filtered through the
-// eligibility rules, so the fixture driver is one the cascade would never pick.
+// matching rules, so the fixture driver is one the cascade would never pick.
 const attrs = (): DriverMatchAttributes => ({
   driverId: DRIVER_ID,
   status: 'offline',

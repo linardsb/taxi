@@ -35,8 +35,8 @@ const STATUS_COLOR: Record<DriverStatus, string> = {
  *
  * NOTHING here is disabled by driver status. Every driver is selectable
  * including the offline ones; the warning is the confirm step's job. #10:
- * "overriding the algorithm — including onto an offline or otherwise
- * ineligible driver — is the feature, not a hole in it."
+ * overriding the algorithm, onto an offline or busy driver too, is the feature.
+ * Unapproved and unlicensed drivers never reach this list (#319).
  */
 export function DriverPicker({
   drivers,

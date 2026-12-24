@@ -57,7 +57,7 @@ describe('driverWarning', () => {
   });
 
   it('warns about an offline driver WITHOUT blocking them (edge)', () => {
-    // S9-2: overriding onto an ineligible driver is the feature. This function
+    // S9-2: overriding onto an offline or busy driver is the feature. This function
     // returns a warning, never a refusal — there is no "blocked" case to test.
     expect(driverWarning(driver({ status: 'offline' }))).toBe('offline');
     expect(warningKey('offline')).toBe('console.assign_offline_warning');
