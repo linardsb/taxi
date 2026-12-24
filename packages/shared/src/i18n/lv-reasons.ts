@@ -1,6 +1,7 @@
 /**
- * Cancel and decline reason labels (#316), approval reason labels (#319) and
- * the console cancel picker's strings, split out of `lv.ts` like `lvAdmin`.
+ * Cancel and decline reason labels (#316), approval reason labels (#319), the
+ * driver's decision notice (`driver.approval.*`, #322) and the console cancel
+ * picker's strings, split out of `lv.ts` like `lvAdmin`.
  * Spread into `lv`, so `MessageKey` covers them. Keys are `reason.<code>` —
  * `REASON_LABEL_KEYS` in `reasons.ts` pins one per code — and
  * `approval_reason.<code>`, pinned by `APPROVAL_REASON_LABEL_KEYS` in
@@ -46,6 +47,14 @@ export const lvReasons = {
   'approval_reason.reinstate_own_request': 'Pēc paša lūguma',
   'approval_reason.reinstate_other': 'Cits iemesls',
   'approval_reason.review_requested_by_subject': 'Lūgts pārskatīt lēmumu',
+  'driver.approval.pending':
+    'Jūsu profils vēl gaida apstiprinājumu. Mēs sazināsimies.',
+  'driver.approval.suspended': 'Jūsu profils ir apturēts.',
+  'driver.approval.rejected': 'Jūsu profils ir noraidīts.',
+  'driver.approval.reason': 'Iemesls: {reason}',
+  'driver.approval.no_reason': 'Iemesls mūsu ierakstos nav norādīts.',
+  'driver.approval.request_review': 'Lūgt pārskatīt lēmumu',
+  'driver.approval.review_requested': 'Pārskatīšana ir pieprasīta.',
   'console.cancel_reason_code': 'Iemesls',
   'console.cancel_reason_placeholder': 'Izvēlieties iemeslu',
   'console.cancel_reason_required': 'Izvēlieties atcelšanas iemeslu',

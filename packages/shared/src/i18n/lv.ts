@@ -278,7 +278,7 @@ export const lv = {
   'driver.error.vehicle_required': 'Lai ietu tiešsaistē, pievienojiet auto.',
   'driver.error.driver_on_ride': 'Jūs pašlaik izpildāt braucienu.',
   'driver.error.driver_not_approved':
-    'Jūsu profils vēl gaida apstiprinājumu. Mēs sazināsimies.',
+    'Jūsu profils pašlaik nav apstiprināts darbam.',
   'driver.error.licence_invalid':
     'Jūsu licence, auto licences kartīte vai pārvadātājs nav derīgs. Sazinieties ar dispečeru.',
   'driver.error.plate_taken': 'Šī numura zīme jau ir reģistrēta.',

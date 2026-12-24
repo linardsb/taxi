@@ -317,6 +317,11 @@ describe('driverMeSchema', () => {
     expect(parsed.activeRideId).toBe('3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c');
   });
 
+  it('T2 (#322): an older api’s payload without `approval` parses to null (edge)', () => {
+    const parsed = driverMeSchema.parse({ profile: profileBase, vehicles: [] });
+    expect(parsed.approval).toBeNull();
+  });
+
   it('rejects a non-uuid active ride id (#15, failure)', () => {
     expect(
       driverMeSchema.safeParse({

@@ -152,13 +152,34 @@ export function driverDecisionsFrom(
   return ALLOWED_DECISIONS[DRIVER_STANDING[from]];
 }
 
+/**
+ * THE driver status a decision leads to, in the driver's names. Read by the
+ * move below, the api's `driverNotice` and the admin decision dialog.
+ */
+export function driverStatusAfter(
+  decision: StatusDecision,
+): DriverApprovalStatus {
+  const to = STATUS_AFTER_DECISION[decision];
+  return to === 'active' ? 'approved' : to;
+}
+
 /** `approvalMove` for a driver: the status `decision` moves `from` to, or `null`. */
 export function driverApprovalMove(
   from: DriverApprovalStatus,
   decision: StatusDecision,
 ): DriverApprovalStatus | null {
-  const to = approvalMove(DRIVER_STANDING[from], decision);
-  return to === 'active' ? 'approved' : to;
+  return approvalMove(DRIVER_STANDING[from], decision)
+    ? driverStatusAfter(decision)
+    : null;
+}
+
+/**
+ * THE drivers a decision went against, who see it with its reason and may ask
+ * for a review of it (#322). The api, the driver app's gate and notice, and
+ * the admin decision dialog all call this; none restates the two statuses.
+ */
+export function canRequestReview(status: DriverApprovalStatus): boolean {
+  return status === 'rejected' || status === 'suspended';
 }
 
 /** Label key per code. A code without a string is a compile error here. */

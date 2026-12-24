@@ -221,7 +221,7 @@ export const en = {
   'driver.error.vehicle_required': 'Add a vehicle before going online.',
   'driver.error.driver_on_ride': 'You are on a ride right now.',
   'driver.error.driver_not_approved':
-    'Your profile is still awaiting approval. We will be in touch.',
+    'Your profile is not approved to drive right now.',
   'driver.error.licence_invalid':
     "Your licence, your car's licence card or your carrier is not valid. Contact the dispatcher.",
   'driver.error.plate_taken': 'This plate is already registered.',

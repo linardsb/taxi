@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react-native';
+import type { DriverApprovalStatus } from '@taxi/shared';
 import { useEffect } from 'react';
-import { Text } from 'react-native';
+import { AppState, Text } from 'react-native';
 import { ApiError } from '@/features/auth';
 import {
   PresenceProvider,
@@ -17,20 +18,27 @@ import {
  */
 
 const mockRequest = jest.fn();
+const SIGNED_IN = { status: 'signedIn', session: { accessToken: 'token' } };
+const SIGNED_OUT = { status: 'signedOut', session: null };
+let mockSession: typeof SIGNED_IN | typeof SIGNED_OUT = SIGNED_IN;
 // The REAL `ApiError` — `run`'s catch branches on `instanceof`, and a class
 // re-declared here would not be the one the hook imports.
 jest.mock('@/features/auth', () => ({
   ...jest.requireActual<typeof import('@/features/auth')>('@/features/auth'),
   useSession: () => ({
-    state: { status: 'signedIn', session: { accessToken: 'token' } },
+    state: mockSession,
     api: { request: mockRequest },
     signOut: jest.fn(),
     onBeforeSignOut: () => () => undefined,
   }),
 }));
 
+// One mock across renders, as the real `refetch` is one callback.
+const mockRefetch = jest.fn<Promise<unknown>, []>();
+/** `null` is a profile not read yet, which no answer can disagree with. */
+let mockMe: { profile: { approvalStatus: DriverApprovalStatus } } | null = null;
 jest.mock('@/features/onboarding', () => ({
-  useMe: () => ({ refetch: jest.fn(() => Promise.resolve(null)) }),
+  useMe: () => ({ me: mockMe, refetch: mockRefetch }),
 }));
 
 jest.mock('@/features/i18n', () => ({
@@ -145,6 +153,9 @@ const mount = async () => {
 beforeEach(() => {
   ctx = null;
   jest.clearAllMocks();
+  mockSession = SIGNED_IN;
+  mockMe = null;
+  mockRefetch.mockImplementation(() => Promise.resolve(null));
   mockCreateDriverSocket.mockImplementation(makeSocket);
   mockStartStreaming.mockImplementation(() => Promise.resolve());
   mockEnsurePermissions.mockImplementation(() => Promise.resolve('granted'));
@@ -312,5 +323,108 @@ describe('PresenceProvider — the effect runner', () => {
     await waitFor(() => expect(stopStreaming).toHaveBeenCalledTimes(1), SETTLE);
     expect(mockRuntime.uploader.stop).toHaveBeenCalledTimes(1);
     expect(ctx!.state.intent).toBe('offline');
+  });
+
+  it('T19 (#322): an online put refused with driver_not_approved re-reads the profile once (failure)', async () => {
+    mockRequest.mockImplementation(
+      (_method: string, _path: string, opts: { body: { status: string } }) =>
+        opts.body.status === 'online'
+          ? Promise.reject(new ApiError(409, 'driver_not_approved'))
+          : Promise.resolve({ status: 'offline' }),
+    );
+    await mount();
+    expect(mockRefetch).not.toHaveBeenCalled();
+
+    await act(async () => {
+      ctx!.toggle();
+    });
+
+    await waitFor(
+      () => expect(ctx!.state.banner?.kind).toBe('driver_not_approved'),
+      SETTLE,
+    );
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  /** Goes online with `me` at this status; the api answers `approved`. */
+  const goOnlineApproved = async (known: DriverApprovalStatus) => {
+    mockMe = { profile: { approvalStatus: known } };
+    mockRequest.mockResolvedValue({
+      status: 'online',
+      approvalStatus: 'approved',
+    });
+    await mount();
+    expect(mockRefetch).not.toHaveBeenCalled();
+
+    await act(async () => {
+      ctx!.toggle();
+    });
+    // Last in the chain, so a read the put caused has been made by now.
+    await waitFor(
+      () => expect(keepAwake.activateKeepAwakeAsync).toHaveBeenCalledTimes(1),
+      SETTLE,
+    );
+    expect(ctx!.state).toMatchObject({ intent: 'online', server: 'online' });
+  };
+
+  it('T23 (#322): let online after an approval `me` has not seen, the profile is re-read once (expected)', async () => {
+    await goOnlineApproved('pending');
+
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('T23 (#322): when the answer agrees with `me`, nothing extra is read (edge)', async () => {
+    await goOnlineApproved('approved');
+
+    expect(mockRefetch).not.toHaveBeenCalled();
+  });
+
+  describe('back in the foreground while offline (#322)', () => {
+    let addListener: jest.SpyInstance;
+    beforeEach(() => {
+      addListener = jest
+        .spyOn(AppState, 'addEventListener')
+        .mockReturnValue({ remove: jest.fn() } as never);
+      // A server that disagrees with the app's intent: folded into presence,
+      // this answer would announce «online» to a driver who is offline.
+      mockRefetch.mockImplementation(() =>
+        Promise.resolve({ profile: { status: 'online' } }),
+      );
+    });
+    afterEach(() => addListener.mockRestore());
+
+    /** Mounts, lets the cold launch settle, then brings the app forward. */
+    const foreground = async () => {
+      await mount();
+      await act(async () => undefined);
+      expect(ctx!.state.intent).toBe('offline');
+      mockRuntime.queue.count.mockClear();
+      const handler = (
+        addListener.mock.calls as [string, (next: string) => void][]
+      )
+        .filter(([type]) => type === 'change')
+        .at(-1)![1];
+      const before = ctx!.state;
+      await act(async () => handler('active'));
+      // The handler ran: it counts the queue before it looks at the session.
+      expect(mockRuntime.queue.count).toHaveBeenCalledTimes(1);
+      // A read only: nothing about presence moved.
+      expect(ctx!.state).toEqual(before);
+    };
+
+    it('T20 (#322): a signed-in driver’s profile is re-read once and nothing is put (expected)', async () => {
+      await foreground();
+
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
+
+    it('T20 (#322): signed out, nothing is read (edge)', async () => {
+      mockSession = SIGNED_OUT;
+      await foreground();
+
+      expect(mockRefetch).not.toHaveBeenCalled();
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
   });
 });

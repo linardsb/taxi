@@ -49,7 +49,10 @@ export const adminDriverDecisionSchema = z.object({
   reasonCode: z.enum(APPROVAL_REASON_CODES),
   /** The deciding admin's note, or `null` when they wrote none. */
   reasonText: z.string().nullable(),
-  /** The deciding admin's current display name; `null` when they have none. */
+  /**
+   * The actor's current display name; `null` when they have none. The actor is
+   * the deciding admin, or the driver on a `review_requested` entry (#322).
+   */
   actorName: z.string().nullable(),
   decidedAt: z.coerce.date(),
 });

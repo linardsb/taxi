@@ -360,6 +360,38 @@ describe('DriverDetail — approval', () => {
     expect(dialog.isConnected).toBe(true);
   });
 
+  it.each([
+    [
+      'suspend_other',
+      'approved',
+      'admin.action.suspend',
+      'admin.decision.title_suspend',
+      'Piezīme (obligāta, šoferis to lasīs)',
+    ],
+    [
+      'approve_other',
+      'pending',
+      'admin.action.approve',
+      'admin.decision.title_approve',
+      'Piezīme (obligāta)',
+    ],
+  ] as const)(
+    'T22 (#322): choosing %s for a driver who is %s labels the note with who reads it (expected)',
+    async (code, approvalStatus, verb, title, label) => {
+      routeFetch([{ path: `/admin/drivers/${DRIVER_A}`, body: detail({ approvalStatus }) }]);
+      await loaded();
+
+      open(verb);
+      const dialog = dialogOf(title);
+      fireEvent.change(within(dialog).getByLabelText(lv('admin.decision.reason')), {
+        target: { value: code },
+      });
+
+      // The exact label: a string matcher does not match a longer one.
+      expect(within(dialog).getByLabelText(label)).toHaveAttribute('aria-required', 'true');
+    },
+  );
+
   /** Approve answers 409 carrier_licence_expired, then the retry succeeds. */
   const refusedThenRetried = () =>
     routeFetch([
@@ -530,6 +562,43 @@ describe('DriverDetail — decision history', () => {
       within(items()[0]!).getByText(lv('admin.history.no_actor_name')),
     ).toBeInTheDocument();
   });
+
+  it.each([
+    ['with no display name', null],
+    ['with a display name', 'Jānis Ozols'],
+  ])(
+    'T21 (#322): a review request %s is shown as the driver’s (expected)',
+    async (_label, actorName) => {
+      const request = entry(2, {
+        decision: 'review_requested',
+        reasonCode: 'review_requested_by_subject',
+        actorName,
+      });
+      const suspension = entry(1, {
+        decision: 'suspend',
+        reasonCode: 'suspend_safety_concern',
+      });
+      routeFetch([
+        {
+          path: `/admin/drivers/${DRIVER_A}`,
+          body: detail({ approvalStatus: 'suspended', decisions: [request, suspension] }),
+        },
+      ]);
+      await loaded();
+
+      expect(items()).toHaveLength(2);
+      // All of the entry's lines, so neither the name nor «Administrators bez
+      // vārda» can stand beside «Šoferis».
+      const lines = Array.from(items()[0]!.children).map((part) => part.textContent);
+      expect(lines).toHaveLength(4);
+      expect(lines[2]).toBe('Šoferis');
+      expect(items()[0]).not.toHaveTextContent('Administrators bez vārda');
+      expect(items()[0]).not.toHaveTextContent('Jānis Ozols');
+      // The admin's entry beside it still names the admin.
+      expect(within(items()[1]!).getByText('Dina Ozola')).toBeInTheDocument();
+      expect(items()[1]).not.toHaveTextContent('Šoferis');
+    },
+  );
 
   it('H13: shows no history while the driver is loading (edge)', async () => {
     let release!: () => void;

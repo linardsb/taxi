@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { APPROVAL_REASON_CODES } from '../approval';
 import {
   DRIVER_APPROVAL_STATUSES,
   DRIVER_PRESENCE_STATUSES,
@@ -69,6 +70,24 @@ export const driverStatusUpdateSchema = z.object({
 });
 export type DriverStatusUpdate = z.infer<typeof driverStatusUpdateSchema>;
 
+/**
+ * What a rejected or suspended driver is told about the decision (#322, K3).
+ * Never carries the deciding admin's name, nor a note beside a named reason.
+ */
+export const driverApprovalNoticeSchema = z.object({
+  /** `null` when no recorded decision led to the driver's present status. */
+  reason: z
+    .object({
+      code: z.enum(APPROVAL_REASON_CODES),
+      /** The admin's note, only for an `*_other` code, where it is the reason. */
+      text: z.string().nullable(),
+    })
+    .nullable(),
+  /** The driver has asked for a review and nobody has decided since. */
+  reviewRequested: z.boolean(),
+});
+export type DriverApprovalNotice = z.infer<typeof driverApprovalNoticeSchema>;
+
 /** GET /drivers/me — the driver app's whole bootstrap payload in one call. */
 export const driverMeSchema = z.object({
   profile: driverProfileSchema,
@@ -88,6 +107,11 @@ export const driverMeSchema = z.object({
    * an admin records it; the default keeps an older api's payload parsing.
    */
   licence: ownDriverLicenceSchema.nullable().default(null),
+  /**
+   * The decision notice (#322). `null` unless the driver is rejected or
+   * suspended; the default keeps an older api's payload parsing.
+   */
+  approval: driverApprovalNoticeSchema.nullable().default(null),
 });
 export type DriverMe = z.infer<typeof driverMeSchema>;
 

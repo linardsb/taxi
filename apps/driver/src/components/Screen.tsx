@@ -6,7 +6,8 @@ import { colors, spacing } from '@taxi/shared';
 /**
  * Every screen's frame: safe area, the theme's background, one padding.
  * `scroll` (default) keeps a form reachable above the keyboard; the home
- * screen turns it off so the toggle stays where the thumb expects it.
+ * screen turns it off so the toggle stays where the thumb expects it, except
+ * while it shows a decision notice (#322).
  */
 export function Screen({
   children,

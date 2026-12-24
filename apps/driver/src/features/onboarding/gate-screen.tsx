@@ -49,6 +49,7 @@ export function GateScreen() {
         signedIn: true,
         vehicles: me.vehicles.length,
         activeRideId: me.activeRideId,
+        approvalStatus: me.profile.approvalStatus,
       })}
     />
   );

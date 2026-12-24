@@ -18,8 +18,9 @@ import { vehicles } from './vehicles';
  * Who decided what about a carrier, driver or vehicle, why, and when (#319,
  * architecture K3; Platform Work Directive Art. 10(5)/11). One row per
  * decision, written in the same transaction as the status it changes, by
- * `insertApprovalDecision(tx, …)` only. UPDATE, DELETE and TRUNCATE raise
- * (migration 0025): a protected record.
+ * `insertApprovalDecision(tx, …)` only; a driver's `review_requested` changes
+ * none (#322). UPDATE, DELETE and TRUNCATE raise (migration 0025): a protected
+ * record.
  *
  * Order by `seq`, never by `decided_at`. The note (`reason_text`) is never
  * logged. `approval_decisions_driver_seq_idx` serves the one reader,
@@ -38,7 +39,7 @@ export const approvalDecisions = pgTable(
     reasonCode: approvalReasonCodeEnum('reason_code').notNull(),
     /** Optional note, required for `*_other` codes by the route schema. */
     reasonText: text('reason_text'),
-    /** The deciding user. People decide; there is no system actor. */
+    /** The deciding user, or the driver on a `review_requested` row. People decide; there is no system actor. */
     actorId: uuid('actor_id')
       .notNull()
       .references(() => users.id),
