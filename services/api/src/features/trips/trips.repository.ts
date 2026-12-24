@@ -61,7 +61,7 @@ function toTrip(row: TripRow): Trip | null {
 }
 
 /**
- * The one read of past trips (#322). One `ride_offers` row is one trip, and
+ * The one read of a driver's past trips (#322). One `ride_offers` row is one trip, and
  * amounts and addresses are that row's own snapshot: what this driver was
  * shown, and what the settled split was copied from. So a later driver's
  * data cannot appear here.
