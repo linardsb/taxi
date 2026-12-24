@@ -809,7 +809,7 @@ describe('admin drivers (#20, integration)', () => {
     }
 
     it('licence gate T2 + T2d (#319): approving with a carrier licence expired yesterday is a 409 carrier_licence_expired that records nothing (failure)', async () => {
-      const d = await pendingDriver(40);
+      const d = await pendingDriver(50);
       await http
         .patch(`/admin/carriers/${await carrierOf(d.id)}`)
         .set('authorization', adminAuth)
@@ -821,7 +821,7 @@ describe('admin drivers (#20, integration)', () => {
     });
 
     it('licence gate T2 + T2d (#319): approving with the only licence card expired yesterday is a 409 no_licensed_vehicle that records nothing (failure)', async () => {
-      const d = await pendingDriver(41);
+      const d = await pendingDriver(51);
       await expireCard(d.car.id);
 
       await expectRefused(d.id, approve, 'no_licensed_vehicle');
@@ -829,7 +829,7 @@ describe('admin drivers (#20, integration)', () => {
     });
 
     it('licence gate T2b + T2d (#319): approving with a register number but no person code is a 409 driver_licence_incomplete that records nothing (failure)', async () => {
-      const d = await pendingDriver(43);
+      const d = await pendingDriver(53);
       // No route clears the person code alone: an absent `personCode` keeps
       // the stored one. Clear, then re-enter the licence without one.
       for (const licenceBody of [
@@ -849,7 +849,7 @@ describe('admin drivers (#20, integration)', () => {
     });
 
     it('licence gate T2b + T2d (#319): approving with a suspended carrier is a 409 carrier_not_active that records nothing (failure)', async () => {
-      const d = await pendingDriver(44);
+      const d = await pendingDriver(54);
       await http
         .put(`/admin/carriers/${await carrierOf(d.id)}/approval`)
         .set('authorization', adminAuth)
@@ -860,7 +860,7 @@ describe('admin drivers (#20, integration)', () => {
     });
 
     it('licence gate T2b + T2d (#319): approving with no carrier linked is a 409 carrier_not_active that records nothing (failure)', async () => {
-      const d = await pendingDriver(45);
+      const d = await pendingDriver(55);
       await http
         .patch(`/admin/drivers/${d.id}`)
         .set('authorization', adminAuth)
@@ -872,7 +872,7 @@ describe('admin drivers (#20, integration)', () => {
     });
 
     it('licence gate T2c + T2d (#319): reinstating a suspended driver whose card expired yesterday is a 409 no_licensed_vehicle that records nothing (failure)', async () => {
-      const d = await pendingDriver(46);
+      const d = await pendingDriver(56);
       await approve(d.id).expect(200);
       await suspend(d.id).expect(200);
       await expireCard(d.car.id);
