@@ -8,6 +8,7 @@ import {
   RIDER_NAME_VISIBLE_STATUSES,
   RIDER_PHONE_VISIBLE_STATUSES,
   spacing,
+  type DriverRide,
   type MessageKey,
   type Ride,
 } from '@taxi/shared';
@@ -18,6 +19,7 @@ import { Banner, Button, Screen, TextField } from '@/components';
 import { errorMessageKey, useT } from '@/features/i18n';
 import { needsPin, pinSendable, stepFor, TITLE_KEY } from './active-ride-state';
 import { announcePrompt } from './arrival-announce';
+import { CancelSheet } from './cancel-sheet';
 import {
   callRider,
   canOpenWaze,
@@ -26,6 +28,7 @@ import {
   wazeLink,
 } from './nav-links';
 import { paymentMethodLabel, Receipt } from './receipt';
+import { canDriverCancel, cancelledNotice } from './ride-cancel';
 import { useActiveRide } from './use-active-ride';
 
 const STEP_KEY = {
@@ -46,42 +49,15 @@ function navTarget(ride: Ride) {
 }
 
 /**
- * The ride from acceptance to the receipt (#15). One primary 56 px button —
- * whichever step `ride.status` allows — the payment method as a pill (a
- * constant card label from `paymentMethodLabel`, card being the only method
- * since #317), a one-time
- * warning when it changed between the card and acceptance, nav hand-off to
- * Google Maps / Waze, and the ended views: released / cancelled → banner +
- * home; completed → the receipt + done.
+ * The ride from acceptance to the receipt (#15): loading, the ride itself
+ * (`RideView`), the driver's cancel sheet in its place (#322), and the ended
+ * views: released / cancelled → banner + home; completed → the receipt + done.
  */
 export function ActiveRideScreen() {
   const t = useT();
-  const { state, step, reload, dismissNotice, dismiss } = useActiveRide();
+  const { state, reload, closeCancel, confirmCancel, dismiss } =
+    useActiveRide();
   const ride = state.ride;
-  const target = ride ? navTarget(ride) : null;
-  const targetKey = target ? `${target.lat},${target.lng}` : null;
-  const [wazeAvailable, setWazeAvailable] = useState(false);
-  // The rider's pickup PIN as typed (#258). Kept after a 422 so the driver
-  // corrects rather than retypes (Start stays off until it differs). The field
-  // is uncontrolled: a changing `value` makes RN re-set the native text on
-  // every keystroke, which TalkBack speaks as "replaced" (#280). Non-digits
-  // stay visible and `pinSendable` refuses them. Keyed to the ride because a
-  // force-assign can swap the ride under a mounted screen, and a remounted
-  // uncontrolled field comes back empty — so an early return that unmounts the
-  // field on the SAME ride at `arrived` would leave digits behind an empty box.
-  const [pin, setPin] = useState({ rideId: '', text: '' });
-  useEffect(() => {
-    if (!target) return;
-    let live = true;
-    void canOpenWaze(target).then((ok) => {
-      if (live) setWazeAvailable(ok);
-    });
-    return () => {
-      live = false;
-    };
-    // `targetKey` is the coordinates; `target` is a fresh object per render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [targetKey]);
 
   if (!state.rideId) return <Redirect href="/home" />;
 
@@ -116,11 +92,11 @@ export function ActiveRideScreen() {
             announce={false}
             tone={ended.kind === 'released' ? 'info' : 'warning'}
             text={
-              ended.kind === 'released'
-                ? t('driver.ride.released')
-                : t('driver.ride.cancelled', {
+              ended.kind === 'cancelled' && ride
+                ? t(cancelledNotice(ride.status, ended.reason).key, {
                     reason: ended.reason ?? '',
                   }).trim()
+                : t('driver.ride.released')
             }
             testID="ended-banner"
           />
@@ -154,7 +130,56 @@ export function ActiveRideScreen() {
     );
   }
 
-  const typedPin = pin.rideId === ride.id ? pin.text : '';
+  if (state.cancel) {
+    return (
+      <CancelSheet
+        busy={state.cancel === 'sending' || state.cancel === 'checking'}
+        unreachable={state.unreachable}
+        failed={state.cancel === 'failed'}
+        onSubmit={confirmCancel}
+        onClose={closeCancel}
+      />
+    );
+  }
+
+  return <RideView key={ride.id} ride={ride} />;
+}
+
+/**
+ * The ride under way. One primary 56 px button — whichever step `ride.status`
+ * allows — the payment method as a pill (a constant card label from
+ * `paymentMethodLabel`, card being the only method since #317), a one-time
+ * warning when it changed between the card and acceptance, nav hand-off to
+ * Google Maps / Waze, and last, away from the step, the driver's own cancel
+ * (#322).
+ */
+function RideView({ ride }: { ride: DriverRide }) {
+  const t = useT();
+  const { state, step, reload, openCancel, dismissNotice } = useActiveRide();
+  const target = navTarget(ride);
+  const targetKey = `${target.lat},${target.lng}`;
+  const [wazeAvailable, setWazeAvailable] = useState(false);
+  // The rider's pickup PIN as typed (#258). Kept after a 422 so the driver
+  // corrects rather than retypes (Start stays off until it differs). The field
+  // is uncontrolled: a changing `value` makes RN re-set the native text on
+  // every keystroke, which TalkBack speaks as "replaced" (#280). Non-digits
+  // stay visible and `pinSendable` refuses them. A remounted uncontrolled field
+  // comes back empty, so the text lives here, in the component that unmounts
+  // with it: the cancel sheet takes this view's place, and the `key` starts a
+  // new one when a force-assign swaps the ride under a mounted screen.
+  const [typedPin, setTypedPin] = useState('');
+  useEffect(() => {
+    let live = true;
+    void canOpenWaze(target).then((ok) => {
+      if (live) setWazeAvailable(ok);
+    });
+    return () => {
+      live = false;
+    };
+    // `targetKey` is the coordinates; `target` is a fresh object per render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetKey]);
+
   const currentStep = stepFor(ride.status);
   const title = TITLE_KEY[ride.status] ?? 'driver.ride.title_accepted';
   const method = paymentMethodLabel(t);
@@ -207,9 +232,11 @@ export function ActiveRideScreen() {
           tone="danger"
           text={t(errorMessageKey(state.errorCode))}
           // No Retry on a PIN verdict: resending the refused digits would
-          // spend another of the ride's 5 attempts (PR #277 M1).
+          // spend another of the ride's 5 attempts (PR #277 M1). Nor after a
+          // refused cancel: Retry posts the step, not the cancel.
           action={
-            state.errorCode.startsWith('pickup_pin_')
+            state.errorCode.startsWith('pickup_pin_') ||
+            state.errorCode === 'ride_not_cancellable'
               ? undefined
               : {
                   label: t('driver.action.retry'),
@@ -274,7 +301,7 @@ export function ActiveRideScreen() {
       {needsPin(ride) ? (
         <TextField
           label={t('driver.ride.pin_label')}
-          onChangeText={(text) => setPin({ rideId: ride.id, text })}
+          onChangeText={setTypedPin}
           keyboardType="number-pad"
           maxLength={4}
           testID="pickup-pin-input"
@@ -304,15 +331,13 @@ export function ActiveRideScreen() {
         />
       ) : null}
       <View style={styles.nav}>
-        {target ? (
-          <Button
-            variant="secondary"
-            label={t('driver.ride.navigate_maps')}
-            onPress={() => void openNavigation(googleMapsLink(target))}
-            testID="nav-maps"
-          />
-        ) : null}
-        {target && wazeAvailable ? (
+        <Button
+          variant="secondary"
+          label={t('driver.ride.navigate_maps')}
+          onPress={() => void openNavigation(googleMapsLink(target))}
+          testID="nav-maps"
+        />
+        {wazeAvailable ? (
           <Button
             variant="secondary"
             label={t('driver.ride.navigate_waze')}
@@ -321,6 +346,23 @@ export function ActiveRideScreen() {
           />
         ) : null}
       </View>
+      {canDriverCancel(ride.status) ? (
+        <Button
+          variant="secondary"
+          label={t('driver.cancel.open')}
+          onPress={openCancel}
+          disabled={state.busy || state.unreachable}
+          accessibilityHint={
+            state.unreachable ? t('driver.cancel.offline') : undefined
+          }
+          testID="ride-cancel"
+        />
+      ) : null}
+      {canDriverCancel(ride.status) && state.unreachable ? (
+        <Text style={styles.offline} testID="ride-cancel-offline">
+          {t('driver.cancel.offline')}
+        </Text>
+      ) : null}
     </Screen>
   );
 }
@@ -356,4 +398,5 @@ const styles = StyleSheet.create({
   },
   noteLabel: { fontSize: fontSize.sm, color: colors.fgMuted },
   nav: { gap: spacing.sm, marginTop: 'auto' },
+  offline: { fontSize: fontSize.sm, color: colors.fgMuted },
 });

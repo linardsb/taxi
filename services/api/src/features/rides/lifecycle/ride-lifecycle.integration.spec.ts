@@ -1,6 +1,7 @@
-import { drivers, rideOffers, rides } from '@taxi/db';
+import { drivers, rideEvents, rideOffers, rides } from '@taxi/db';
 import {
   authSessionSchema,
+  driverRideSchema,
   fareSplitSchema,
   IDEMPOTENCY_KEY_HEADER,
   rideCreatedSchema,
@@ -10,7 +11,7 @@ import {
   type RideOfferRevokedEvent,
   type RideStatusEvent,
 } from '@taxi/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Socket } from 'socket.io-client';
@@ -500,6 +501,70 @@ describe('ride lifecycle (integration)', () => {
     expect((await rideRow(ride.id)).status).toBe('cancelled_by_driver');
     expect((await driverRow(d.id)).status).toBe('online');
   });
+
+  /** #322 — what the driver app's cancel relies on, at every status that offers it. */
+  it.each([
+    [13, 62, 'accepted', [], 'driver_vehicle_problem', null],
+    [14, 63, 'arriving', ['arriving'], 'driver_rider_no_show', null],
+    [15, 64, 'arrived', ['arriving', 'arrived'], 'driver_other', 'riepa'],
+  ] as const)(
+    'driver %i cancels rider %i’s ride at %s: recorded, told and still readable (expected)',
+    async (driverN, riderN, from, steps, reasonCode, reasonText) => {
+      const d = await onlineDriver(
+        driverN,
+        near(CENTRE_PICKUP.location, 0.001, 0),
+      );
+      const r = await rider(riderN);
+      const { accessToken } = await tokens.issue({ id: d.id, role: 'driver' });
+      // BEFORE the accept, which is what joins the driver to the ride room.
+      const seen = collectStatuses(await connectClient(port, accessToken));
+
+      const ride = await bookAndAccept(r.auth, d.auth);
+      for (const step of steps) {
+        await http
+          .post(`/rides/${ride.id}/${step}`)
+          .set('authorization', d.auth)
+          .expect(201);
+      }
+      await http
+        .post(`/rides/${ride.id}/cancel`)
+        .set('authorization', d.auth)
+        .send({ reasonCode, reasonText })
+        .expect(201);
+
+      const [last] = await ctx.db
+        .select()
+        .from(rideEvents)
+        .where(eq(rideEvents.rideId, ride.id))
+        .orderBy(desc(rideEvents.seq))
+        .limit(1);
+      expect(last).toMatchObject({
+        kind: 'status',
+        fromStatus: from,
+        toStatus: 'cancelled_by_driver',
+        actorKind: 'driver',
+        actorId: d.id,
+        reasonCode,
+        reasonText,
+      });
+      await waitForCount(
+        () =>
+          seen.filter(
+            (e) => e.rideId === ride.id && e.status === 'cancelled_by_driver',
+          ).length,
+        1,
+      );
+      expect((await driverRow(d.id)).status).toBe('online');
+
+      const read = await http
+        .get(`/rides/${ride.id}`)
+        .set('authorization', d.auth)
+        .expect(200);
+      expect(driverRideSchema.parse(read.body).status).toBe(
+        'cancelled_by_driver',
+      );
+    },
+  );
 
   /**
    * (edge) AC #2 — `in_progress` allows only `completed` and
