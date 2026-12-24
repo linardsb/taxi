@@ -826,7 +826,6 @@ async function signIn(
   return { id: session.user.id, accessToken: session.accessToken };
 }
 
-/** GET before POST: the plate is unique among active cars, so a blind POST fails on run 2. */
 /**
  * Makes the driver licensed (#319) through the owners of each record: the
  * rehearsal carrier (created, then approved by `decide`, when missing), the
@@ -896,6 +895,7 @@ async function licenceDriver(
   console.log(`driver licensed under carrier ${REHEARSAL_CARRIER_REGISTER}`);
 }
 
+/** GET before POST: the plate is unique among active cars, so a blind POST fails on run 2. */
 async function ensureVehicle(auth: string): Promise<void> {
   const listed = expectStatus(
     await api('GET', '/drivers/me/vehicles', { auth }),
