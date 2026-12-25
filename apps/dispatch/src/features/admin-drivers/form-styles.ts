@@ -1,6 +1,7 @@
 /** Control and feedback styles the driver screens share — 44px minimum targets. */
 
 export const inputStyle: React.CSSProperties = {
+  width: '100%',
   minHeight: 44,
   padding: 'var(--spacing-xs) var(--spacing-sm)',
   borderRadius: 'var(--radius-md)',
