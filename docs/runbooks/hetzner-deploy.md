@@ -320,8 +320,23 @@ as long as the records are kept. Each stored value names its key: in
 `v1.<key id>.…` the id is the first 8 hex characters of SHA-256 over the 32 key
 bytes, so an old key can be matched to the values it wrote.
 
-Handing the key over to VID (MK 541 p. 10, lawyer question D5) is #320's
-procedure and is not written yet.
+**Handing it over to VID (MK 541 p. 10, #320).** This is the default until
+lawyer question D5 (`docs/research/jautajumi-juristam.md`) is answered; if the
+answer differs, this paragraph changes with it.
+
+- **What:** `PERSONAL_DATA_KEY`. The backup crypt passphrase (§6.1) only if D5
+  says encrypted backups are covered; until then it is not handed over.
+- **Who:** Linards, and nobody else.
+- **When:** only on a written request from VID that names the key. A phone
+  call, or an email that is not a formal request, is not enough.
+- **How:** in person, or through an encrypted channel VID names. Never by
+  plain email or chat, and never in the same message as anything else (the
+  #149 lesson in §6.1).
+- **Record:** the date, the VID officer's name, the request's reference, and
+  what was handed over, kept beside the key's entry in the password manager.
+- **After:** the key is not rotated. Rotating would make every stored value
+  unreadable (see "Changing it on purpose" above), and VID's copy would then
+  open nothing.
 
 ## 4 · First deploy
 
@@ -835,6 +850,14 @@ rebuilt or expire, and every piece of dispatch state is a `ride_offers` row in
 Postgres, so a restart strands nothing. **Postgres is the ledger** — rides and
 money — and it is backed up nightly, off the box.
 
+**Backups are a disaster-recovery window, not the retention store** (#320, G7).
+The script keeps 30 days remote and 7 days local (`observed`:
+`KEEP_REMOTE_DAYS=30`, `KEEP_LOCAL_DAYS=7` at `scripts/backup-db.sh:25-26`,
+2026-12-25). The primary database is the store that keeps ride records for
+five years (Autopārvadājumu likums 35.² (6)); nothing purges protected data
+until lawyer question E3 is answered. The one purge that runs is the api's
+hourly delete of `staff_access_log` rows older than 365 days (FPDAL 37).
+
 ### 6.1 Install
 
 On the box, as `deploy`. Two rclone remotes: `r2` is the R2 account, and
@@ -960,6 +983,54 @@ than 7. Cloudflare R2's free tier (10 GB) holds years of dumps at pilot size —
 format), which changes nothing here. On R2 that came to 48 bytes on a
 57 015-byte dump — `observed` 2026-09-16, 57 015 plaintext against 57 063
 stored, and `derived` 32 + 16 = 48 because 57 015 < 64 KiB is a single block.
+
+### 6.1.1 Move the bucket to the EU jurisdiction (P4, #320) — not done yet
+
+**Until these steps are run, the backups sit in `sakta-backups`, created with
+the WEUR location hint.** A location hint is "a best effort and not a
+guarantee"; a jurisdiction "guarantee[s] objects in a bucket are stored within
+a specific jurisdiction", and "the jurisdiction cannot be changed" once the
+bucket exists (Cloudflare, `developers.cloudflare.com/r2/reference/data-location/`,
+read 2026-12-25). So the lock needs a new bucket, `sakta-backups-eu`.
+
+```
+LIVE CHANGE
+Site / system:   Cloudflare R2 (new bucket and token), the Hetzner box's rclone config
+Target folder:   ~/.config/rclone/ on the box, as deploy
+Files written:   ~/.config/rclone/rclone.conf (by `rclone config`)
+Files never touched: .env, compose.prod.yml, Caddyfile, scripts/backup-db.sh, the crontab
+Backup first:    BACKUP_RCLONE_REMOTE=r2crypt: scripts/backup-db.sh (note the time)
+Rollback:        rename r2crypt-weur back to r2crypt; the old bucket is untouched until step 7
+Check after:     step 5's two listings; step 6's rehearsal passes against the new remote
+```
+
+1. From a machine logged in to the Cloudflare account:
+   `npx wrangler r2 bucket create sakta-backups-eu --jurisdiction eu`.
+2. A new R2 API token, Object Read & Write, scoped to `sakta-backups-eu`. Save
+   it in the "Sakta R2 backups" entry beside the current one.
+3. On the box, `rclone config`: a new s3 remote named `r2eu`, provider
+   Cloudflare, the new token, endpoint
+   `https://<account id>.eu.r2.cloudflarestorage.com` (for a jurisdiction
+   bucket "you must specify the jurisdiction in your S3 endpoint", per the page
+   above). Then `rclone config update r2eu no_check_bucket true`, for the
+   reason in §6.1.
+4. `rclone config`: rename the current `r2crypt` to `r2crypt-weur`, then create
+   a new crypt remote `r2crypt` over `r2eu:sakta-backups-eu` with **the same
+   passphrase** and the same settings as §6.1. The cron line and the script
+   name `r2crypt:` and stay as they are.
+5. Run the backup by hand (`BACKUP_RCLONE_REMOTE=r2crypt:
+   /opt/taxi/scripts/backup-db.sh`). `rclone lsf r2crypt:` shows
+   `taxi-<stamp>.dump` and `rclone lsf r2eu:sakta-backups-eu` shows one base32
+   name. That the bucket answers on the `.eu.` endpoint is the proof of the lock.
+6. Run §6.2 against the new remote.
+7. 30 days after step 5, delete the `sakta-backups` bucket, its token (§6.1
+   says where tokens are deleted) and the `r2crypt-weur` and `r2` remotes. The
+   script's prune reaches only the remote it writes to, so the old dumps would
+   otherwise outlive the recovery window.
+
+Then update §6.1's remote and bucket names and
+`docs/research/gdpr-platform-obligations.md` (P4) to say the bucket is
+EU-locked, and record the run as `observed`.
 
 ### 6.2 Restore rehearsal — do this once, then after any Postgres upgrade
 

@@ -6,7 +6,9 @@
 #
 # Needs: the compose stack up at /opt/taxi, and `rclone` configured with a
 # `crypt` remote wrapping the S3-compatible bucket (Cloudflare R2), named in
-# BACKUP_RCLONE_REMOTE. A dump is every rider's and driver's name, phone number
+# BACKUP_RCLONE_REMOTE. Runbook §6.1.1 moves that bucket to R2's EU
+# jurisdiction (P4) under the same remote name. The KEEP_* values below are a
+# disaster-recovery window, not the retention store (runbook §6). A dump is every rider's and driver's name, phone number
 # and address, so it is encrypted on the box before it leaves (#149): the
 # bucket holds ciphertext under encrypted names, and only a machine with the
 # passphrase (runbook §6.1) can list or read it. Point this at the plain `r2`
