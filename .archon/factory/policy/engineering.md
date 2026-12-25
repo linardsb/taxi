@@ -2,6 +2,14 @@
 
 The repo's own rules apply in full: `CLAUDE.md` with its hard rules and its definition of done, each package's `CLAUDE.md`, `.claude/references/` (commits and pull requests in `conventions.md`), and the hooks in `.claude/settings.json`. This file adds only what differs for the factory. Where the two disagree, this file wins.
 
+## No new issues
+
+- No other issue may be spawned from an issue ordered into the factory. One issue in, one pull request out. No follow-up, discovery, split-piece, repair or any other new issue, by any route: `gh issue create`, `gh api`, GraphQL `createIssue`, `archon forge workitem.create` or the forge plugin.
+- Fix a finding in the same pull request when this change caused it, or when it is small (a few lines, nothing for Linards to decide) and sits in a file the pull request already changes. Add a test that fails before the fix. Such a fix does not count as growth beyond the item.
+- Every other finding is one line in the pull request's report (where, what, how sure), or a comment on the source issue. Never a new issue.
+- An item that is more than one change, or a red `main` after a landing, stops and asks Linards. The factory orders no pieces and opens no repair.
+- A new issue only when Linards asks for one in so many words, and then only that one.
+
 ## Merging
 
 - Only Linards decides a merge. The factory's land stage may merge after Linards's recorded land answer for that change.

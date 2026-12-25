@@ -16,3 +16,4 @@ An item is ready when its issue says why, what changes, and how to tell it is do
 - something it depends on has not landed;
 - it has more than one reasonable reading;
 - it would change a hard rule in `CLAUDE.md`.
+- it is more than one change: say how you would cut it. The factory orders no pieces (`engineering.md`, "No new issues").
