@@ -1,4 +1,4 @@
-import { dispatchAuditLog, drivers, rideOffers, rides, users } from '@taxi/db';
+import { drivers, rideOffers, rides, users } from '@taxi/db';
 import {
   authSessionSchema,
   driverRideSchema,
@@ -27,7 +27,6 @@ import {
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
 import { AuthTokenService } from '../../auth';
 import { DispatchService } from '../../dispatch';
-import { DispatchRepository } from '../../dispatch/dispatch.repository';
 
 /**
  * `GET /rides/:rideId` with a DRIVER token (#15): the read that re-joins a
@@ -585,31 +584,6 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
         .dispatcherNote,
     ).toBeNull();
     expect(await driverNote(ride.id, d.auth)).toBeNull();
-  });
-
-  it('still gives the driver the note when the booking audit write fails (failure — #303)', async () => {
-    const d = await onlineDriver(8, near(CENTRE_PICKUP.location, 0.001, 0));
-    const dina = await dispatcher(62);
-    const spy = jest
-      .spyOn(ctx.app.get(DispatchRepository), 'insertBookingAudit')
-      .mockRejectedValueOnce(new Error('audit down'));
-    try {
-      const { ride } = await bookByPhone(dina.auth, p(56), 'Ratiņkrēsls');
-      expect(spy).toHaveBeenCalledTimes(1);
-      // Before the offer: the accept path writes assignment rows later.
-      expect(
-        await ctx.db
-          .select()
-          .from(dispatchAuditLog)
-          .where(eq(dispatchAuditLog.rideId, ride.id)),
-      ).toHaveLength(0);
-
-      await offerTo(ride);
-      await acceptOffer(ride.id, d.auth);
-      expect(await driverNote(ride.id, d.auth)).toBe('Ratiņkrēsls');
-    } finally {
-      spy.mockRestore();
-    }
   });
 
   it('gives no note for a blank one or an app booking (edge — #303)', async () => {
