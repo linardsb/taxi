@@ -101,4 +101,10 @@ export const lvAdmin = {
   'admin.history.decision_reinstate': 'Atjaunots',
   'admin.history.decision_review_requested': 'Lūgta pārskatīšana',
   'admin.error.generic': 'Kaut kas nogāja greizi. Mēģiniet vēlreiz.',
+  // The carrier portal (#323). Its loading text is `console.loading`; its
+  // retry, sign-out and offline text reuse the admin keys above, as it reuses
+  // the admin shell's fetch.
+  'carrier.title': 'Sakta Cab — pārvadātāja portāls',
+  'carrier.empty': 'Šeit būs jūsu šoferi, automašīnas un braucieni.',
+  'carrier.error': 'Neizdevās ielādēt pārvadātāja datus',
 } as const;

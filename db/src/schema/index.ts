@@ -1,6 +1,7 @@
 export * from './enums';
 export * from './users';
 export * from './carriers';
+export * from './carrier-users';
 export * from './drivers';
 export * from './vehicles';
 export * from './record-versions';
@@ -15,3 +16,4 @@ export * from './vid-deliveries';
 export * from './ledger';
 export * from './dispatch-audit';
 export * from './customers';
+export * from './staff-access-log';

@@ -218,6 +218,20 @@
       "when": 1798207650265,
       "tag": "0030_ride_snapshots_protect",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798219378235,
+      "tag": "0031_graceful_catseye",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798220254036,
+      "tag": "0032_useful_blue_shield",
+      "breakpoints": true
     }
   ]
 }

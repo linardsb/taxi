@@ -2,7 +2,6 @@ import { BadRequestException, Logger } from '@nestjs/common';
 import type { DispatcherBookingBody } from '@taxi/shared';
 import type { CustomersRepository } from '../../customers';
 import type { RidesService } from '../../rides';
-import type { DispatchRepository } from '../dispatch.repository';
 import { BookingsService } from './bookings.service';
 
 const DISPATCHER_ID = '00000000-0000-4000-8000-00000000d001';
@@ -65,24 +64,19 @@ function build() {
     findOrCreateCustomer: jest.fn().mockResolvedValue({ id: 'c1' }),
     fillEmptyDisplayName: jest.fn().mockResolvedValue(undefined),
   };
-  const dispatch = {
-    insertBookingAudit: jest.fn().mockResolvedValue(undefined),
-  };
   return {
     rides,
     customers,
-    dispatch,
     service: new BookingsService(
       rides as unknown as RidesService,
       customers as unknown as CustomersRepository,
-      dispatch as unknown as DispatchRepository,
     ),
   };
 }
 
 describe('BookingsService', () => {
   it('books through RidesService as a phone order, keyed on the dispatcher (expected)', async () => {
-    const { rides, customers, dispatch, service } = build();
+    const { rides, customers, service } = build();
 
     const created = await service.book(
       DISPATCHER_ID,
@@ -129,12 +123,6 @@ describe('BookingsService', () => {
     expect(rideBody).not.toHaveProperty('dispatcherNote');
     // #303: the note goes to the ride's own insert, beside the body.
     expect(note).toBe('zvana no bāra');
-
-    expect(dispatch.insertBookingAudit).toHaveBeenCalledWith({
-      rideId: RIDE_ID,
-      dispatcherId: DISPATCHER_ID,
-      payload: { note: 'zvana no bāra' },
-    });
   });
 
   it('reuses an existing rider rather than creating a second identity (edge)', async () => {
@@ -192,9 +180,6 @@ describe('BookingsService', () => {
       'dispatcher',
     );
     expect(noteArg(padded.rides)).toBe('Ratiņkrēsls');
-    expect(padded.dispatch.insertBookingAudit).toHaveBeenCalledWith(
-      expect.objectContaining({ payload: { note: 'Ratiņkrēsls' } }),
-    );
 
     // The console sends whitespace as typed; the driver must not get an
     // empty box.
@@ -209,9 +194,6 @@ describe('BookingsService', () => {
       'dispatcher',
     );
     expect(noteArg(blank.rides)).toBeNull();
-    expect(blank.dispatch.insertBookingAudit).toHaveBeenCalledWith(
-      expect.objectContaining({ payload: {} }),
-    );
   });
 
   it('keeps the phone number out of the log line (edge)', async () => {
@@ -274,34 +256,6 @@ describe('BookingsService', () => {
     ).rejects.toThrow('too_many_requests');
     expect(customers.findOrCreateUser).not.toHaveBeenCalled();
     expect(customers.findOrCreateCustomer).not.toHaveBeenCalled();
-  });
-
-  it('does not fail a committed booking when the audit write fails (failure)', async () => {
-    const { rides, dispatch, service } = build();
-    dispatch.insertBookingAudit.mockRejectedValue(new Error('db down'));
-    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
-
-    const created = await service.book(
-      DISPATCHER_ID,
-      'idem-5',
-      BODY,
-      'dispatcher',
-    );
-
-    // The car is already being dispatched; a 500 here would be retried into a
-    // second ride. Loud, not fatal.
-    expect(created.ride.id).toBe(RIDE_ID);
-    expect(error).toHaveBeenCalledWith(
-      expect.objectContaining({ event: 'dispatch.booking.audit_failed' }),
-    );
-    // #303: the note already went into the ride's insert BEFORE the audit
-    // rejected, so the driver still gets it.
-    expect(noteArg(rides)).toBe('zvana no bāra');
-    const [requested] = rides.requestForCaller.mock.invocationCallOrder;
-    const [audited] = dispatch.insertBookingAudit.mock.invocationCallOrder;
-    // `?? 0` fails closed: no audit call at all cannot pass as "after".
-    expect(requested).toBeLessThan(audited ?? 0);
-    error.mockRestore();
   });
 });
 

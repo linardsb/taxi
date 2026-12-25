@@ -2,13 +2,13 @@
 
 # dispatch — app-specific rules
 
-**The merged web app** (decision 2026-08-07): Dina's console at `/dispatch`, the admin panel at `/admin` (#20), and the public tracking page at `t/[token]` — one Next.js app, one auth, one deploy. The retired `apps/admin` workspace's scope lives on as the `/admin` route group. Read the root `CLAUDE.md` first; contracts come from `@taxi/shared`.
+**The merged web app** (decision 2026-08-07): Dina's console at `/dispatch`, the admin panel at `/admin` (#20), the carrier portal at `/carrier` (#323), and the public tracking page at `t/[token]` — one Next.js app, one auth, one deploy. The retired `apps/admin` workspace's scope lives on as the `/admin` route group. Read the root `CLAUDE.md` first; contracts come from `@taxi/shared`.
 
 ## Auth model (#18)
 
-- OTP login at `/login`; the session (`{accessToken, expiresAt, user}`) lives in **localStorage** (`taxi.console.session`) because the socket handshake needs the raw token client-side. XSS exposure accepted for an internal operator console.
-- **The client guard (`RequireRole`) is UX only** — there is deliberately no `middleware.ts` (localStorage is invisible to edge middleware). Enforcement is the API's `@Roles('dispatcher','admin')` guard on every read plus the gateway's handshake + token sweep.
-- Dispatchers are **provisioned**, never signed up: `pnpm --filter @taxi/api provision:dispatcher +371… [name]` (no `--` — pnpm 10 forwards it literally). Admins likewise: `provision:admin +371… [name]` (#20). The login form sends `role:'rider'` (the only role `otpRequestSchema` accepts) and the stored role wins; the form's role check discards non-console tokens.
+- OTP login at `/login`; the session (`{accessToken, expiresAt, user}`) lives in **localStorage** (`taxi.console.session`) because the socket handshake needs the raw token client-side. The XSS exposure was accepted when only our own staff signed in; since #323 carriers, outside companies, sign in to the same app, with a token that opens only their own carrier.
+- **The client guard (`RequireRole`) is UX only** — there is deliberately no `middleware.ts` (localStorage is invisible to edge middleware). Enforcement is the API's: `@Roles` on every console and `/admin` route, `@CarrierScoped()` on every `/carrier` one, plus the gateway's handshake + token sweep. A signed-in role on a page that does not admit it goes to its own home (`homeFor`), not to `/login`; the root `/` relies on this.
+- Dispatchers are **provisioned**, never signed up: `pnpm --filter @taxi/api provision:dispatcher +371… [name]` (no `--` — pnpm 10 forwards it literally). Admins likewise: `provision:admin +371… [name]` (#20). Carriers likewise: `provision:carrier +371… <register number> [name]` (#323) links the phone to one carrier. The login form sends no role, so verify signs in an existing user only (403 `no_account` for an unknown phone, no row created); `homeFor` (`features/auth/session.ts`) sends a dispatcher to `/dispatch`, an admin to `/admin` and a carrier to `/carrier`, and discards a rider's or driver's token.
 
 ## Console surfaces
 

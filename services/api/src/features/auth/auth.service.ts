@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Inject,
@@ -14,7 +15,9 @@ import {
   type OtpRequest,
   type OtpRequestResponse,
   type OtpVerify,
+  type SignupRole,
   type SmsProvider,
+  type User,
 } from '@taxi/shared';
 import { z } from 'zod';
 import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
@@ -42,7 +45,8 @@ import { SMS_PROVIDER } from './sms/sms.tokens';
  */
 const otpRecordSchema = z.object({
   hash: z.string(),
-  role: z.enum(SIGNUP_ROLES),
+  /** Absent when the request claimed no role: verify signs in an existing user only. */
+  role: z.enum(SIGNUP_ROLES).optional(),
 });
 type OtpRecord = z.infer<typeof otpRecordSchema>;
 
@@ -302,23 +306,21 @@ export class AuthService {
     await this.burn(phone);
     await this.kv.del(cooldownKey(phone));
 
-    const found = await this.repo.findOrCreate({ phone, role: record.role });
-    // A row Dina minted for this number is the person's, now they have proved
-    // they hold it: adopt it at the role they signed up for (#123).
-    const adopted = await this.repo.adoptProvisional({
-      phone,
-      role: record.role,
-    });
-    if (adopted) {
-      this.logger.log({
-        event: 'auth.user.adopted',
-        userId: adopted.id,
+    // No role claimed (the web console, #323): an existing user signs in, and
+    // nothing is created or adopted. The phone is proved, so naming the miss
+    // is no enumeration oracle.
+    const user = record.role
+      ? await this.signUpOrIn(phone, record.role, masked, at)
+      : await this.repo.findByPhone(phone);
+    if (!user) {
+      this.logger.warn({
+        event: 'auth.otp.verify_rejected',
         phone: masked,
-        role: adopted.role,
+        reason: 'no_account',
         at,
       });
+      throw new ForbiddenException('no_account');
     }
-    const user = adopted ?? found;
     const { accessToken, expiresAt } = await this.tokens.issue(user);
 
     this.logger.log({
@@ -334,5 +336,28 @@ export class AuthService {
       expiresAt,
       user: { ...user, createdAt: user.createdAt.toISOString() },
     });
+  }
+
+  /** Find or create the phone's user at the claimed role, adopting a row Dina minted. */
+  private async signUpOrIn(
+    phone: string,
+    role: SignupRole,
+    masked: string,
+    at: string,
+  ): Promise<User> {
+    const found = await this.repo.findOrCreate({ phone, role });
+    // A row Dina minted for this number is the person's, now they have proved
+    // they hold it: adopt it at the role they signed up for (#123).
+    const adopted = await this.repo.adoptProvisional({ phone, role });
+    if (adopted) {
+      this.logger.log({
+        event: 'auth.user.adopted',
+        userId: adopted.id,
+        phone: masked,
+        role: adopted.role,
+        at,
+      });
+    }
+    return adopted ?? found;
   }
 }

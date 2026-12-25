@@ -9,7 +9,7 @@ import {
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { apiUrl } from './api-url';
-import { hasConsoleRole, saveSession } from './session';
+import { homeFor, saveSession } from './session';
 
 const LANG: Language = 'lv';
 
@@ -17,11 +17,10 @@ const LANG: Language = 'lv';
  * OTP sign-in, two steps (phone → code) — the friction-audit minimum of four
  * interactions, no captcha, no extra steps.
  *
- * The request carries `role:'rider'` because `otpRequestSchema` accepts only
- * signup roles — dispatchers are provisioned (provision-staff.ts), and
- * the stored role always wins on an existing row. An UNprovisioned phone
- * therefore silently becomes a rider account; the role check on verify is the
- * gate that keeps it out, and the token is discarded, never stored.
+ * The request claims no role: staff and carriers are provisioned
+ * (provision-staff.ts), so verify signs in an existing user only and answers
+ * 403 for a phone with no account, creating no row. A rider or driver who
+ * signs in here has no home (`homeFor`); the token is discarded, never stored.
  */
 export function LoginForm() {
   const router = useRouter();
@@ -50,7 +49,7 @@ export function LoginForm() {
       const res = await fetch(`${apiUrl()}/auth/otp/request`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ phone, role: 'rider' }),
+        body: JSON.stringify({ phone }),
       });
       if (!res.ok) {
         setError('console.request_failed');
@@ -75,19 +74,20 @@ export function LoginForm() {
         body: JSON.stringify({ phone, code }),
       });
       if (!res.ok) {
-        setError('console.wrong_code');
+        // 403: the code was right but the phone has no account.
+        setError(res.status === 403 ? 'console.no_access' : 'console.wrong_code');
         return;
       }
       const session = authSessionSchema.parse(await res.json());
-      if (!hasConsoleRole(session)) {
+      const home = homeFor(session);
+      if (home === null) {
         // Discard, never store: a rider/driver token in localStorage would
         // let the board hook hammer the API for 403s.
         setError('console.no_access');
         return;
       }
       saveSession(session);
-      // An admin lands on the admin panel; /dispatch still admits them.
-      router.push(session.user.role === 'admin' ? '/admin' : '/dispatch');
+      router.push(home);
     } catch {
       setError('console.wrong_code');
     } finally {
