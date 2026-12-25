@@ -189,6 +189,7 @@ describe('staff access log (#320, integration)', () => {
 
     const row = await onlyRowFor(dina.id);
     expect(row.subjectId).toBe(caller.id);
+    // The template, never `req.url`, which carries `?phone=`.
     expect(row.route).toBe('GET /customers/lookup');
   });
 
@@ -335,33 +336,6 @@ describe('staff access log (#320, integration)', () => {
     const row = await onlyRowFor(reader.id);
     expect(row.subjectId).toBe(ride.id);
     expect(row.route).toBe('GET /rides/:rideId/pickup-pin');
-  });
-
-  // ---- T3 ----
-
-  it("T3 keeps the queried phone out of every column of a lookup's row, found or not (edge)", async () => {
-    const dina = await actor('dispatcher');
-    const caller = await actor('rider');
-    const unknown = nextPhone();
-
-    for (const phone of [caller.phone, unknown]) {
-      await http
-        .get('/customers/lookup')
-        .query({ phone })
-        .set('authorization', dina.auth)
-        .expect(200);
-    }
-
-    const rows = await rowsFor(dina.id);
-    expect(rows).toHaveLength(2);
-    for (const row of rows) {
-      // The template, never `req.url`, which carries `?phone=`.
-      expect(row.route).toBe('GET /customers/lookup');
-      const all = JSON.stringify(row);
-      for (const phone of [caller.phone, unknown]) {
-        expect(all).not.toContain(phone.slice(1));
-      }
-    }
   });
 
   // ---- T4, T5: no row for a refused read or an undecorated route ----

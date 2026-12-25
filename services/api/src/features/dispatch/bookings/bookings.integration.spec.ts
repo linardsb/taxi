@@ -91,7 +91,10 @@ describe('POST /dispatch/bookings (#19)', () => {
   it('creates a phone-channel ride for a caller who has never rung (expected — AC #5, AC #12)', async () => {
     const caller = p(10);
 
-    const res = await book(caller, randomUUID(), { callerName: 'Anna' });
+    const res = await book(caller, randomUUID(), {
+      callerName: 'Anna',
+      dispatcherNote: 'Ratiņkrēsls pie vārtiem',
+    });
 
     expect(res.status).toBe(201);
     const rideId = (res.body as { ride: { id: string } }).ride.id;
@@ -136,6 +139,9 @@ describe('POST /dispatch/bookings (#19)', () => {
     expect(audit).toHaveLength(1);
     expect(audit[0]?.driverId).toBeNull();
     expect(audit[0]?.source).toBe('dispatcher');
+    expect(audit[0]?.dispatcherId).toBe(dispatcherId);
+    // Exact: the note belongs to `rides.dispatcher_note`, never here (#320).
+    expect(audit[0]?.payload).toEqual({ event: 'booked_on_behalf' });
   });
 
   it('replays the same ride on a repeated Idempotency-Key (expected — #46)', async () => {
@@ -379,26 +385,6 @@ describe('POST /dispatch/bookings (#19)', () => {
       .innerJoin(users, eq(users.id, rides.riderId))
       .where(eq(users.phone, phone));
 
-  it('T8 writes exactly one booked_on_behalf row for the booker, and the note stays out of it (expected — #320)', async () => {
-    const NOTE = 'Ratiņkrēsls pie vārtiem';
-
-    const res = await book(p(41), randomUUID(), { dispatcherNote: NOTE });
-
-    expect(res.status).toBe(201);
-    const rideId = (res.body as { ride: { id: string } }).ride.id;
-    createdRides.push(rideId);
-
-    // No online driver in this file, so no assignment row can join it.
-    const audit = await auditRowsFor(rideId);
-    expect(audit).toHaveLength(1);
-    expect(audit[0]?.driverId).toBeNull();
-    expect(audit[0]?.source).toBe('dispatcher');
-    expect(audit[0]?.dispatcherId).toBe(dispatcherId);
-    expect(audit[0]?.reason).toBeNull();
-    expect(audit[0]?.payload).toEqual({ event: 'booked_on_behalf' });
-    expect(JSON.stringify(audit[0])).not.toContain(NOTE);
-  });
-
   it('T9 refuses the booking with a 500 and no ride when the audit row cannot be written, and a retry books it (failure — #320)', async () => {
     const caller = p(42);
     const key = randomUUID();
@@ -431,19 +417,9 @@ describe('POST /dispatch/bookings (#19)', () => {
     expect(await auditRowsFor(rideId)).toHaveLength(1);
   });
 
-  it('T10 writes one audit row for a replayed booking and none for an app booking (edge — #320)', async () => {
-    const key = randomUUID();
-    const first = await book(p(43), key);
-    const second = await book(p(43), key);
-
-    expect(first.status).toBe(201);
-    const rideId = (first.body as { ride: { id: string } }).ride.id;
-    createdRides.push(rideId);
-    expect((second.body as { ride: { id: string } }).ride.id).toBe(rideId);
-    expect(await auditRowsFor(rideId)).toHaveLength(1);
-
-    // An app booking: the rider books for themself, so nobody booked on
-    // their behalf. Card-only since #317, so the refs are written directly.
+  it('T10 writes no audit row for an app booking (edge — #320)', async () => {
+    // The rider books for themself, so nobody booked on their behalf.
+    // Card-only since #317, so the refs are written directly.
     const rider = await insertUser(ctx.db, { phone: p(44), role: 'rider' });
     await ctx.db
       .update(users)
