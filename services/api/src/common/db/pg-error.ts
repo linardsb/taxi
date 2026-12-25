@@ -1,3 +1,5 @@
+import type { DrizzleQueryError } from 'drizzle-orm';
+
 /**
  * Whether a database error is a violation of the named constraint (unique
  * index, foreign key, CHECK). Matched on the CONSTRAINT NAME rather than the
@@ -17,4 +19,13 @@ export function violatesConstraint(err: unknown, constraint: string): boolean {
     e = pg.cause;
   }
   return false;
+}
+
+/**
+ * The SQLSTATE of a failed query: the only part of a `DrizzleQueryError` that
+ * may be logged, because its message carries every bound parameter.
+ */
+export function sqlStateOf(error: DrizzleQueryError): string | undefined {
+  const code = (error.cause as { code?: unknown } | undefined)?.code;
+  return typeof code === 'string' ? code : undefined;
 }

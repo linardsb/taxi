@@ -107,7 +107,8 @@ export class RideTransitionService {
       });
     } catch (error) {
       // The insert binds the actor's reason text, which a raw query error would
-      // carry into the log; #354's global filter will make this unnecessary.
+      // carry into the log. The swap stays: the dispatch sweeper calls this
+      // outside any request and logs `error.message`.
       this.logger.error({
         event: 'ride.transition.event_write_failed',
         rideId,

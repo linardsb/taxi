@@ -2,8 +2,9 @@
 
 Structured JSON logs, event names as `domain.component.action_state`.
 
-- **domain**: ride | dispatch | payment | auth | driver | carrier | geo | realtime | support
+- **domain**: ride | dispatch | payment | auth | driver | carrier | geo | realtime | support | http
   - `realtime` is the socket transport itself — handshakes, room joins, token expiry. It is deliberately its own domain rather than folded into `driver`/`dispatch`, because a connection event belongs to no business domain: a dispatcher's handshake is not a `driver` event, and a rider's has no home at all.
+  - `http` is the request edge itself (`QueryFailedFilter`, `http.exception.query_failed`): a request's unmapped error belongs to no business domain either.
 - **component**: the feature slice emitting it
 - **action_state**: verb + state, e.g. `offer_sent`, `offer_expired`, `match_failed`, `transition_rejected`
 
