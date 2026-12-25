@@ -313,13 +313,14 @@ describe('PushRegistrar announce routing (#259)', () => {
     expect(router.navigate).toHaveBeenCalledWith('/active-ride');
   });
 
-  it('a malformed announce push goes to the gate without a dispatch (failure)', async () => {
+  it('a malformed announce push with a ride held lands on that ride, without a dispatch (failure — #371)', async () => {
     mockRideState = { rideId: RIDE_ID };
     await mount();
 
     await tapWith({ kind: 'announce_requested', rideId: RIDE_ID });
 
     expect(mockAnnounceRequested).not.toHaveBeenCalled();
-    expect(router.replace).toHaveBeenCalledWith('/');
+    expect(router.navigate).toHaveBeenCalledWith('/active-ride');
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });

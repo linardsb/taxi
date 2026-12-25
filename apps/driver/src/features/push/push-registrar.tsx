@@ -13,10 +13,11 @@ import {
  * Renders nothing. Registers the token once per sign-in, forgets it
  * server-side before sign-out (a phone handed to another driver must not
  * carry the old driver's nudges), and routes notifications (#14, #15):
- * an offer → the card (hydrated from the payload when it carried one), the
- * nudge → the gate. Mounted INSIDE `OffersProvider`, which is why it can
- * hand the offer over, and inside `ActiveRideProvider`, which is why it can
- * hand over an arrival-announce request (#259).
+ * an offer → the card (hydrated from the payload when it carried one),
+ * anything else → the held ride, or the gate when none is held. Mounted
+ * INSIDE `OffersProvider`, which is why it can hand the offer over, and
+ * inside `ActiveRideProvider`, which is why it can hand over an
+ * arrival-announce request (#259) and see which ride is held.
  */
 export function PushRegistrar() {
   const { state, api, onBeforeSignOut } = useSession();
@@ -39,20 +40,6 @@ export function PushRegistrar() {
     () =>
       installNotificationHandling({
         onTap: (route) => {
-          if (route.kind === 'announce') {
-            // Dispatched first: it dedupes on `at`, and for another ride than
-            // the one held the reducer ignores it (PR #282 round 2 H1).
-            announceRequested(route.rideId, route.at);
-            // A held ride → its screen, which redirects only when none is held.
-            // NOT the gate on a warm tap: it redirects from the `me` cache,
-            // which an offer accept never updates, so a ride accepted in this
-            // session would land on `/home` with no way back. With nothing
-            // held (a cold start) `/active-ride` would redirect home, so the
-            // gate opens the ride and the re-read replays the request.
-            if (rideStateRef.current.rideId) router.navigate('/active-ride');
-            else router.replace('/');
-            return;
-          }
           if (route.kind === 'offer') {
             // `receive` dedupes by id and routes a fresh card itself
             // (`route_offer`); this hop is for the ids-only push, whose card
@@ -69,7 +56,17 @@ export function PushRegistrar() {
             if (hasCard()) router.navigate('/offer');
             return;
           }
-          router.replace('/');
+          // Dispatched first: it dedupes on `at`, and for another ride than
+          // the one held the reducer ignores it (PR #282 round 2 H1).
+          if (route.kind === 'announce')
+            announceRequested(route.rideId, route.at);
+          // Every other tap: a held ride → its screen, ended or not, which
+          // keeps the receipt and needs no read mid-ride. Nothing held → the
+          // gate, which re-reads `me` and opens only what the server says is
+          // active: a cold start's ride, whose re-read replays the request,
+          // but never one already dismissed (#371).
+          if (rideStateRef.current.rideId) router.navigate('/active-ride');
+          else router.replace('/');
         },
         onReceived: (route) => {
           // Foreground receipt while the socket is down (a reconnect in

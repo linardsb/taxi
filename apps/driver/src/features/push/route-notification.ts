@@ -30,7 +30,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function routeNotification(data: unknown): NotificationRoute {
   if (isRecord(data) && data.kind === announcePushDataSchema.shape.kind.value) {
     // No partial routing here: without a valid `at` the request cannot be
-    // deduped, and the gate's re-read replays it anyway.
+    // deduped, and the ride's next re-read replays it anyway.
     const envelope = announcePushDataSchema.safeParse(data);
     return envelope.success
       ? { kind: 'announce', rideId: envelope.data.rideId, at: envelope.data.at }
