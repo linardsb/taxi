@@ -852,7 +852,7 @@ money — and it is backed up nightly, off the box.
 
 **Backups are a disaster-recovery window, not the retention store** (#320, G7).
 The script keeps 30 days remote and 7 days local (`observed`:
-`KEEP_REMOTE_DAYS=30`, `KEEP_LOCAL_DAYS=7` at `scripts/backup-db.sh:25-26`,
+`KEEP_REMOTE_DAYS=30`, `KEEP_LOCAL_DAYS=7` at `scripts/backup-db.sh:27-28`,
 2026-12-25). The primary database is the store that keeps ride records for
 five years (Autopārvadājumu likums 35.² (6)); nothing purges protected data
 until lawyer question E3 is answered. The one purge that runs is the api's
