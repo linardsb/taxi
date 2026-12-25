@@ -81,8 +81,11 @@ describe('LoginForm', () => {
     expect(
       window.localStorage.getItem('taxi.console.session'),
     ).toContain('token-abc');
-    // The OTP request rode the rider role — the stored role wins server-side.
-    expect(vi.mocked(fetch).mock.calls[0]![1]?.body).toContain('"role":"rider"');
+    // The OTP request claims no role (#323): only an existing user signs in.
+    const sent = JSON.parse(
+      vi.mocked(fetch).mock.calls[0]![1]!.body as string,
+    ) as Record<string, unknown>;
+    expect('role' in sent).toBe(false);
   });
 
   it('lands a provisioned admin on /admin (expected)', async () => {
@@ -94,6 +97,41 @@ describe('LoginForm', () => {
 
     await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/admin'));
     expect(push).not.toHaveBeenCalledWith('/dispatch');
+  });
+
+  it('signs a provisioned carrier in, stores it and lands on /carrier, claiming no role (expected — #323)', async () => {
+    render(<LoginForm />);
+    await reachCodeStep();
+
+    vi.mocked(fetch).mockResolvedValueOnce(
+      okJson(session('carrier')) as Response,
+    );
+    await submitCode();
+
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/carrier'));
+    expect(
+      window.localStorage.getItem('taxi.console.session'),
+    ).toContain('token-abc');
+    const sent = JSON.parse(
+      vi.mocked(fetch).mock.calls[0]![1]!.body as string,
+    ) as Record<string, unknown>;
+    expect(sent).toEqual({ phone: '+37129999001' });
+    expect('role' in sent).toBe(false);
+  });
+
+  it('shows no_access when verify answers 403 (no account) and stores nothing (failure — #323)', async () => {
+    render(<LoginForm />);
+    await reachCodeStep();
+
+    vi.mocked(fetch).mockResolvedValueOnce(statusOnly(403) as Response);
+    await submitCode();
+
+    expect(
+      await screen.findByText('Šim kontam nav piekļuves konsolei'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(formatMessage('lv', 'console.wrong_code'))).toBeNull();
+    expect(window.localStorage.getItem('taxi.console.session')).toBeNull();
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('moves focus to the code field on step 2 (edge)', async () => {

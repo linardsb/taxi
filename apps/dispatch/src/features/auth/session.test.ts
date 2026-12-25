@@ -4,7 +4,7 @@ import {
   BOARD_SNAPSHOT_STORAGE_KEY,
   SESSION_STORAGE_KEY,
   clearSession,
-  hasConsoleRole,
+  homeFor,
   loadSession,
   saveSession,
 } from './session';
@@ -82,10 +82,11 @@ describe('session persistence', () => {
     expect(window.localStorage.getItem(BOARD_SNAPSHOT_STORAGE_KEY)).toBeNull();
   });
 
-  it('grants the console to dispatcher and admin, refuses rider and driver (edge)', () => {
-    expect(hasConsoleRole(session({ role: 'dispatcher' }))).toBe(true);
-    expect(hasConsoleRole(session({ role: 'admin' }))).toBe(true);
-    expect(hasConsoleRole(session({ role: 'rider' }))).toBe(false);
-    expect(hasConsoleRole(session({ role: 'driver' }))).toBe(false);
+  it('homeFor lands staff and carriers on their surface, and gives riders and drivers none (edge)', () => {
+    expect(homeFor(session({ role: 'dispatcher' }))).toBe('/dispatch');
+    expect(homeFor(session({ role: 'admin' }))).toBe('/admin');
+    expect(homeFor(session({ role: 'carrier' }))).toBe('/carrier');
+    expect(homeFor(session({ role: 'rider' }))).toBeNull();
+    expect(homeFor(session({ role: 'driver' }))).toBeNull();
   });
 });

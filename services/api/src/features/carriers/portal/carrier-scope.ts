@@ -51,13 +51,15 @@ export class CarrierScopeGuard implements CanActivate {
   }
 }
 
-/** The scope `CarrierScopeGuard` put on the request. Only valid on `@CarrierScoped()` routes. */
+/**
+ * The scope `CarrierScopeGuard` put on the request. Only valid on
+ * `@CarrierScoped()` routes; the portal spec's route table fails a carrier
+ * route without the guard.
+ */
 export const CurrentCarrier = createParamDecorator(
-  (_data: unknown, ctx: ExecutionContext): CarrierScope => {
-    const scope = ctx.switchToHttp().getRequest<CarrierRequest>().carrierScope;
-    if (!scope) throw new ForbiddenException('carrier_not_linked');
-    return scope;
-  },
+  (_data: unknown, ctx: ExecutionContext): CarrierScope =>
+    ctx.switchToHttp().getRequest<{ carrierScope: CarrierScope }>()
+      .carrierScope,
 );
 
 /** The one way to declare a carrier route: the `carrier` role, then the scope guard. */

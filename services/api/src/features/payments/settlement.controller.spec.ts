@@ -68,6 +68,15 @@ describe('SettlementController.settle role mapping', () => {
     expect(settled).toEqual([]);
   });
 
+  it("refuses a carrier: it never moves a ride's money (failure — #323)", () => {
+    const { controller, settled } = build();
+
+    expect(() => controller.settle(claims('carrier'), RIDE_ID)).toThrow(
+      ForbiddenException,
+    );
+    expect(settled).toEqual([]);
+  });
+
   it('refuses a role outside USER_ROLES rather than passing undefined on (failure)', () => {
     // The `undefined` arm, which `actor === null` used to let through. An
     // unmapped role indexes `SETTLEMENT_ACTORS` to `undefined`, and
