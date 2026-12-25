@@ -118,7 +118,8 @@ export function StatusScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   // [Cancel ride] opens the reason sheet; only its [Confirm] sends (#326).
-  const [choosing, setChoosing] = useState(false);
+  // Holds the status line the rider had when it opened; null = closed.
+  const [sheetOpenedOn, setSheetOpenedOn] = useState<string | null>(null);
 
   const key = statusKey(status, stillSearching, pickupPin !== null);
   // No elapsed-minutes placeholder: a counter rendered once at 60 s and never
@@ -165,17 +166,27 @@ export function StatusScreen() {
   }
 
   // A ride that ends while the sheet is open closes it: [Book again] shows.
-  if (choosing && !over) {
+  // Until then the sheet carries the status line, spoken only once it differs
+  // from the line the rider had when opening: a car that arrives meanwhile is
+  // announced, and opening the sheet repeats nothing.
+  if (sheetOpenedOn !== null && !over) {
     return (
       <CancelSheet
         busy={busy}
         errorKey={error}
         onSubmit={(reason) => void cancel(reason)}
         onClose={() => {
-          setChoosing(false);
+          setSheetOpenedOn(null);
           setError(null);
         }}
-      />
+      >
+        <Banner
+          tone="info"
+          text={line}
+          announce={line !== sheetOpenedOn}
+          testID="status-line"
+        />
+      </CancelSheet>
     );
   }
 
@@ -245,7 +256,7 @@ export function StatusScreen() {
       ) : (
         <Button
           label={t('rider.status.cancel')}
-          onPress={() => setChoosing(true)}
+          onPress={() => setSheetOpenedOn(line)}
           variant="danger"
           disabled={rideId === null}
         />

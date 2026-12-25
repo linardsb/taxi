@@ -9,7 +9,7 @@ import {
   type MessageKey,
   type RideCancel,
 } from '@taxi/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BackHandler, StyleSheet, Text } from 'react-native';
 import {
   Banner,
@@ -34,13 +34,19 @@ type RiderCancelCode = (typeof CANCEL_REASONS.rider)[number];
  * is open: the keyboard covers the lower half, and this moves the field and
  * [Confirm] up. Tapping it again clears the text and brings the reasons back.
  * Same behaviour as the driver app's `ReasonSheet` (#322).
+ *
+ * While the cancel is being sent, neither [Back] nor hardware back closes the
+ * sheet: its outcome, and any refusal, is shown here.
  */
 export function CancelSheet({
+  children,
   busy,
   errorKey,
   onSubmit,
   onClose,
 }: {
+  /** Shown under the title: the screen's live status line. */
+  children?: ReactNode;
   /** The cancel is being sent. */
   busy: boolean;
   /** The last attempt's refusal, already mapped to `rider.error.*`. */
@@ -59,12 +65,12 @@ export function CancelSheet({
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
-        onClose();
+        if (!busy) onClose();
         return true;
       },
     );
     return () => subscription.remove();
-  }, [onClose]);
+  }, [busy, onClose]);
 
   const noteOpen = chosen !== null && reasonNeedsText(chosen);
   const choose = (code: RiderCancelCode) => {
@@ -86,6 +92,7 @@ export function CancelSheet({
       <Text ref={heading} style={styles.title} accessibilityRole="header">
         {t('rider.cancel.title')}
       </Text>
+      {children}
       <Text style={styles.consequence}>{t('rider.cancel.consequence')}</Text>
       {errorKey ? (
         <Banner tone="danger" text={t(errorKey)} testID="cancel-error" />

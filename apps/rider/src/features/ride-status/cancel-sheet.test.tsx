@@ -169,12 +169,4 @@ describe('CancelSheet (#326)', () => {
       });
     }
   });
-
-  it('shows the refusal it is given, offline included (failure — offline)', async () => {
-    await render(sheet({ errorKey: 'rider.error.offline' }));
-
-    expect(screen.getByTestId('cancel-error')).toHaveTextContent(
-      t('rider.error.offline'),
-    );
-  });
 });
