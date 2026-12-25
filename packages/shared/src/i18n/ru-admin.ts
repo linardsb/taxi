@@ -96,6 +96,7 @@ export const ruAdmin = {
   'admin.history.decision_reinstate': 'Восстановлен',
   'admin.history.decision_review_requested': 'Запрошен пересмотр',
   'admin.error.generic': 'Что-то пошло не так. Попробуйте ещё раз.',
+  'carrier.title': 'Sakta Cab — портал перевозчика',
   'carrier.empty': 'Здесь будут ваши водители, автомобили и поездки.',
   'carrier.error': 'Не удалось загрузить данные перевозчика',
 } as const satisfies Record<keyof typeof lvAdmin, string>;

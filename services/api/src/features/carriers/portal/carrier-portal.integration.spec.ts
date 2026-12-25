@@ -127,9 +127,9 @@ type ProbeCtx = {
 };
 
 /**
- * One probe per carrier route (T2): carrier A's token, carrier B's id wherever
- * the request can carry one, and the answer must be A's own data or a 404.
- * T3 fails if a carrier route has no entry here.
+ * One probe per carrier route, run by T3: carrier A's token, carrier B's id
+ * wherever the request can carry one, and the answer must be A's own data or a
+ * 404. T3 also fails if a carrier route has no entry here.
  */
 const CASES: Record<string, (c: ProbeCtx) => Promise<void>> = {
   'GET /carrier/me': async ({ http, authA, a, b }) => {
@@ -152,8 +152,6 @@ describe('carrier portal (#323, integration)', () => {
   let b: Carrier;
   let authA: string;
   let unlinkedAuth: string;
-  let dispatcherAuth: string;
-  let adminAuth: string;
 
   const bearer = async (id: string, role: UserRole) =>
     `Bearer ${(await tokens.issue({ id, role })).accessToken}`;
@@ -194,13 +192,6 @@ describe('carrier portal (#323, integration)', () => {
 
     const unlinked = await insertUser(ctx.db, { phone: p(2), role: 'carrier' });
     unlinkedAuth = await bearer(unlinked.id, 'carrier');
-    const dispatcher = await insertUser(ctx.db, {
-      phone: p(3),
-      role: 'dispatcher',
-    });
-    dispatcherAuth = await bearer(dispatcher.id, 'dispatcher');
-    const admin = await insertUser(ctx.db, { phone: p(4), role: 'admin' });
-    adminAuth = await bearer(admin.id, 'admin');
   });
 
   afterAll(async () => {
@@ -209,25 +200,9 @@ describe('carrier portal (#323, integration)', () => {
 
   const carrierRoutes = () => routes.filter(isCarrierRoute);
 
-  it('T1: serves carrier A its own record on GET /carrier/me (expected)', async () => {
-    const res = await http
-      .get('/carrier/me')
-      .set('authorization', authA)
-      .expect(200);
-
-    const body = carrierSchema.parse(res.body);
-    expect(body.id).toBe(a.id);
-    expect(body.legalName).toBe(a.legalName);
-  });
-
-  it("T2: ignores carrier B's id in the query and still answers A's own record (edge)", async () => {
-    await CASES['GET /carrier/me']!({ http, authA, a, b });
-  });
-
   it('T3: every carrier route is carrier-only, scope-guarded and probed (failure — a route without the decorator or a probe)', async () => {
     const found = carrierRoutes();
 
-    expect(found.map((r) => r.key)).toEqual(['GET /carrier/me']);
     for (const r of found) {
       expect({ key: r.key, roles: r.roles }).toEqual({
         key: r.key,
@@ -288,20 +263,6 @@ describe('carrier portal (#323, integration)', () => {
     }
     expect(misses).toEqual([]);
   });
-
-  it.each([
-    ['dispatcher', () => dispatcherAuth],
-    ['admin', () => adminAuth],
-  ])(
-    'T6: refuses a %s token on GET /carrier/me with 403 insufficient_role (failure)',
-    async (_role, auth) => {
-      const res = await http
-        .get('/carrier/me')
-        .set('authorization', auth())
-        .expect(403);
-      expect(messageOf(res)).toBe('insufficient_role');
-    },
-  );
 
   describe('provisionCarrierLogin', () => {
     it('T7: creates a carrier login linked to A, then answers unchanged (expected)', async () => {

@@ -104,6 +104,7 @@ export const lvAdmin = {
   // The carrier portal (#323). Its loading text is `console.loading`; its
   // retry, sign-out and offline text reuse the admin keys above, as it reuses
   // the admin shell's fetch.
+  'carrier.title': 'Sakta Cab — pārvadātāja portāls',
   'carrier.empty': 'Šeit būs jūsu šoferi, automašīnas un braucieni.',
   'carrier.error': 'Neizdevās ielādēt pārvadātāja datus',
 } as const;

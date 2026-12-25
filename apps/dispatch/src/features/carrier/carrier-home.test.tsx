@@ -86,7 +86,9 @@ describe('CarrierHome', () => {
     expect(screen.getByText(lv('carrier.empty'))).toBeInTheDocument();
     expect(screen.queryByRole('status')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: lv('admin.nav.logout') }));
+    const signOut = screen.getByRole('button', { name: lv('admin.nav.logout') });
+    expect(signOut).toHaveStyle({ minHeight: '44px' });
+    fireEvent.click(signOut);
 
     expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
     expect(replace).toHaveBeenCalledWith('/login');

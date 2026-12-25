@@ -37,9 +37,6 @@ export class CarrierScopeGuard implements CanActivate {
   constructor(private readonly repo: CarrierPortalRepository) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
-    // Fail closed off HTTP, as `RolesGuard` does.
-    if (ctx.getType() !== 'http')
-      throw new ForbiddenException('insufficient_role');
     const request = ctx.switchToHttp().getRequest<CarrierRequest>();
     const user = request.user;
     if (!user) throw new ForbiddenException('insufficient_role');

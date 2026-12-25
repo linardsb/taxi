@@ -96,6 +96,7 @@ export const enAdmin = {
   'admin.history.decision_reinstate': 'Reinstated',
   'admin.history.decision_review_requested': 'Review requested',
   'admin.error.generic': 'Something went wrong. Please try again.',
+  'carrier.title': 'Sakta Cab — carrier portal',
   'carrier.empty': 'Your drivers, cars and trips will appear here.',
   'carrier.error': 'Could not load your carrier',
 } as const satisfies Record<keyof typeof lvAdmin, string>;

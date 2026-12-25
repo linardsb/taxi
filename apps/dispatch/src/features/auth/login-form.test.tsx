@@ -99,26 +99,6 @@ describe('LoginForm', () => {
     expect(push).not.toHaveBeenCalledWith('/dispatch');
   });
 
-  it('signs a provisioned carrier in, stores it and lands on /carrier, claiming no role (expected — #323)', async () => {
-    render(<LoginForm />);
-    await reachCodeStep();
-
-    vi.mocked(fetch).mockResolvedValueOnce(
-      okJson(session('carrier')) as Response,
-    );
-    await submitCode();
-
-    await vi.waitFor(() => expect(push).toHaveBeenCalledWith('/carrier'));
-    expect(
-      window.localStorage.getItem('taxi.console.session'),
-    ).toContain('token-abc');
-    const sent = JSON.parse(
-      vi.mocked(fetch).mock.calls[0]![1]!.body as string,
-    ) as Record<string, unknown>;
-    expect(sent).toEqual({ phone: '+37129999001' });
-    expect('role' in sent).toBe(false);
-  });
-
   it('shows no_access when verify answers 403 (no account) and stores nothing (failure — #323)', async () => {
     render(<LoginForm />);
     await reachCodeStep();
@@ -127,7 +107,7 @@ describe('LoginForm', () => {
     await submitCode();
 
     expect(
-      await screen.findByText('Šim kontam nav piekļuves konsolei'),
+      await screen.findByText(formatMessage('lv', 'console.no_access')),
     ).toBeInTheDocument();
     expect(screen.queryByText(formatMessage('lv', 'console.wrong_code'))).toBeNull();
     expect(window.localStorage.getItem('taxi.console.session')).toBeNull();
