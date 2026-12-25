@@ -36,9 +36,9 @@ import { StaffAccessLogRepository } from './staff-access-log.repository';
  * FRESH staff user: "exactly one row" holds only for an actor that did
  * nothing else.
  *
- * `+371420` is this spec file's E.164 range — see phoneFor().
+ * `+371440` is this spec file's E.164 range — see phoneFor().
  */
-const p = (n: number) => phoneFor('+371420', n);
+const p = (n: number) => phoneFor('+371440', n);
 
 /** Inside centre, clear of queue-mode zones — see the lifecycle spec. */
 const CENTRE_PICKUP = {
