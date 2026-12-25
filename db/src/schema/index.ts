@@ -16,3 +16,4 @@ export * from './vid-deliveries';
 export * from './ledger';
 export * from './dispatch-audit';
 export * from './customers';
+export * from './staff-access-log';

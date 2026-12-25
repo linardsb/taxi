@@ -2,7 +2,8 @@
 
 Structured JSON logs, event names as `domain.component.action_state`.
 
-- **domain**: ride | dispatch | payment | auth | driver | carrier | geo | realtime | support | http
+- **domain**: ride | dispatch | payment | auth | driver | carrier | geo | realtime | support | http | privacy
+  - `privacy` is the record of who read personal data and its retention (`features/privacy`, #320): a purge of the staff access log belongs to no business domain.
   - `realtime` is the socket transport itself — handshakes, room joins, token expiry. It is deliberately its own domain rather than folded into `driver`/`dispatch`, because a connection event belongs to no business domain: a dispatcher's handshake is not a `driver` event, and a rider's has no home at all.
   - `http` is the request edge itself (`QueryFailedFilter`, `http.exception.query_failed`): a request's unmapped error belongs to no business domain either.
 - **component**: the feature slice emitting it

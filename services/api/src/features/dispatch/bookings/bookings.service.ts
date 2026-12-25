@@ -8,7 +8,6 @@ import {
 import { CustomersRepository } from '../../customers';
 import { RidesService } from '../../rides';
 import type { ConsoleActorKind } from '../console-actor';
-import { DispatchRepository } from '../dispatch.repository';
 
 function assertRiderPhone(user: { role: UserRole } | undefined): void {
   if (user !== undefined && user.role !== 'rider') {
@@ -34,7 +33,6 @@ export class BookingsService {
   constructor(
     private readonly rides: RidesService,
     private readonly customers: CustomersRepository,
-    private readonly dispatch: DispatchRepository,
   ) {}
 
   async book(
@@ -72,23 +70,10 @@ export class BookingsService {
       // `rateLimitSubject` docblock in `RidesService.request` for why the rider
       // key is the wrong one here.
       dispatcherId,
-      // In the ride's own insert (#303), so it survives the audit failure below.
+      // In the ride's own insert (#303). The S9-2 "who booked on whose behalf"
+      // row is written in the same transaction (`RidesRepository.create`, #320).
       note,
     );
-
-    // AFTER the ride exists, and deliberately not inside its transaction: the
-    // ride is committed and a failure here must not undo a car already being
-    // dispatched. The row is the S9-2 trail for "who booked on whose behalf" —
-    // the assignment row that follows is written by the cascade.
-    await this.dispatch
-      .insertBookingAudit({
-        rideId: created.ride.id,
-        dispatcherId,
-        payload: {
-          ...(note === null ? {} : { note }),
-        },
-      })
-      .catch((error: unknown) => this.auditFailed(created.ride.id, error));
 
     // No phone number and no address: the ride id is the join key for anything
     // that needs them (`.claude/references/logging-standard.md`).
@@ -136,21 +121,5 @@ export class BookingsService {
     // conflict clause is a no-op update.
     await this.customers.findOrCreateCustomer(user.id);
     return user.id;
-  }
-
-  /**
-   * NOT silent, and NOT fatal. An unauditable booking is a real defect — the
-   * whole S9-2 argument is that an override without an actor is unauditable —
-   * but the ride is committed and the caller has a car coming, so the honest
-   * response is a loud log rather than a 500 the dispatcher would retry into a
-   * second ride.
-   */
-  private auditFailed(rideId: string, error: unknown): void {
-    this.logger.error({
-      event: 'dispatch.booking.audit_failed',
-      rideId,
-      errorName: error instanceof Error ? error.name : 'unknown',
-      at: new Date().toISOString(),
-    });
   }
 }

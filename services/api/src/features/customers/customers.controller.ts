@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { KV_STORE, type KeyValueStore } from '../../common/kv/kv.store';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { CurrentUser, Roles } from '../auth';
+import { StaffAccess } from '../privacy';
 import {
   CUSTOMER_LOOKUP_MAX_PER_WINDOW,
   CUSTOMER_LOOKUP_WINDOW_SECONDS,
@@ -58,6 +59,7 @@ export class CustomersController {
 
   @Get('lookup')
   @Roles('dispatcher', 'admin')
+  @StaffAccess<CallerLookup | null>((_, found) => found?.userId ?? null)
   async lookup(
     @CurrentUser() user: JwtClaims,
     @Query(new ZodValidationPipe(lookupQuerySchema))
@@ -69,6 +71,7 @@ export class CustomersController {
 
   @Get('venues')
   @Roles('dispatcher', 'admin')
+  @StaffAccess()
   venues(): Promise<VenueEntry[]> {
     return this.customers.listVenues();
   }
@@ -81,6 +84,7 @@ export class CustomersController {
    */
   @Post()
   @Roles('dispatcher', 'admin')
+  @StaffAccess<Customer>((_, customer) => customer.userId)
   upsert(
     @CurrentUser() user: JwtClaims,
     @Body(new ZodValidationPipe(customerUpsertBodySchema))
