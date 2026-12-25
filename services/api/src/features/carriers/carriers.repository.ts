@@ -57,7 +57,7 @@ function licenceColumns(entry: LicenceEntry) {
 }
 
 /** `payoutAccountRef` is deliberately not on the wire (#325 fills it). */
-function toCarrier(row: CarrierRow): Carrier {
+export function toCarrier(row: CarrierRow): Carrier {
   return {
     id: row.id,
     legalName: row.legalName,

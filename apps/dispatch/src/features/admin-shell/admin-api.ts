@@ -9,7 +9,8 @@ import type { z } from 'zod';
 import { apiUrl, loadSession } from '@/features/auth';
 
 /**
- * The one fetch every `/admin` surface (#20) makes. Shape copied from
+ * The one fetch every `/admin` surface (#20) and the `/carrier` portal (#323)
+ * make. Shape copied from
  * `phone-orders/booking-api.ts`'s `authedFetch`, not imported: that one is
  * slice-private, and the four existing copies stay as they are.
  *

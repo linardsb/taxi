@@ -1,11 +1,12 @@
 import { Controller, Get } from '@nestjs/common';
-import { users } from '@taxi/db';
+import { carriers, users } from '@taxi/db';
 import {
   authSessionSchema,
   jwtClaimsSchema,
   type JwtClaims,
 } from '@taxi/shared';
 import { eq } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import {
   createTestApp,
@@ -13,6 +14,7 @@ import {
   phoneFor,
   type TestApp,
 } from '../../../test/harness';
+import { provisionCarrierLogin } from '../carriers';
 import { AuthTokenService } from './auth-token.service';
 import { CurrentUser } from './decorators/current-user.decorator';
 import { Roles } from './decorators/roles.decorator';
@@ -224,6 +226,57 @@ describe('auth (integration)', () => {
       .set('authorization', `Bearer ${session.accessToken}`)
       .expect(403);
   });
+  describe('sign-in with no role claimed (#323)', () => {
+    /** request with no `role` → read the code → verify, the web console's path. */
+    async function verifyWithoutRole(phone: string) {
+      await http.post('/auth/otp/request').send({ phone }).expect(200);
+      const code = ctx.sms.lastCodeFor(phone)!;
+      return http.post('/auth/otp/verify').send({ phone, code });
+    }
+
+    it('signs a provisioned carrier in as carrier (expected)', async () => {
+      const phone = p(30);
+      const registerNumber = randomUUID().replace(/-/g, '').slice(0, 11);
+      await ctx.db.insert(carriers).values({
+        legalName: 'SIA Auth Pārvadātājs',
+        registerNumber,
+        vatStatus: 'registered',
+        licenceNumber: 'ATD-0210',
+        licenceExpiresOn: '2099-12-31',
+        licenceVerifiedBy: 'admin_document_check',
+        licenceDocumentRef: 'scan-0210.pdf',
+      });
+      const provisioned = await provisionCarrierLogin(ctx.db, {
+        phone,
+        registerNumber,
+      });
+      expect(provisioned.outcome).toBe('created');
+
+      const res = await verifyWithoutRole(phone);
+
+      expect(res.status).toBe(200);
+      expect(authSessionSchema.parse(res.body).user.role).toBe('carrier');
+    });
+
+    it('refuses an unknown phone with 403 no_account and creates no row (failure)', async () => {
+      const phone = p(31);
+
+      const res = await verifyWithoutRole(phone);
+
+      expect(res.status).toBe(403);
+      expect((res.body as { message: string }).message).toBe('no_account');
+      expect(
+        await ctx.db.select().from(users).where(eq(users.phone, phone)),
+      ).toHaveLength(0);
+    });
+
+    it("refuses a self-claimed 'carrier' role at the contract with 400 (failure)", async () => {
+      await http
+        .post('/auth/otp/request')
+        .send({ phone: p(32), role: 'carrier' })
+        .expect(400);
+    });
+  });
   describe('provisional rows (#123)', () => {
     /** A row the phone path minted on `p(n)`, filed by the dispatcher on `p(n + 50)`. */
     async function provisional(n: number, role: 'rider' | 'dispatcher') {
@@ -295,6 +348,24 @@ describe('auth (integration)', () => {
 
       const row = await stored(phone);
       expect(row.role).toBe('rider');
+      expect(row.provisionedBy).not.toBeNull();
+    });
+
+    it('signs a provisional rider in as rider with no role claimed, and adopts nothing (edge — #323)', async () => {
+      const phone = p(34);
+      const row = await provisional(34, 'rider');
+
+      await http.post('/auth/otp/request').send({ phone }).expect(200);
+      const code = ctx.sms.lastCodeFor(phone)!;
+      const res = await http
+        .post('/auth/otp/verify')
+        .send({ phone, code })
+        .expect(200);
+
+      const session = authSessionSchema.parse(res.body);
+      expect(session.user.id).toBe(row.id);
+      expect(session.user.role).toBe('rider');
+      expect((await stored(phone)).provisionedBy).toBe(row.provisionedBy);
       expect(row.provisionedBy).not.toBeNull();
     });
   });

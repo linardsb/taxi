@@ -8,9 +8,8 @@ export { RequireRole } from './require-role';
 export {
   BOARD_SNAPSHOT_STORAGE_KEY,
   BOOKING_DRAFT_STORAGE_KEY,
-  CONSOLE_ROLES,
   clearSession,
-  hasConsoleRole,
+  homeFor,
   loadSession,
   saveSession,
 } from './session';

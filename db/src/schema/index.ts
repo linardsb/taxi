@@ -1,6 +1,7 @@
 export * from './enums';
 export * from './users';
 export * from './carriers';
+export * from './carrier-users';
 export * from './drivers';
 export * from './vehicles';
 export * from './record-versions';
