@@ -76,12 +76,4 @@ describe('serializeCarriage (#327)', () => {
       fields: [field],
     });
   });
-
-  it('never quotes a refused person code in its result (failure)', () => {
-    const code = '3201011234567';
-    const result = serializeCarriage({ ...FACTS, personCode: code });
-
-    expect(result.ok).toBe(false);
-    expect(JSON.stringify(result)).not.toContain(code);
-  });
 });

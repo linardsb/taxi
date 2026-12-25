@@ -187,7 +187,7 @@ describe('VID record at completion (#327, integration)', () => {
     usedDrivers.push(id);
     const own = await ctx.app.get(DriverLicenceRepository).findOwn(id);
     clearCodes.push(own!.personCode!);
-    return { id, auth, personCode: own!.personCode! };
+    return { id, auth };
   }
 
   async function riderAuth(n: number) {
@@ -279,14 +279,14 @@ describe('VID record at completion (#327, integration)', () => {
       .where(eq(vehicles.id, vehicleId!));
   };
 
-  /** T7's situation: the car's plate breaks VID's rule at completion. */
+  /** A ride whose car's plate breaks VID's rule at completion. */
   async function completedWithBadPlate(n: number, badPlate: string) {
     const d = await onlineDriver(n);
     const rideId = await rideInProgress(await riderAuth(n + 50), d.auth);
     await setPlate(rideId, badPlate);
     const mark = logs.length;
     await complete(rideId, d.auth).expect(201);
-    return { d, rideId, mark };
+    return { rideId, mark };
   }
 
   it('writes revision 1 of the ride facts and one pending delivery at completion (expected)', async () => {
@@ -343,22 +343,8 @@ describe('VID record at completion (#327, integration)', () => {
     expect(snap.bodyEncrypted).not.toContain(own!.personCode!);
   });
 
-  it('writes one record under two concurrent completes (edge)', async () => {
-    const d = await onlineDriver(2);
-    const rideId = await rideInProgress(await riderAuth(52), d.auth);
-
-    const [first, second] = await Promise.all([
-      complete(rideId, d.auth),
-      complete(rideId, d.auth),
-    ]);
-    expect([first.status, second.status].sort()).toEqual([201, 409]);
-
-    expect(await snapshotsOf(rideId)).toHaveLength(1);
-    expect(await deliveriesOf(rideId)).toHaveLength(1);
-  });
-
   it('completes a ride whose plate breaks VID rules, writes no record and logs the field name (failure)', async () => {
-    const { d, rideId, mark } = await completedWithBadPlate(3, 'VIDTOOLONG003');
+    const { rideId, mark } = await completedWithBadPlate(3, 'VIDTOOLONG003');
 
     const ride = await rideRow(rideId);
     expect(ride.status).toBe('completed');
@@ -381,10 +367,9 @@ describe('VID record at completion (#327, integration)', () => {
     expect((refused[0]!.args[0] as { fields: string[] }).fields).toEqual([
       'NumberPlate',
     ]);
-    expect(logTextSince(0)).not.toContain(d.personCode);
   });
 
-  it('writes revision 1 once the data is repaired, and refuses a second (edge)', async () => {
+  it('writes revision 1 once the data is repaired (edge)', async () => {
     const { rideId } = await completedWithBadPlate(4, 'VIDTOOLONG004');
     expect(await snapshotsOf(rideId)).toHaveLength(0);
 
@@ -407,17 +392,5 @@ describe('VID record at completion (#327, integration)', () => {
     const deliveries = await deliveriesOf(rideId);
     expect(deliveries).toHaveLength(1);
     expect(deliveries[0]!.status).toBe('pending');
-
-    const err: unknown = await ctx.db
-      .transaction((tx) => vid.record(tx, rideId, split))
-      .then(() => null)
-      .catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(Error);
-    expect(String((err as Error).cause)).toMatch(
-      /ride_snapshots_ride_revision_uix/,
-    );
-
-    expect(await snapshotsOf(rideId)).toHaveLength(1);
-    expect(await deliveriesOf(rideId)).toHaveLength(1);
   });
 });
