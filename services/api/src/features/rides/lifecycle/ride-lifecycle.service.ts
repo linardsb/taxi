@@ -23,6 +23,7 @@ import {
 import { DRIZZLE, type DbTx } from '../../../common/db/db.module';
 import { DriversService } from '../../drivers';
 import { RealtimeService } from '../../realtime';
+import { VidSnapshotService } from '../../vid';
 import { driverActor } from '../ride-events.repository';
 import { RideTransitionService } from '../ride-transition.service';
 import { RidesRepository } from '../rides.repository';
@@ -73,6 +74,7 @@ export class RideLifecycleService {
     private readonly drivers: DriversService,
     private readonly realtime: RealtimeService,
     private readonly announce: ArrivalAnnounceService,
+    private readonly vid: VidSnapshotService,
   ) {}
 
   /**
@@ -229,6 +231,7 @@ export class RideLifecycleService {
 
       await this.lifecycle.writeSettledSplit(tx, rideId, split);
       await this.drivers.releaseFromRide(driverId, tx);
+      await this.vid.record(tx, rideId, split);
       return moved;
     });
 

@@ -3,6 +3,7 @@ import { DriversModule } from '../drivers';
 import { NotificationsModule } from '../notifications';
 import { PricingModule } from '../pricing';
 import { RealtimeModule } from '../realtime';
+import { VidModule } from '../vid';
 import { ArrivalAnnounceService } from './lifecycle/arrival-announce.service';
 import { PickupPinReadService } from './lifecycle/pickup-pin-read.service';
 import { RideLifecycleController } from './lifecycle/ride-lifecycle.controller';
@@ -21,9 +22,17 @@ import { RidesService } from './rides.service';
  * which is why the lifecycle reads `ride_offers` directly instead.
  * `NotificationsModule` supplies the two post-commit SMS hooks (#63); it reads
  * ride rows through its own repository and never imports this module back.
+ * `VidModule` writes the VID record inside `complete()` (#327); no cycle, it
+ * imports only `DriversModule`.
  */
 @Module({
-  imports: [PricingModule, RealtimeModule, DriversModule, NotificationsModule],
+  imports: [
+    PricingModule,
+    RealtimeModule,
+    DriversModule,
+    NotificationsModule,
+    VidModule,
+  ],
   controllers: [RidesController, RideLifecycleController],
   providers: [
     RidesService,

@@ -9,6 +9,7 @@ import type { Db } from '@taxi/db';
 import type { FareSplit, Ride, RideStatus } from '@taxi/shared';
 import type { DriversService } from '../../drivers';
 import type { RealtimeService } from '../../realtime';
+import type { VidSnapshotService } from '../../vid';
 import type { RideTransitionService, TransitionedRide } from '../index';
 import type { RidesRepository } from '../rides.repository';
 import type {
@@ -191,6 +192,7 @@ function build(
     {
       lastRequestedAt: () => Promise.resolve(null),
     } as unknown as ArrivalAnnounceService,
+    { record: () => Promise.resolve() } as unknown as VidSnapshotService,
   );
 
   return {

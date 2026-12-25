@@ -25,8 +25,8 @@ import { CarriersRepository } from '../carriers.repository';
 import { provisionCarrierLogin } from './carrier-portal.repository';
 import { CarrierScopeGuard } from './carrier-scope';
 
-/** `+371420` is this spec file's E.164 range — see phoneFor(). */
-const p = (n: number) => phoneFor('+371420', n);
+/** `+371430` is this spec file's E.164 range — see phoneFor(). */
+const p = (n: number) => phoneFor('+371430', n);
 
 /** Carriers are never deleted and the DB lives for the run: 11 fresh hex chars. */
 const regNo = () => randomUUID().replace(/-/g, '').slice(0, 11);

@@ -45,15 +45,37 @@ export class DriverLicenceRepository {
       .where(eq(drivers.userId, userId))
       .limit(1);
     if (!row || row.registerNumber === null) return null;
-    const personCode =
-      row.stored === null ? null : this.cipher.decrypt(row.stored);
-    if (row.stored !== null && personCode === null)
+    return {
+      registerNumber: row.registerNumber,
+      personCode: this.decryptOrLog(row.stored, userId),
+    };
+  }
+
+  /**
+   * The clear code for the driver's VID snapshot (#327), read in the caller's
+   * transaction; `features/vid` is its one caller. Absent or unreadable is
+   * `null`, and the snapshot is then refused, never thrown.
+   */
+  async personCodeForReport(tx: DbTx, userId: string): Promise<string | null> {
+    const [row] = await tx
+      .select({ stored: drivers.personCodeEncrypted })
+      .from(drivers)
+      .where(eq(drivers.userId, userId))
+      .limit(1);
+    return this.decryptOrLog(row?.stored ?? null, userId);
+  }
+
+  /** An unreadable code (lost or changed key) is `null` and an error log. */
+  private decryptOrLog(stored: string | null, userId: string): string | null {
+    if (stored === null) return null;
+    const personCode = this.cipher.decrypt(stored);
+    if (personCode === null)
       this.logger.error({
         event: 'driver.licence.person_code_unreadable',
         driverId: userId,
         at: new Date().toISOString(),
       });
-    return { registerNumber: row.registerNumber, personCode };
+    return personCode;
   }
 
   /**
