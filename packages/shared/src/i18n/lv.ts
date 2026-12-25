@@ -283,6 +283,7 @@ export const lv = {
   'driver.error.licence_invalid':
     'Jūsu licence, auto licences kartīte vai pārvadātājs nav derīgs. Sazinieties ar dispečeru.',
   'driver.error.plate_taken': 'Šī numura zīme jau ir reģistrēta.',
+  'driver.loading': 'Ielādē…',
   'driver.error.offline': 'Nav savienojuma ar serveri.',
   'driver.error.generic': 'Kaut kas nogāja greizi. Mēģiniet vēlreiz.',
   'driver.error.invalid_field': 'Pārbaudiet šo lauku',
