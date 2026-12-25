@@ -1,5 +1,6 @@
 import { InternalServerErrorException } from '@nestjs/common';
 import { DrizzleQueryError } from 'drizzle-orm';
+import { sqlStateOf } from '../../common/db/pg-error';
 
 /**
  * The `reason` a failed ride request, or a failed status event (#322), may
@@ -10,17 +11,18 @@ import { DrizzleQueryError } from 'drizzle-orm';
  */
 export function rideFailureReason(error: unknown): string {
   if (error instanceof DrizzleQueryError) {
-    const code = (error.cause as { code?: unknown } | undefined)?.code;
-    return typeof code === 'string' ? `query_failed:${code}` : 'query_failed';
+    const code = sqlStateOf(error);
+    return code === undefined ? 'query_failed' : `query_failed:${code}`;
   }
   return error instanceof Error ? error.message : 'unknown';
 }
 
 /**
- * What either failure rethrows (PR #304 H1). A `DrizzleQueryError`
- * reaching Nest's default handler is logged whole, params and all, so it is
- * swapped for a bare 500 with no `cause`: Nest never logs an `HttpException`,
- * and the caller's own log line has already recorded the SQLSTATE. Any other error
+ * What either failure rethrows (PR #304 H1). A `DrizzleQueryError` is
+ * swapped for a bare 500 with no `cause`, so its params reach no log; the
+ * caller's own log line has already recorded the SQLSTATE. In a request,
+ * `QueryFailedFilter` would do the same, but `transitionInTx` also runs from
+ * the dispatch sweeper, which logs a failure's `error.message`. Any other error
  * is rethrown unchanged, so a 4xx or 503 from the quote keeps its status.
  */
 export function rideFailureToThrow(error: unknown): unknown {
