@@ -8,7 +8,7 @@ The repo's own rules apply in full: `CLAUDE.md` with its hard rules and its defi
 - Fix a finding in the same pull request when this change caused it, or when it is small (a few lines, nothing for Linards to decide) and sits in a file the pull request already changes. Add a test that fails before the fix. Such a fix does not count as growth beyond the item.
 - Every other finding is one line in the pull request's report (where, what, how sure), or a comment on the source issue. Never a new issue.
 - An item that is more than one change, or a red `main` after a landing, stops and asks Linards. The factory orders no pieces and opens no repair.
-- A new issue only when Linards asks for one in an answer, and then only that one.
+- A new issue only when Linards asks for one in so many words, and then only that one.
 
 ## Merging
 
