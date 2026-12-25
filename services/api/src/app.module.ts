@@ -6,6 +6,7 @@ import { AppConfigModule } from './common/config/app-config.module';
 import { DbModule } from './common/db/db.module';
 import { KvModule } from './common/kv/kv.module';
 import { MalformedRequestFilter } from './common/malformed-request.filter';
+import { QueryFailedFilter } from './common/query-failed.filter';
 import { AuthModule, JwtAuthGuard, RolesGuard } from './features/auth';
 import { CarriersModule } from './features/carriers';
 import { DispatchModule } from './features/dispatch';
@@ -68,6 +69,8 @@ import { TripsModule } from './features/trips';
     { provide: APP_GUARD, useClass: RolesGuard },
     // Here and not in main.ts, which the test harness never runs.
     { provide: APP_FILTER, useClass: MalformedRequestFilter },
+    // Catches a disjoint type, so the order of the two filters does not matter.
+    { provide: APP_FILTER, useClass: QueryFailedFilter },
   ],
 })
 export class AppModule {}

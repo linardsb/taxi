@@ -55,8 +55,8 @@ export class CarriersService {
     const result = await this.carriers
       .decide(id, actorId, body)
       .catch((err: unknown) => {
-        // A signed token naming no user. Unmapped, Nest's error log would
-        // print the failed insert's parameters, the note among them.
+        // A signed token naming no user: an authentication failure, so a 401
+        // and not a 500.
         if (isUnknownActor(err))
           throw new UnauthorizedException('invalid_token');
         throw err;

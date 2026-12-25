@@ -77,6 +77,20 @@ describe('driver licence data (#319, integration)', () => {
       .filter((l) => l.level === level)
       .map((l) => (l.args[0] as { event?: string } | undefined)?.event);
 
+  // Every case's own log lines are searched for the clear codes, whatever
+  // order the cases run in: from where the previous search stopped, so no
+  // line between two cases goes unsearched.
+  let scanned = 0;
+  afterEach(() => {
+    const text = logTextSince(scanned);
+    scanned = logs.length;
+    expect(
+      CLEAR.filter((code) => text.includes(code)).map(
+        (code) => `logs: ${code}`,
+      ),
+    ).toEqual([]);
+  });
+
   beforeAll(async () => {
     ctx = await createTestApp();
     // The testing logger drops log, warn and debug, which would make every
@@ -449,7 +463,8 @@ describe('driver licence data (#319, integration)', () => {
     expect(await d.columns()).toEqual(before);
   });
 
-  // Last on purpose: its log search then covers every case above as well.
+  // The afterEach above searches every case's log lines for the clear codes;
+  // this case adds the responses and this driver's ciphertext.
   it("the person code is in no response but the driver's own profile, and in no log line (failure)", async () => {
     const d = await driver(50);
     const adminGet = (path: string) =>

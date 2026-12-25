@@ -105,8 +105,8 @@ export function driverNotice(
 
 /**
  * The deciding user is not in `users` (`approval_decisions_actor_id_users_id_fk`):
- * a signed token naming no user. Callers map it to a 401, because an unmapped
- * error reaches Nest's error log with the insert's parameters, the note among them.
+ * a signed token naming no user. Callers map it to a 401: an authentication
+ * failure, not a 500.
  */
 export function isUnknownActor(err: unknown): boolean {
   return violatesConstraint(err, 'approval_decisions_actor_id_users_id_fk');
