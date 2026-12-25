@@ -28,7 +28,7 @@ export default tseslint.config(
     // deleted from app code.
     // This list mirrors `PROTECTED_TABLES` + `DELETE_BLOCKED_TABLES` in
     // `@taxi/db` (db/src/protected-tables.ts) — a table added there is added here.
-    // The database triggers (migrations 0018, 0021, 0023, 0025) are the guarantee; this is the
+    // The database triggers (migrations 0018, 0021, 0023, 0025, 0030) are the guarantee; this is the
     // earlier, louder signal.
     files: ['src/**/*.ts'],
     rules: {
@@ -36,9 +36,9 @@ export default tseslint.config(
         'error',
         {
           selector:
-            "CallExpression[callee.property.name='delete'][arguments.0.name=/^(rides|carriers|drivers|vehicles|rideEvents|rideOffers|carrierVersions|vehicleVersions|driverLicenceVersions|approvalDecisions)$/]",
+            "CallExpression[callee.property.name='delete'][arguments.0.name=/^(rides|carriers|drivers|vehicles|rideEvents|rideOffers|carrierVersions|vehicleVersions|driverLicenceVersions|approvalDecisions|rideSnapshots)$/]",
           message:
-            'Protected record (#316, #319, K1): rides/carriers/drivers/vehicles are never deleted; ride_events/ride_offers/carrier_versions/vehicle_versions/driver_licence_versions/approval_decisions are append-only. Retire, correct or append instead.',
+            'Protected record (#316, #319, #327, K1): rides/carriers/drivers/vehicles are never deleted; ride_events/ride_offers/carrier_versions/vehicle_versions/driver_licence_versions/approval_decisions/ride_snapshots are append-only. Retire, correct or append instead.',
         },
       ],
     },
