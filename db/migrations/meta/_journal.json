@@ -204,6 +204,13 @@
       "when": 1798116725524,
       "tag": "0028_wet_jack_power",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798208275784,
+      "tag": "0029_right_anthem",
+      "breakpoints": true
     }
   ]
 }

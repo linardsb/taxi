@@ -21,6 +21,7 @@ import {
 import { z } from 'zod';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe';
 import { CurrentUser, Roles } from '../../auth';
+import { StaffAccess } from '../../privacy';
 import { AdminDriversService } from './admin-drivers.service';
 
 /** Validates `:id` so a non-UUID is a 400, not a Postgres "invalid input syntax" 500. */
@@ -37,6 +38,7 @@ export class AdminDriversController {
 
   @Get()
   @Roles('admin')
+  @StaffAccess()
   list(
     @Query(new ZodValidationPipe(adminDriverListQuerySchema))
     query: AdminDriverListQuery,
@@ -46,6 +48,7 @@ export class AdminDriversController {
 
   @Get(':id')
   @Roles('admin')
+  @StaffAccess((params) => params.id ?? null)
   detail(
     @Param('id', new ZodValidationPipe(driverIdSchema)) id: string,
   ): Promise<AdminDriverDetail> {

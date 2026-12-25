@@ -21,6 +21,7 @@ import {
 } from '@taxi/shared';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe';
 import { CurrentUser, Roles } from '../../auth';
+import { StaffAccess } from '../../privacy';
 import { actorKindFromRole } from '../ride-events.repository';
 import { ArrivalAnnounceService } from './arrival-announce.service';
 import { PickupPinReadService } from './pickup-pin-read.service';
@@ -135,6 +136,7 @@ export class RideLifecycleController {
    */
   @Get(':rideId/pickup-pin')
   @Roles('dispatcher', 'admin')
+  @StaffAccess((params) => params.rideId ?? null)
   pickupPin(
     @CurrentUser() user: JwtClaims,
     @Param('rideId', ParseUUIDPipe) rideId: string,

@@ -21,6 +21,7 @@ import {
 import { APP_ENV, type Env } from '../../common/config/env.schema';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { CurrentUser, Roles } from '../auth';
+import { StaffAccess } from '../privacy';
 import { BoardService } from './board/board.service';
 import { consoleActor } from './console-actor';
 import { DispatchService } from './dispatch.service';
@@ -52,6 +53,7 @@ export class DispatchController {
    */
   @Get('board')
   @Roles('dispatcher', 'admin')
+  @StaffAccess()
   boardSnapshot(): Promise<DispatchBoardEvent> {
     return this.board.buildBoardState(this.env.DEFAULT_CITY_ID);
   }
@@ -64,6 +66,7 @@ export class DispatchController {
    */
   @Get('drivers')
   @Roles('dispatcher', 'admin')
+  @StaffAccess()
   roster(): Promise<DispatchRoster> {
     return this.rosterService.listRoster(this.env.DEFAULT_CITY_ID);
   }

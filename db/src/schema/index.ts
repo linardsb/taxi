@@ -13,3 +13,4 @@ export * from './ride-events';
 export * from './ledger';
 export * from './dispatch-audit';
 export * from './customers';
+export * from './staff-access-log';
