@@ -27,6 +27,8 @@
  */
 export { DriversModule } from './drivers.module';
 export { DriversService } from './drivers.service';
+/** The one decrypter of the person code; `features/vid` reads it through this (#327). */
+export { DriverLicenceRepository } from './licence/driver-licence.repository';
 export { assignmentRefusal, licensedVehicle } from './driver-eligibility';
 export type { EligibilityItem } from './driver-eligibility';
 export type {

@@ -294,9 +294,10 @@ exit code and that neither case reaches 45 s.)
 
 **What it encrypts.** Each driver's person code or VID taxpayer code, in
 `drivers.person_code_encrypted` and in every `driver_licence_versions` row
-(AES-256-GCM, `services/api/src/common/crypto/personal-data-cipher.ts`). VID
-reporting (#327) will encrypt its report body with the same key. Everything
-else in the database, names and phone numbers included, is not covered by it.
+(AES-256-GCM, `services/api/src/common/crypto/personal-data-cipher.ts`), and
+the VID report body of every completed ride, `ride_snapshots.body_encrypted`
+(#327), which holds the code too. Everything else in the database, names and
+phone numbers included, is not covered by it.
 
 **Where it lives.** In two places: this host's env file, and the copy a person
 keeps in the password manager. Never in the repo, the database or a backup. A
@@ -308,7 +309,9 @@ unreadable for good, history included: history rows cannot be updated, so they
 can never be re-encrypted. The api keeps running. A driver's own profile shows
 no code, `driver.licence.person_code_unreadable` is logged at error level on
 each such read, and `hasPersonCode` in the admin API still says `true`, because
-it means "stored", not "readable".
+it means "stored", not "readable". A ride that driver completes still
+completes, but writes no VID record (`ride.vid.snapshot_refused`), and a VID
+body stored under the old key cannot be read to send.
 
 **Recovery.** If the old key exists anywhere, put it back. If not, generate a
 new one, then re-enter the code of every driver through
