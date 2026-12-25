@@ -1,8 +1,8 @@
 import {
   colors,
   fontSize,
-  rideCancelSchema,
   type MessageKey,
+  type RideCancel,
   type RideStatus,
 } from '@taxi/shared';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -11,6 +11,7 @@ import { StyleSheet, Text } from 'react-native';
 import { Banner, Button, Screen, useScreenFocus } from '@/components';
 import { ApiError, useSession } from '@/features/auth';
 import { errorMessageKey, useT } from '@/features/i18n';
+import { CancelSheet } from './cancel-sheet';
 import { useAnnounceRequest } from './use-announce-request';
 import { useRideStatus } from './use-ride-status';
 
@@ -63,6 +64,22 @@ function spaced(pin: string): string {
 }
 
 /**
+ * The screen's header, in its own component so that focus returns to it when
+ * the cancel sheet closes: `useScreenFocus` runs once per mount, and the
+ * sheet's closing remounts this (#326).
+ */
+function StatusTitle() {
+  const t = useT();
+  const heading = useRef<Text>(null);
+  useScreenFocus(heading);
+  return (
+    <Text ref={heading} style={styles.title} accessibilityRole="header">
+      {t('rider.status.title')}
+    </Text>
+  );
+}
+
+/**
  * `/book/status` — what is happening, spoken.
  *
  * The status line is a `Banner`, which announces its text outright on both
@@ -86,8 +103,6 @@ export function StatusScreen() {
   const t = useT();
   const router = useRouter();
   const { api } = useSession();
-  const heading = useRef<Text>(null);
-  useScreenFocus(heading);
   const params = useLocalSearchParams<{ rideId?: string }>();
   const rideId = params.rideId ?? null;
   const {
@@ -102,6 +117,9 @@ export function StatusScreen() {
   const announce = useAnnounceRequest(rideId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
+  // [Cancel ride] opens the reason sheet; only its [Confirm] sends (#326).
+  // Holds the status line the rider had when it opened; null = closed.
+  const [sheetOpenedOn, setSheetOpenedOn] = useState<string | null>(null);
 
   const key = statusKey(status, stillSearching, pickupPin !== null);
   // No elapsed-minutes placeholder: a counter rendered once at 60 s and never
@@ -131,16 +149,13 @@ export function StatusScreen() {
       ? announce.result.value
       : null;
 
-  async function cancel() {
+  async function cancel(reason: RideCancel) {
     if (rideId === null) return;
     setBusy(true);
     setError(null);
     try {
-      // `{ reason: null }` — the body is nullable and defaults null; the ACTOR
-      // comes from the JWT role, never from the body.
-      await api.request('POST', `/rides/${rideId}/cancel`, {
-        body: rideCancelSchema.parse({}),
-      });
+      // The body carries only the reason; the ACTOR comes from the JWT role.
+      await api.request('POST', `/rides/${rideId}/cancel`, { body: reason });
       router.replace('/book');
     } catch (e) {
       const err = e instanceof ApiError ? e : null;
@@ -150,11 +165,34 @@ export function StatusScreen() {
     }
   }
 
+  // A ride that ends while the sheet is open closes it: [Book again] shows.
+  // Until then the sheet carries the status line, spoken only once it differs
+  // from the line the rider had when opening: a car that arrives meanwhile is
+  // announced, and opening the sheet repeats nothing.
+  if (sheetOpenedOn !== null && !over) {
+    return (
+      <CancelSheet
+        busy={busy}
+        errorKey={error}
+        onSubmit={(reason) => void cancel(reason)}
+        onClose={() => {
+          setSheetOpenedOn(null);
+          setError(null);
+        }}
+      >
+        <Banner
+          tone="info"
+          text={line}
+          announce={line !== sheetOpenedOn}
+          testID="status-line"
+        />
+      </CancelSheet>
+    );
+  }
+
   return (
     <Screen>
-      <Text ref={heading} style={styles.title} accessibilityRole="header">
-        {t('rider.status.title')}
-      </Text>
+      <StatusTitle />
       {/* Silent on the first frame: `status` is null until the first read,
           and the line would say «Meklējam auto…» whatever the ride is doing.
           The text and `announce` change together, so the first real status
@@ -189,7 +227,6 @@ export function StatusScreen() {
           announce={linkAttempted}
         />
       ) : null}
-      {error ? <Banner tone="danger" text={t(error)} /> : null}
       {/* The request (#259) answers the rider's own tap, so its Banner is not
           a second status announcement. Only a flagged ride at the kerb has
           the button; the status line above stays the one arrival signal. */}
@@ -219,9 +256,8 @@ export function StatusScreen() {
       ) : (
         <Button
           label={t('rider.status.cancel')}
-          onPress={() => void cancel()}
+          onPress={() => setSheetOpenedOn(line)}
           variant="danger"
-          loading={busy}
           disabled={rideId === null}
         />
       )}

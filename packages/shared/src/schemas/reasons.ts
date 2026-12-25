@@ -36,8 +36,10 @@ const needsText = (b: {
 
 /**
  * A bodiless POST with no content-type reaches the pipe as `undefined`, not
- * `{}` (#316 spike S8: express 5 / body-parser 2). A rider may still cancel
- * without a reason (#326), so for a cancel that is an empty body.
+ * `{}` (#316 spike S8: express 5 / body-parser 2). For a cancel that is an
+ * empty body, so the api answers its policy's 422 `cancel_reason_required`
+ * (#326), not a bare zod 400. The code stays nullable because the system
+ * sends none.
  */
 const bodyOrEmpty = (v: unknown): unknown => v ?? {};
 
@@ -46,7 +48,7 @@ const bodyOrEmpty = (v: unknown): unknown => v ?? {};
  * deliberately absent: it comes from the JWT role, the same rule that keeps
  * `riderId` off `rideRequestBodySchema` and `dispatcherId` off the
  * force-assign body. Which codes an actor may send, and whether one is
- * required, is the api's call (driver, dispatcher and admin must send one).
+ * required, is the api's call (every actor but the system must send one).
  */
 export const rideCancelSchema = z.preprocess(
   bodyOrEmpty,
