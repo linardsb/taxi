@@ -30,6 +30,7 @@ import {
   rideEvents,
   rideOffers,
   rides,
+  rideSnapshots,
   users,
   vehicleVersions,
   vehicles,
@@ -89,6 +90,12 @@ const PROTECTED: Record<
     where: () => eq(approvalDecisions.id, ids.approval_decisions),
     set: { reasonText: 'edited' },
     rawUpdate: `UPDATE approval_decisions SET reason_text = 'edited' WHERE id = $1`,
+  },
+  ride_snapshots: {
+    table: rideSnapshots,
+    where: () => eq(rideSnapshots.id, ids.ride_snapshots),
+    set: { plate: 'edited' },
+    rawUpdate: `UPDATE ride_snapshots SET plate = 'edited' WHERE id = $1`,
   },
 };
 
@@ -335,6 +342,26 @@ beforeAll(async () => {
     })
     .returning();
   ids.approval_decisions = decision!.id;
+
+  // #327: one frozen VID record of the ride, revision 1.
+  const [snapshot] = await db
+    .insert(rideSnapshots)
+    .values({
+      rideId: ride!.id,
+      revision: 1,
+      carrierRegisterNumber: '40000000327',
+      plate: 'PR-316',
+      startedAt: new Date('2026-12-25T10:00:00Z'),
+      endedAt: new Date('2026-12-25T10:20:00Z'),
+      distanceMeters: 5000,
+      distanceSource: 'routed',
+      fareCents: 1000,
+      commissionCents: 150,
+      paymentType: 'mobileApplication',
+      bodyEncrypted: 'v1.test.ciphertext',
+    })
+    .returning();
+  ids.ride_snapshots = snapshot!.id;
 });
 
 describe.each(PROTECTED_TABLES.map((p) => p.table))(

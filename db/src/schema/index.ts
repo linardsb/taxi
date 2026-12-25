@@ -1,6 +1,7 @@
 export * from './enums';
 export * from './users';
 export * from './carriers';
+export * from './carrier-users';
 export * from './drivers';
 export * from './vehicles';
 export * from './record-versions';
@@ -10,6 +11,8 @@ export * from './platform-config';
 export * from './ride-tariffs';
 export * from './rides';
 export * from './ride-events';
+export * from './ride-snapshots';
+export * from './vid-deliveries';
 export * from './ledger';
 export * from './dispatch-audit';
 export * from './customers';

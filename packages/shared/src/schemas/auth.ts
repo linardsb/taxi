@@ -16,8 +16,10 @@ export const otpRequestSchema = z.object({
    * Used when the phone has no user yet, or when its only user is a
    * provisional row a dispatcher minted on the caller's behalf (#123) — the
    * signup adopts that row. Any other existing user's stored role wins.
+   * Absent (the web console, #323): sign in an existing user only; verify
+   * creates and adopts nothing, and a phone with no user is refused.
    */
-  role: z.enum(SIGNUP_ROLES),
+  role: z.enum(SIGNUP_ROLES).optional(),
 });
 export type OtpRequest = z.infer<typeof otpRequestSchema>;
 

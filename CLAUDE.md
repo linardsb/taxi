@@ -8,7 +8,7 @@ Taxi booking platform for Latvia (Bolt competitor, driver-first). Venture name *
 |---|---|---|---|
 | `apps/rider` | Client mobile app | Expo / React Native, TS | yes |
 | `apps/driver` | Driver mobile app | Expo / React Native, TS | yes |
-| `apps/dispatch` | Merged web app: Dina's console (`/dispatch`), admin panel (`/admin`, #20), public tracking (`t/[token]`) | Next.js App Router, Tailwind | yes |
+| `apps/dispatch` | Merged web app: Dina's console (`/dispatch`), admin panel (`/admin`, #20), carrier portal (`/carrier`, #323), public tracking (`t/[token]`) | Next.js App Router, Tailwind | yes |
 | `services/api` | Backend: REST + Socket.IO + dispatch engine | NestJS, Drizzle, PostGIS, Redis | yes |
 | `db` | Persistence: Drizzle schema, PostGIS migrations, Rīga seed (`@taxi/db`) | Drizzle, PostGIS | no |
 | `packages/shared` | **Contract seam**: zod schemas, ride state machine, enums, provider interfaces | TS + zod | yes |

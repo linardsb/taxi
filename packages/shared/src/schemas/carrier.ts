@@ -3,7 +3,8 @@ import { CARRIER_STATUSES, VAT_STATUSES } from '../enums';
 import { licenceEntrySchema, licenceSchema } from './licence';
 
 // The licensed carrier a trip is provided by (#319, architecture K3). Every
-// route that serves or accepts these is `@Roles('admin')` only.
+// route that serves or accepts these is `@Roles('admin')` only, except the
+// carrier portal's `GET /carrier/me`, which serves a carrier its own (#323).
 
 /** A carrier, as the admin reads it. The payout account reference is not on the wire. */
 export const carrierSchema = z.object({

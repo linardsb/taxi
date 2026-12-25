@@ -1,4 +1,10 @@
-export const USER_ROLES = ['rider', 'driver', 'dispatcher', 'admin'] as const;
+export const USER_ROLES = [
+  'rider',
+  'driver',
+  'dispatcher',
+  'admin',
+  'carrier',
+] as const;
 export type UserRole = (typeof USER_ROLES)[number];
 
 export const LANGUAGES = ['lv', 'ru', 'en'] as const;

@@ -109,13 +109,13 @@ export const lv = {
   'console.stale_banner_silent':
     'Nav jaunu datu. Rādām pēdējos zināmos datus ({time}).',
   'console.retry': 'Mēģināt vēlreiz',
-  'console.login_title': 'Dispečera pieslēgšanās',
+  'console.login_title': 'Sakta Cab — pieslēgšanās',
   'console.phone': 'Tālruņa numurs',
   'console.phone_placeholder': '+371…',
   'console.send_code': 'Sūtīt kodu',
   'console.code': 'Apstiprinājuma kods',
   'console.sign_in': 'Pieslēgties',
-  'console.no_access': 'Šim kontam nav piekļuves konsolei',
+  'console.no_access': 'Šim kontam šeit nav piekļuves',
   'console.wrong_code': 'Nepareizs vai novecojis kods',
   'console.request_failed': 'Neizdevās nosūtīt kodu. Mēģiniet vēlreiz.',
   // Force-assign / override (#19, S9-2). Two verbs: «Piešķirt» puts a car on a

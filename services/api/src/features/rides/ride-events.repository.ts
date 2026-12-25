@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { rideEvents } from '@taxi/db';
 import type {
   RideEventActorKind,
@@ -26,16 +27,23 @@ export function driverActor(driverId: string): RideEventActor {
   return { kind: 'driver', id: driverId };
 }
 
-const ACTOR_KIND_BY_ROLE: Record<UserRole, RideEventActorKind> = {
+const ACTOR_KIND_BY_ROLE: Record<UserRole, RideEventActorKind | null> = {
   rider: 'rider',
   driver: 'driver',
   dispatcher: 'dispatcher',
   admin: 'admin',
+  // A carrier never acts on a ride (#323): refused, not a new actor kind.
+  carrier: null,
 };
 
-/** A JWT role as an event actor. Typed per role, so a new role is a compile error here. */
+/**
+ * A JWT role as an event actor. Typed per role, so a new role is a compile
+ * error here; a role that may not act on a ride is refused, never mapped.
+ */
 export function actorKindFromRole(role: UserRole): RideEventActorKind {
-  return ACTOR_KIND_BY_ROLE[role];
+  const kind = ACTOR_KIND_BY_ROLE[role];
+  if (kind === null) throw new ForbiddenException('insufficient_role');
+  return kind;
 }
 
 export interface RideEventInput {

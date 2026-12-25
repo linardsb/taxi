@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import {
   drivers,
   rideEvents,
@@ -28,6 +29,7 @@ import {
 import { APP_ENV, type Env } from '../../common/config/env.schema';
 import { AuthTokenService } from '../auth';
 import { DispatchService } from '../dispatch';
+import { actorKindFromRole } from './ride-events.repository';
 import { RideTransitionService } from './ride-transition.service';
 
 /**
@@ -773,5 +775,13 @@ describe('ride events (integration, #316)', () => {
     expect((res.body as { message: string }).message).toBe('validation_failed');
     expect((await rideRow(ride.id)).status).toBe('requested');
     expect(await eventsFor(ride.id)).toHaveLength(before);
+  });
+});
+
+// No DB: the role → actor mapping alone, outside the suite above so its
+// `beforeAll` does not boot the app for it.
+describe('actorKindFromRole (#323)', () => {
+  it('refuses a carrier instead of mapping it to an actor (failure)', () => {
+    expect(() => actorKindFromRole('carrier')).toThrow(ForbiddenException);
   });
 });

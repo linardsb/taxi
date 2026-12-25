@@ -1,13 +1,14 @@
 /**
  * K1: the tables 35.² (5) protects, with the triggers that protect them
- * (migration 0018, #316; migrations 0021, 0023 and 0025, #319). `db/tests/protected-tables.test.ts`
+ * (migration 0018, #316; migrations 0021, 0023 and 0025, #319; migration 0030,
+ * #327). `db/tests/protected-tables.test.ts`
  * is driven by these lists and checks every named trigger exists and is
  * enabled — including the `*_record_version` triggers, which write the
  * history of a corrected carrier, car or driver licence, so switching history
  * off fails it too.
  *
  * A table added here is also added to the `no-restricted-syntax` list in
- * `services/api/eslint.config.mjs`. Later tickets add theirs (#327).
+ * `services/api/eslint.config.mjs`.
  */
 
 /** Append-only: UPDATE (beyond guarded moves), DELETE and TRUNCATE raise. */
@@ -41,6 +42,10 @@ export const PROTECTED_TABLES = [
       'approval_decisions_protect',
       'approval_decisions_protect_truncate',
     ],
+  },
+  {
+    table: 'ride_snapshots',
+    triggers: ['ride_snapshots_protect', 'ride_snapshots_protect_truncate'],
   },
 ] as const;
 

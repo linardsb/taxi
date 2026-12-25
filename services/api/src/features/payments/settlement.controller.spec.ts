@@ -28,10 +28,11 @@ const build = () => {
 /**
  * The mapping layer only — `RolesGuard` is tested generically by its own spec,
  * and `payments.integration.spec.ts` pins the route's decorator list at HTTP
- * level, all four roles: `rider` refused with `insufficient_role`, `driver` on
- * the rest, and `dispatcher`/`admin` each settling a ride they do not own. What
- * is left, and what this file covers, is where a role lands ONCE it gets past
- * the guard.
+ * level for four of the five roles: `rider` refused with `insufficient_role`,
+ * `driver` on the rest, and `dispatcher`/`admin` each settling a ride they do
+ * not own. `carrier` is refused there by `carrier-portal.integration.spec.ts`'s
+ * route sweep. What is left, and what this file covers, is where a role lands
+ * ONCE it gets past the guard.
  */
 describe('SettlementController.settle role mapping', () => {
   it.each([
@@ -54,15 +55,24 @@ describe('SettlementController.settle role mapping', () => {
   it('refuses a rider instead of silently granting dispatcher override (failure)', () => {
     // THE REGRESSION THIS FILE EXISTS FOR. The ternary chain this replaced ended
     // in `: 'dispatcher'`, so a rider reaching here — which is one edit to
-    // `@Roles` away, `rider` being the only role addable — became the actor that
-    // BYPASSES the ownership check in `SettlementService.settle`. Full override
-    // on any ride in the platform, with no compile error at any point.
+    // `@Roles` away — became the actor that BYPASSES the ownership check in
+    // `SettlementService.settle`. Full override on any ride in the platform,
+    // with no compile error at any point.
     const { controller, settled } = build();
 
     // SYNCHRONOUS, not `rejects`: `settle` is not `async`, so the refusal throws
     // during the call rather than on the promise it would otherwise return —
     // which is the point, since nothing downstream ever runs.
     expect(() => controller.settle(claims('rider'), RIDE_ID)).toThrow(
+      ForbiddenException,
+    );
+    expect(settled).toEqual([]);
+  });
+
+  it("refuses a carrier: it never moves a ride's money (failure — #323)", () => {
+    const { controller, settled } = build();
+
+    expect(() => controller.settle(claims('carrier'), RIDE_ID)).toThrow(
       ForbiddenException,
     );
     expect(settled).toEqual([]);

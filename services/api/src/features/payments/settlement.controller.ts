@@ -19,8 +19,9 @@ import { SettlementService, type SettlementActor } from './settlement.service';
  * decorator argument to a mapping, so adding a role to the DECORATOR still
  * compiles — what changed is where it lands. The old chain's catch-all arm was
  * `: 'dispatcher'`, the actor that BYPASSES the ownership check in
- * `SettlementService.settle`, and `rider` — the only role addable to `@Roles`
- * today — mapped straight onto it. Now it maps to `null` and is refused.
+ * `SettlementService.settle`, and `rider` would have mapped straight onto it.
+ * Now the roles the route does not list, `rider` and `carrier`, map to `null`
+ * and are refused even if one is added to `@Roles`.
  */
 const SETTLEMENT_ACTORS: Record<UserRole, SettlementActor | null> = {
   driver: 'driver',
@@ -31,6 +32,8 @@ const SETTLEMENT_ACTORS: Record<UserRole, SettlementActor | null> = {
   admin: 'admin',
   // A rider does not settle their own ride.
   rider: null,
+  // A carrier sees its own trips (#323) and never moves a ride's money.
+  carrier: null,
 };
 
 /**
