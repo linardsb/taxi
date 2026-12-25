@@ -1,6 +1,6 @@
 import type { lvReasons } from './lv-reasons';
 
-/** Russian reason labels and console cancel picker and driver decline and cancel sheet strings (#316, #322) — see `lv-reasons.ts`. */
+/** Russian reason labels and console cancel picker, driver decline and cancel sheet and rider cancel sheet strings (#316, #322, #326) — see `lv-reasons.ts`. */
 export const ruReasons = {
   'reason.rider_changed_plans': 'Изменились планы',
   'reason.rider_wait_too_long': 'Слишком долго ждать',
@@ -73,5 +73,12 @@ export const ruReasons = {
   'driver.cancel.failed': 'Не удалось подтвердить отмену. Попробуйте ещё раз.',
   'driver.cancel.offline': 'Нет связи — отменить нельзя.',
   'driver.ride.cancelled_by_driver': 'Вы отменили поездку.',
+  'rider.cancel.title': 'Почему вы отменяете поездку?',
+  'rider.cancel.consequence':
+    'Поездка будет отменена, и машина за вами не приедет.',
+  'rider.cancel.confirm': 'Подтвердить отмену',
+  'rider.cancel.back': 'Вернуться к поездке',
+  'rider.cancel.note_label': 'Причина, без имён и номеров телефона',
+  'rider.cancel.note_required': 'Напишите короткую причину',
   'driver.error.ride_not_cancellable': 'Эту поездку уже нельзя отменить.',
 } as const satisfies Record<keyof typeof lvReasons, string>;

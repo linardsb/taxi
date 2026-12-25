@@ -481,7 +481,7 @@ describe('pickup PIN (integration, #258)', () => {
     await http
       .post(`/rides/${ride.id}/cancel`)
       .set('authorization', r.auth)
-      .send({})
+      .send({ reasonCode: 'rider_wait_too_long' })
       .expect(201);
     expect((await rideRow(ride.id)).status).toBe('cancelled_by_rider');
   });

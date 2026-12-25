@@ -352,35 +352,108 @@ describe('StatusScreen', () => {
     });
   });
 
-  it('cancels with a null reason and returns to booking (expected)', async () => {
-    mockRequest.mockResolvedValue(undefined);
-    await render(<StatusScreen />);
+  describe('cancelling with a reason (#326)', () => {
+    const open = () =>
+      userEvent.press(
+        screen.getByRole('button', { name: t('rider.status.cancel') }),
+      );
+    const choose = (code: 'rider_changed_plans') =>
+      userEvent.press(
+        screen.getByRole('button', { name: t(`reason.${code}`) }),
+      );
+    const confirm = () =>
+      userEvent.press(
+        screen.getByRole('button', { name: t('rider.cancel.confirm') }),
+      );
 
-    await userEvent.press(
-      screen.getByRole('button', { name: t('rider.status.cancel') }),
-    );
+    it('[Cancel ride] opens the reason sheet and sends nothing (expected)', async () => {
+      await render(<StatusScreen />);
 
-    await waitFor(() => expect(replace).toHaveBeenCalledWith('/book'));
-    // The ACTOR comes from the JWT role; the body carries only the reason.
-    expect(mockRequest).toHaveBeenCalledWith(
-      'POST',
-      `/rides/${RIDE_ID}/cancel`,
-      // #316: the reshaped `rideCancelSchema` — a rider still need not give a reason.
-      expect.objectContaining({ body: { reasonCode: null, reasonText: null } }),
-    );
-  });
+      await open();
 
-  it('stays put and says why when the cancel is refused (failure)', async () => {
-    mockRequest.mockRejectedValue(new ApiError(409, 'ride_not_cancellable'));
-    await render(<StatusScreen />);
+      expect(screen.getByRole('header')).toHaveTextContent(
+        t('rider.cancel.title'),
+      );
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
 
-    await userEvent.press(
-      screen.getByRole('button', { name: t('rider.status.cancel') }),
-    );
+    it('sends the chosen reason and returns to booking (expected)', async () => {
+      mockRequest.mockResolvedValue(undefined);
+      await render(<StatusScreen />);
 
-    // An unmapped code renders `generic`, never the raw code.
-    await screen.findByText(t('rider.error.generic'));
-    expect(replace).not.toHaveBeenCalled();
+      await open();
+      await choose('rider_changed_plans');
+      await confirm();
+
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/book'));
+      // The ACTOR comes from the JWT role; the body carries only the reason.
+      expect(mockRequest).toHaveBeenCalledWith(
+        'POST',
+        `/rides/${RIDE_ID}/cancel`,
+        {
+          body: { reasonCode: 'rider_changed_plans', reasonText: null },
+        },
+      );
+    });
+
+    it('stays on the sheet and says why when the cancel is refused (failure — offline, error)', async () => {
+      mockRequest
+        .mockRejectedValueOnce(new ApiError(0, 'offline'))
+        .mockRejectedValueOnce(new ApiError(409, 'ride_not_cancellable'));
+      await render(<StatusScreen />);
+
+      await open();
+      await choose('rider_changed_plans');
+      await confirm();
+      expect(await screen.findByTestId('cancel-error')).toHaveTextContent(
+        t('rider.error.offline'),
+      );
+
+      // The chosen reason is kept, so a retry is one tap.
+      await confirm();
+      // An unmapped code renders `generic`, never the raw code.
+      await waitFor(() =>
+        expect(screen.getByTestId('cancel-error')).toHaveTextContent(
+          t('rider.error.generic'),
+        ),
+      );
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it('[Back] returns focus to the status header and leaves no error behind (expected — a11y)', async () => {
+      mockRequest.mockRejectedValue(new ApiError(0, 'offline'));
+      await render(<StatusScreen />);
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+
+      await open();
+      await choose('rider_changed_plans');
+      await confirm();
+      await screen.findByTestId('cancel-error');
+      expect(focusSpy).toHaveBeenCalledTimes(2);
+
+      await userEvent.press(
+        screen.getByRole('button', { name: t('rider.cancel.back') }),
+      );
+
+      expect(screen.getByRole('header')).toHaveTextContent(
+        t('rider.status.title'),
+      );
+      expect(focusSpy).toHaveBeenCalledTimes(3);
+      expect(screen.queryByText(t('rider.error.offline'))).toBeNull();
+    });
+
+    it('closes when the ride ends while it is open (edge)', async () => {
+      const { rerender } = await render(<StatusScreen />);
+      await open();
+
+      Object.assign(mockStatus, { status: 'cancelled_by_driver' });
+      await rerender(<StatusScreen />);
+
+      expect(screen.queryByText(t('rider.cancel.title'))).toBeNull();
+      expect(
+        screen.getByRole('button', { name: t('rider.status.book_again') }),
+      ).toBeTruthy();
+    });
   });
 
   it.each([

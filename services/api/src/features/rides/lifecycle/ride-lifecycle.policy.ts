@@ -80,14 +80,14 @@ export interface CancelInput {
 }
 
 /**
- * K2: a driver, dispatcher or admin cancel must say why (#316, #322); a rider
- * may still send no code (#326), and the system sends none. A code
- * must belong to the cancelling actor's list — admin uses the dispatcher list.
+ * K2: every human cancel must say why: rider, driver, dispatcher and admin
+ * (#316, #322, #326). Only the system sends no code. A code must belong to the
+ * cancelling actor's list — admin uses the dispatcher list.
  * Runs before any transaction, so a 422 writes nothing.
  */
 export function assertCancelReason(input: CancelInput): void {
   if (input.reasonCode === null) {
-    if (input.eventActor !== 'rider' && input.eventActor !== 'system') {
+    if (input.eventActor !== 'system') {
       throw new UnprocessableEntityException('cancel_reason_required');
     }
     return;
