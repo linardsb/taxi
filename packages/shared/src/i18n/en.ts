@@ -226,6 +226,7 @@ export const en = {
   'driver.error.licence_invalid':
     "Your licence, your car's licence card or your carrier is not valid. Contact the dispatcher.",
   'driver.error.plate_taken': 'This plate is already registered.',
+  'driver.loading': 'Loading…',
   'driver.error.offline': 'No connection to the server.',
   'driver.error.generic': 'Something went wrong. Try again.',
   'driver.error.invalid_field': 'Check this field',

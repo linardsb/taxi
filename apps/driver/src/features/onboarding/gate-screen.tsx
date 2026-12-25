@@ -78,9 +78,15 @@ export function GateScreen() {
 }
 
 function Spinner() {
+  const t = useT();
   return (
     <View style={styles.centre}>
-      <ActivityIndicator color={colors.accent} />
+      <ActivityIndicator
+        color={colors.accent}
+        accessible
+        accessibilityRole="progressbar"
+        accessibilityLabel={t('driver.loading')}
+      />
     </View>
   );
 }

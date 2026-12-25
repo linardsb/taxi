@@ -122,8 +122,8 @@ const ride = (status: RideStatus): DriverRide =>
     rider: { displayName: 'Anna', phone: '+37120000003' },
   });
 
-/** Answers to `GET /drivers/me`, in order; an `Error` is thrown. */
-let meReads: (object | Error)[] = [];
+/** Answers to `GET /drivers/me`, in order; an `Error` is thrown, a promise awaited. */
+let meReads: (object | Error | Promise<object>)[] = [];
 /** What `GET /rides/:RIDE_ID` answers now. */
 let rideNow: RideStatus = 'accepted';
 
@@ -195,7 +195,7 @@ describe('GateScreen — a `me` older than the ride that ended (#371)', () => {
             throw new Error('test: no GET /drivers/me answer queued');
           }
           if (next instanceof Error) throw next;
-          return opts?.schema?.parse(next);
+          return opts?.schema?.parse(await next);
         }
         if (method === 'GET' && path === `/rides/${RIDE_ID}`) {
           return ride(rideNow);
@@ -284,6 +284,26 @@ describe('GateScreen — a `me` older than the ride that ended (#371)', () => {
     meReads.push(meWith(null));
     await fireEvent.press(screen.getByText(t('driver.action.retry')));
 
+    await waitFor(() => expect(redirect()).toHaveTextContent('/home'));
+    expect(rideGets()).toBe(0);
+  });
+
+  it('T5 (#371): while the re-read is out the gate shows a labelled spinner, not a redirect (edge)', async () => {
+    const rerender = await rideEndedThenTapped();
+
+    let answer: (me: object) => void = () => undefined;
+    meReads.push(
+      new Promise<object>((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await rerender(app(true));
+
+    // Shown on every tap with no ride held, so a screen reader must hear it.
+    expect(screen.getByLabelText(t('driver.loading'))).toBeTruthy();
+    expect(screen.queryByTestId('redirect')).toBeNull();
+
+    await act(async () => answer(meWith(null)));
     await waitFor(() => expect(redirect()).toHaveTextContent('/home'));
     expect(rideGets()).toBe(0);
   });

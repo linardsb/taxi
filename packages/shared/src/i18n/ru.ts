@@ -232,6 +232,7 @@ export const ru = {
   'driver.error.licence_invalid':
     'Ваша лицензия, лицензионная карточка автомобиля или перевозчик недействительны. Свяжитесь с диспетчером.',
   'driver.error.plate_taken': 'Этот номер уже зарегистрирован.',
+  'driver.loading': 'Загрузка…',
   'driver.error.offline': 'Нет связи с сервером.',
   'driver.error.generic': 'Что-то пошло не так. Попробуйте ещё раз.',
   'driver.error.invalid_field': 'Проверьте это поле',
