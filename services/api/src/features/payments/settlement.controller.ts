@@ -31,6 +31,8 @@ const SETTLEMENT_ACTORS: Record<UserRole, SettlementActor | null> = {
   admin: 'admin',
   // A rider does not settle their own ride.
   rider: null,
+  // A carrier sees its own trips (#323) and never moves a ride's money.
+  carrier: null,
 };
 
 /**

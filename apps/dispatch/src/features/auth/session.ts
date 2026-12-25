@@ -33,8 +33,19 @@ export const BOARD_SNAPSHOT_STORAGE_KEY = 'taxi.console.board-snapshot';
  */
 export const BOOKING_DRAFT_STORAGE_KEY = 'taxi.console.booking-draft';
 
-/** Who may see the console at all — `/admin` narrows further to admin. */
-export const CONSOLE_ROLES: readonly UserRole[] = ['dispatcher', 'admin'];
+/**
+ * Where each role lands after sign-in, and whether it may sign in here at all
+ * (`null`: no web surface, the token is discarded). Typed per role, so a new
+ * role is a compile error here. `/dispatch` also admits an admin.
+ */
+const HOME_BY_ROLE: Record<UserRole, '/dispatch' | '/admin' | '/carrier' | null> =
+  {
+    dispatcher: '/dispatch',
+    admin: '/admin',
+    carrier: '/carrier',
+    rider: null,
+    driver: null,
+  };
 
 export function saveSession(session: AuthSession): void {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
@@ -79,6 +90,6 @@ export function loadSession(nowMs: number = Date.now()): AuthSession | null {
   return result.data;
 }
 
-export function hasConsoleRole(session: AuthSession): boolean {
-  return CONSOLE_ROLES.includes(session.user.role);
+export function homeFor(session: AuthSession): string | null {
+  return HOME_BY_ROLE[session.user.role];
 }
