@@ -1,7 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { approvalDecisions, carriers, carrierVersions } from '@taxi/db';
 import { carrierSchema } from '@taxi/shared';
-import { asc, eq, sql } from 'drizzle-orm';
+import { asc, DrizzleQueryError, eq, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { inspect } from 'node:util';
 import request from 'supertest';
@@ -12,6 +12,7 @@ import {
   type TestApp,
 } from '../../../test/harness';
 import { AuthTokenService } from '../auth';
+import { CarriersRepository } from './carriers.repository';
 
 /**
  * `+371380` is this spec file's E.164 range — see phoneFor(). (`+371370` is
@@ -336,5 +337,68 @@ describe('PUT /admin/carriers/:id/approval (#319, integration)', () => {
       { depth: 10 },
     );
     expect(logged).not.toContain(note);
+  });
+
+  it('T13: an unmapped query failure answers a bare 500 and logs only the SQLSTATE, never the bound values (expected)', async () => {
+    const carrier = await createCarrier();
+    const note = 'Privāta piezīme 354';
+    const failing = () => ctx.db.execute(sql`select ${note}::int`);
+    // Premise: the raw failure is a DrizzleQueryError that carries the note.
+    const raw: unknown = await failing().catch((e: unknown) => e);
+    expect(raw).toBeInstanceOf(DrizzleQueryError);
+    expect((raw as Error).message).toContain(note);
+    jest
+      .spyOn(ctx.app.get(CarriersRepository), 'decide')
+      .mockImplementation(failing as never);
+    const spies = (['log', 'warn', 'error'] as const).map((level) =>
+      jest.spyOn(Logger.prototype, level).mockImplementation(),
+    );
+
+    const res = await decide(carrier.id, { ...APPROVE, reasonText: note });
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({
+      statusCode: 500,
+      message: 'Internal Server Error',
+    });
+    expect(res.text).not.toContain('piezīme');
+    const logged = inspect(
+      spies.map((s) => s.mock.calls),
+      { depth: 10 },
+    );
+    expect(logged).not.toContain('piezīme');
+    expect(logged).not.toContain('params:');
+    expect(spies[2]).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'http.exception.query_failed',
+        sqlState: '22P02',
+        method: 'PUT',
+        route: '/admin/carriers/:id/approval',
+      }),
+    );
+  });
+
+  it('T14: a non-Drizzle error still answers 500 and is logged whole by Nest, with no query_failed event (failure)', async () => {
+    const carrier = await createCarrier();
+    jest
+      .spyOn(ctx.app.get(CarriersRepository), 'decide')
+      .mockRejectedValue(new Error('unexpected fault 354'));
+    const spies = (['log', 'warn', 'error'] as const).map((level) =>
+      jest.spyOn(Logger.prototype, level).mockImplementation(),
+    );
+
+    const res = await decide(carrier.id, APPROVE);
+
+    expect(res.status).toBe(500);
+    expect(inspect(spies[2]!.mock.calls, { depth: 10 })).toContain(
+      'unexpected fault 354',
+    );
+    for (const spy of spies) {
+      for (const call of spy.mock.calls) {
+        expect(call).not.toContainEqual(
+          expect.objectContaining({ event: 'http.exception.query_failed' }),
+        );
+      }
+    }
   });
 });
