@@ -10,7 +10,7 @@ const FACTS: CarriageFacts = {
   distanceMeters: 12345,
   fareCents: 1999,
   commissionCents: 300,
-  bookingChannel: 'app',
+  paymentMethod: 'card',
 };
 
 const bodyOf = (facts: CarriageFacts): Record<string, unknown> => {
@@ -26,21 +26,17 @@ describe('serializeCarriage (#327)', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.body).toBe(
-      '{"CarriersTaxpayerCode":"40000000001","DriversPersonCode":"32010112345","NumberPlate":"AB-1234","StartDateTime":"2026-12-25T12:00:00","EndDateTime":"2026-12-25T12:20:30","Distance":12.345,"ServiceFee":19.99,"Commission":3,"PaymentType":"mobileApplication"}',
+      '{"CarriersTaxpayerCode":"40000000001","DriversPersonCode":"32010112345","NumberPlate":"AB-1234","StartDateTime":"2026-12-25T12:00:00","EndDateTime":"2026-12-25T12:20:30","Distance":12.345,"ServiceFee":19.99,"Commission":3,"PaymentType":"paymentCard"}',
     );
   });
 
-  it('uses summer time across midnight, maps phone to providersWebsite, accepts the length limits (edge)', () => {
+  it('uses summer time across midnight, accepts the length limits (edge)', () => {
     expect(
       bodyOf({
         ...FACTS,
         startedAt: new Date('2026-07-01T21:30:05Z'),
       }).StartDateTime,
     ).toBe('2026-07-02T00:30:05');
-
-    expect(bodyOf({ ...FACTS, bookingChannel: 'phone' }).PaymentType).toBe(
-      'providersWebsite',
-    );
 
     for (const facts of [
       { ...FACTS, personCode: '320101123456' },

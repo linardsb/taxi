@@ -32,7 +32,7 @@ export class VidSnapshotRepository {
       .select({
         orderId: rides.orderId,
         driverId: rides.driverId,
-        bookingChannel: rides.bookingChannel,
+        paymentMethod: rides.paymentMethod,
         distanceMeters: rides.tripDistanceMeters,
         carrierRegisterNumber: carriers.registerNumber,
         plate: vehicles.plate,
