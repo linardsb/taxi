@@ -23,6 +23,7 @@ import {
   rideReasonCodeEnum,
   rideStatusEnum,
 } from './enums';
+import { carriers } from './carriers';
 import { drivers } from './drivers';
 import { geozones } from './geo';
 import { users } from './users';
@@ -205,6 +206,12 @@ export const rideOffers = pgTable(
     respondedAt: timestamp('responded_at', { withTimezone: true }),
     /** Only on a declined offer; written once (#316 trigger). */
     declineReason: rideReasonCodeEnum('decline_reason'),
+    /**
+     * The driver's carrier when the offer was made (#323, K4). Written only by
+     * `DispatchRepository.insertOffer`; frozen by `ride_offers_guard` (0018).
+     * NULL on rows from before #323 (no backfill) and for a driver with no carrier.
+     */
+    carrierId: uuid('carrier_id').references(() => carriers.id),
   },
   (t) => [
     check(
@@ -216,5 +223,7 @@ export const rideOffers = pgTable(
     index('ride_offers_driver_idx').on(t.driverId, t.status),
     // The driver's trip history (#322): its 92-day window and its order.
     index('ride_offers_driver_sent_idx').on(t.driverId, t.sentAt),
+    // The carrier's trip history (#323 piece 4): its order, no time floor.
+    index('ride_offers_carrier_sent_idx').on(t.carrierId, t.sentAt),
   ],
 );
