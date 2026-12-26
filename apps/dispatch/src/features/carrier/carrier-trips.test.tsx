@@ -376,6 +376,27 @@ describe('CarrierTrips', () => {
     ).toHaveFocus();
   });
 
+  it('T46: leaves the focus alone while [Rādīt vairāk] is still there (edge)', async () => {
+    const trips = vi
+      .fn<Handler>()
+      .mockResolvedValueOnce(answer(200, page([trip(1)], trip(1).id)))
+      .mockResolvedValueOnce(answer(200, page([trip(2)], trip(2).id)));
+    serve({ trips });
+
+    render(<CarrierTrips />);
+    // Clicked without focus, as a mouse click is in a browser that does not
+    // focus a button.
+    fireEvent.click(
+      await screen.findByRole('button', { name: lv('carrier.trips.more') }),
+    );
+
+    await screen.findByText('12:00');
+    expect(
+      screen.getByRole('button', { name: lv('carrier.trips.more') }),
+    ).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByRole('table')).not.toHaveFocus();
+  });
+
   describe('export', () => {
     let createObjectURL: ReturnType<typeof vi.fn>;
     let revokeObjectURL: ReturnType<typeof vi.fn>;
@@ -425,8 +446,12 @@ describe('CarrierTrips', () => {
       fireEvent.click(exportButton());
 
       await vi.waitFor(() => expect(exportUrls()).toHaveLength(1));
-      expect(exportButton()).toBeDisabled();
       expect(exportButton()).toHaveAttribute('aria-busy', 'true');
+      // As in T45: a browser drops the focus from a disabled button.
+      expect(exportButton()).toBeEnabled();
+      // A second press while the export runs asks for nothing.
+      fireEvent.click(exportButton());
+      expect(exportUrls()).toHaveLength(1);
       expect(Object.fromEntries(exportUrls()[0]!.searchParams)).toEqual({
         ...applied,
         from: '2026-03-02',
@@ -445,8 +470,9 @@ describe('CarrierTrips', () => {
       await vi.waitFor(() =>
         expect(revokeObjectURL).toHaveBeenCalledWith('blob:trips'),
       );
-      await vi.waitFor(() => expect(exportButton()).toBeEnabled());
-      expect(exportButton()).toHaveAttribute('aria-busy', 'false');
+      await vi.waitFor(() =>
+        expect(exportButton()).toHaveAttribute('aria-busy', 'false'),
+      );
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
@@ -467,7 +493,9 @@ describe('CarrierTrips', () => {
       expect(await screen.findByRole('alert')).toHaveTextContent(
         lv('admin.error.export_too_large'),
       );
-      await vi.waitFor(() => expect(exportButton()).toBeEnabled());
+      await vi.waitFor(() =>
+        expect(exportButton()).toHaveAttribute('aria-busy', 'false'),
+      );
 
       fireEvent.click(exportButton());
       await vi.waitFor(() =>

@@ -28,6 +28,7 @@ export function ExportTripsButton({
   const [error, setError] = useState<MessageKey | null>(null);
 
   const run = async () => {
+    if (busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -65,7 +66,7 @@ export function ExportTripsButton({
       <button
         type="button"
         onClick={() => void run()}
-        disabled={busy}
+        // Not `disabled`: a disabled button loses the keyboard focus.
         aria-busy={busy}
         style={buttonStyle}
       >

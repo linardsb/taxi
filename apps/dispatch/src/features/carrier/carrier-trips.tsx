@@ -184,16 +184,19 @@ export function CarrierTrips() {
   // The last answer for these filters; it stays on screen while the next loads.
   const shown = loaded?.query.filter === query.filter ? loaded : null;
   const trips = shown?.trips ?? [];
+  // The one more/retry button, there while something is left to load.
+  const buttonShown =
+    shown !== null && (shown.error !== null || shown.nextBefore !== null);
 
-  // The more/retry button leaves once nothing is left to load, and takes the
-  // focus with it. Focus goes to the table, or the heading when it is empty,
-  // without scrolling away from the new rows.
+  // When that button leaves, it takes the focus with it. Focus goes to the
+  // table, or the heading when there is none, without scrolling away from the
+  // new rows.
   useEffect(() => {
     const byButton = query.before !== null || query.nonce > 0;
-    if (pending || !byButton || document.activeElement !== document.body)
-      return;
+    if (pending || buttonShown || !byButton) return;
+    if (document.activeElement !== document.body) return;
     (table.current ?? heading.current)?.focus({ preventScroll: true });
-  }, [pending, query]);
+  }, [pending, buttonShown, query]);
 
   return (
     <section style={{ display: 'grid', gap: 'var(--spacing-md)' }}>
@@ -318,43 +321,42 @@ export function CarrierTrips() {
         <p style={statusStyle}>{t('carrier.trips.empty')}</p>
       )}
 
-      {shown !== null &&
-        (shown.error !== null || shown.nextBefore !== null) && (
-          <div
-            style={{
-              display: 'flex',
-              gap: 'var(--spacing-md)',
-              alignItems: 'center',
-            }}
-          >
-            {!pending && shown.error !== null && (
-              <p role="alert" style={alertStyle}>
-                {t(shown.error)}
-              </p>
-            )}
-            {/* One button for both, mounted through its own load, so it keeps the
+      {buttonShown && (
+        <div
+          style={{
+            display: 'flex',
+            gap: 'var(--spacing-md)',
+            alignItems: 'center',
+          }}
+        >
+          {!pending && shown.error !== null && (
+            <p role="alert" style={alertStyle}>
+              {t(shown.error)}
+            </p>
+          )}
+          {/* One button for both, mounted through its own load, so it keeps the
               focus. Busy, not `disabled`: a disabled button loses it. */}
-            <button
-              type="button"
-              aria-busy={pending}
-              onClick={() => {
-                if (pending) return;
-                setQuery(
-                  shown.error !== null
-                    ? { ...query, nonce: query.nonce + 1 }
-                    : { ...query, before: shown.nextBefore, nonce: 0 },
-                );
-              }}
-              style={buttonStyle}
-            >
-              {t(
+          <button
+            type="button"
+            aria-busy={pending}
+            onClick={() => {
+              if (pending) return;
+              setQuery(
                 shown.error !== null
-                  ? 'admin.action.retry'
-                  : 'carrier.trips.more',
-              )}
-            </button>
-          </div>
-        )}
+                  ? { ...query, nonce: query.nonce + 1 }
+                  : { ...query, before: shown.nextBefore, nonce: 0 },
+              );
+            }}
+            style={buttonStyle}
+          >
+            {t(
+              shown.error !== null
+                ? 'admin.action.retry'
+                : 'carrier.trips.more',
+            )}
+          </button>
+        </div>
+      )}
     </section>
   );
 }
