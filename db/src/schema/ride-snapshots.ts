@@ -18,7 +18,8 @@ import { rides } from './rides';
  * transaction by `features/vid` only. UPDATE, DELETE and TRUNCATE raise
  * (migration 0030): a protected record.
  *
- * Revision 1 at completion; a later revision only after VID answers 400, and
+ * Revision 1 at completion; a later revision only once the latest is
+ * `rejected` (a VID 400, or a body that could not be decrypted), and
  * it names the row it `supersedes`. A resend repeats the same revision's body
  * byte for byte. No rider identity and no addresses. `body_encrypted` holds
  * the driver's person code, so it is encrypted with `PersonalDataCipher` (the

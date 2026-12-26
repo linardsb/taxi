@@ -246,6 +246,7 @@ compose hostnames, so the database password lives in one place.
 | `BUDGETSMS_USERNAME`, `BUDGETSMS_USERID`, `BUDGETSMS_HANDLE`, `BUDGETSMS_FROM` | omit | #137 bake-off candidate. **FOUR keys, not three — all or none.** `BUDGETSMS_HANDLE` is the API secret and `BUDGETSMS_USERID` is the numeric account id, not the username. The endpoint is GET-only, so the secret and every message body travel in the URL — row 16 of `docs/research/sms-bakeoff-scorecard.md`, and a decision to record before binding this in production. |
 | `STRIPE_SECRET_KEY` | **leave empty** | No SIA, no key (the card rail lands in #321). Empty binds `CardPaymentsDisabledProvider`, which **refuses** every card charge (§9). A `sk_live_…` is refused at boot in every environment. |
 | `STRIPE_WEBHOOK_SECRET` | empty | Unused (no webhooks). |
+| `VID_BASE_URL`, `VID_CLIENT_ID`, `VID_CLIENT_SECRET` | omit | VID e-reporting (#327). **All three or none, in every environment.** Complete binds `HttpVidProvider`; omitted binds `UnconfiguredVidProvider`, which sends nothing (§9). The boot log names which: `ride.vid.provider_bound` with `provider` `http` or `unconfigured`. `VID_BASE_URL` is a bare https origin (VID's test host is `https://edstest.vid.gov.lv`; the production host is not yet known). One platform credential only: per-carrier credentials do not exist yet (#327). None can exist before the company (A1) and VID test access (#328). |
 
 A template to copy:
 
@@ -271,15 +272,19 @@ TWILIO_FROM_NUMBER=
 SMS_PROVIDER=twilio
 STRIPE_SECRET_KEY=
 STRIPE_WEBHOOK_SECRET=
+VID_BASE_URL=
+VID_CLIENT_ID=
+VID_CLIENT_SECRET=
 ```
 
 Every one of these gates was exercised against the built image on a laptop
 before a server existed (§8.3) — a wrong value fails the container at boot with
-a message naming the variable, and `up -d --wait` fails the deploy. **Four
+a message naming the variable, and `up -d --wait` fails the deploy. **Five
 exceptions, not yet booted against an image**: the scheme rule, the
 breaker-character rule and the whitespace rule on `PUBLIC_TRACKING_BASE_URL`
-(#246), and `PERSONAL_DATA_KEY` (#319). They are `derived` from `envSchema` and
-pinned by its spec; §8.3's table marks the same four and says how to promote them. That second
+(#246), `PERSONAL_DATA_KEY` (#319) and the `VID_*` group (#327). They are
+`derived` from `envSchema` and pinned by its spec; §8.3's table marks the same
+five and says how to promote them. That second
 half is `observed` too, not inferred: 2026-09-03, docker 29.2.1 / compose 5.1.0,
 this overlay and an image built from the round-2 head, `up -d --wait
 --wait-timeout 45 api` on this table's values — **exit 0 in 12 s**, api healthy;
@@ -315,9 +320,17 @@ body stored under the old key cannot be read to send. Such a body is never
 sent: its delivery turns `rejected` (`body_unreadable`), with
 `ride.vid.delivery_rejected` logged at error level, and the rides queued behind
 it are still sent. Those rides count as missing from VID in reconciliation
-until a new revision of each is written, and nothing calls `revise` yet (see
-§9). A row sent before (`attempts` above 0) whose answer was lost may already
-be held by VID; check VID's own report before counting it missing.
+until a new revision of each is written, and nothing calls `revise` yet. VID
+may already hold one that was sent before and whose answer was lost.
+`attempts` 0 means it was never sent; above 0 proves nothing (the stand-in
+provider, timeouts and 5xx answers all raise it). Only VID's EDS report
+«Pārskats par taksometru datu saņemšanu tiešsaistē» settles it: check it
+before counting such a ride missing or revising it. To list those rows,
+read-only (`dc` as in §5.3):
+
+```bash
+dc exec -T db psql -U taxi -d taxi -c 'SET default_transaction_read_only = on' -c "SELECT d.id, s.ride_id, s.revision, d.attempts, d.updated_at FROM vid_deliveries d JOIN ride_snapshots s ON s.id = d.snapshot_id WHERE d.status = 'rejected' AND d.last_response = 'body_unreadable' ORDER BY d.created_at"
+```
 
 **Recovery.** If the old key exists anywhere, put it back. If not, generate a
 new one, then re-enter the code of every driver through
@@ -325,10 +338,10 @@ new one, then re-enter the code of every driver through
 after the code is re-entered are reported as usual; those already `rejected`
 (`body_unreadable`) stay missing from VID until a new revision of each is
 written, apart from any VID already held (above). Putting the old key back
-does not undo that: a `rejected` row is never sent again. A wrong key left in place even for minutes dead-letters up
-to 51 waiting records per 30 s sweep (`derived`: the oldest `blocked` row plus
-a batch of 50, `VID_BATCH_LIMIT`), and until part 3 of #327 every record is
-waiting (§9).
+does not undo that: a `rejected` row is never sent again. A wrong key left
+in place even for minutes dead-letters up to 51 waiting records per 30 s sweep
+(`derived`: the oldest `blocked` row plus a batch of 50, `VID_BATCH_LIMIT`),
+and while the `VID_*` group is unset every record is waiting (§9).
 
 **Changing it on purpose.** The api reads one key at a time, so a change has
 the same effect as a loss for the values already stored. Keep the old key for
@@ -1367,6 +1380,7 @@ the provider factory, during `InstanceLoader`.
 |---|---|
 | `JWT_SECRET=dev-only-change-me` | `JWT_SECRET is the value committed to .env.example and is public` |
 | no `PERSONAL_DATA_KEY`, or one that is not 64 lowercase hex characters (#319, **`derived`**) | `PERSONAL_DATA_KEY must be 64 lowercase hex characters (32 bytes): openssl rand -hex 32` — from `envSchema`, so every environment |
+| `VID_*` partly set, or `VID_BASE_URL` not a bare https origin (#327, **`derived`**) | One issue per missing key, e.g. `VID_CLIENT_SECRET is missing: VID_* must be set all together or not at all (a partial group leaves VID unbound).`, or `VID_BASE_URL must be a bare https origin with no path or trailing slash, e.g. https://edstest.vid.gov.lv` — from `envSchema`, so every environment |
 | no `OSRM_URL` — with #13's old switch line still `true`, without it, and blank (#134, `observed` 2026-09-29, three boots) | `No production MapsProvider is bound: no OSRM_URL is set, so routes would fall back to StubMapsProvider, which prices rides off straight-line distance and returns no polyline (#134; compose.prod.yml sets it to the osrm service). Fix every gap named before running with NODE_ENV=production.` — exit 1 all three times. The overlay sets `OSRM_URL`, so on the box this row is reached only by editing `compose.prod.yml` |
 | `PUBLIC_TRACKING_BASE_URL=http://localhost:3000` | `PUBLIC_TRACKING_BASE_URL is a localhost origin` |
 | `PUBLIC_TRACKING_BASE_URL=https://u@sakta.lv` (#246, **`derived`** — see the note under this table) | `PUBLIC_TRACKING_BASE_URL would put "u@sakta.lv" in the rider SMS (#136), and the "@" breaks the link: everything before it is read as userinfo, so the link resolves to a different host than the one it reads as. Configure a bare origin, optionally with a path prefix: https://<domain> or https://<domain>/<prefix>.` |
@@ -1420,7 +1434,7 @@ once one has — never 201. See §9.
 |---|---|---|
 | `/t/:token` links 404 | The dispatch app is not deployed; `PUBLIC_TRACKING_BASE_URL` had to be a real hostname because the schema refuses localhost | #18/#19 |
 | **No ride can settle** | Card-only since #317 and no card rail until #321: settle answers 409 `payment_instrument_missing` before reaching the provider, because no rider has a card enrolled (#17); once one has, `CardPaymentsDisabledProvider` refuses and settle answers 502 `payment_provider_error`. Rides stay `completed`, nothing is charged, and card rides settle once #321 lands; pre-#317 cash rides stay `completed` (settle refuses them with 409 `payment_method_unsupported`). | #321 |
-| **No ride reaches VID** | VID's HTTP adapter is part 3 of #327. Until then every environment binds `UnconfiguredVidProvider`, which sends nothing and answers `blocked` (`vid_not_configured`). The first completed ride's delivery turns `blocked` and pauses the VID queue, logged once as `ride.vid.delivery_blocked` with `reason: "vid_not_configured"`; every later ride waits `pending` behind it. `ride.vid.queue_stalled` then repeats at error level every 15 min, and that is expected. While this row stands, every stall has this cause, since no other provider is bound. `queue_stalled` itself carries no reason: to tell a real 403 apart once part 3 lands, read the `reason` of the latest `ride.vid.delivery_blocked` line. The records are kept, encrypted, and are sent in order once the adapter is bound. | #327 part 3 |
+| **No ride reaches VID** | While the `VID_*` group is unset (every host until A1 and #328, §3), the api binds `UnconfiguredVidProvider`, which sends nothing and answers `blocked` (`vid_not_configured`). The first completed ride's delivery turns `blocked` and pauses the VID queue, logged once as `ride.vid.delivery_blocked` with `reason: "vid_not_configured"`; every later ride waits `pending` behind it. `ride.vid.queue_stalled` then repeats at error level every 15 min, and that is expected. While this row stands, every stall has this cause, since no other provider is bound. `queue_stalled` itself carries no reason: to tell a real 403 apart once `HttpVidProvider` is bound, read the `reason` of the latest `ride.vid.delivery_blocked` line. The records are kept, encrypted, and are sent in order once `HttpVidProvider` is bound. | `VID_*` set (A1, #328) |
 | Phone form promises an SMS pay link nothing sends | `console.payment_card_sms` ("Card — the caller pays by SMS link", LV/RU/EN) ships with #317; the link itself is #324. Harmless while the console is undeployed (row above). **Do not deploy the console before #324.** | #324 |
 | SMS reaches verified numbers only | Twilio trial | #137 |
 | Direct-to-IP requests bypass Cloudflare | §2.3 | before the pilot opens |
