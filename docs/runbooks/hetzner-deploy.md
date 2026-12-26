@@ -1185,8 +1185,16 @@ tokens answer 401 and a past ride of theirs answers 410 `ride_erased`.
 
 Refusals: 404 `rider_not_found`, 409 `not_a_rider` (drivers and staff are not
 erased this way), and 409 `rider_has_open_ride` while any ride of the rider has
-not ended. A ride has ended only at `settled` or a `cancelled_*` status; what
-to do depends on where the open ride is:
+not ended. A ride has ended only at `settled` or a `cancelled_*` status. The
+409 does not say which ride is open, and no api route lists a rider's rides by
+status, so list them read-only on the box (§6.3's `dc` alias):
+
+```bash
+dc exec -T db psql -U taxi -d taxi -c "SELECT id, status, scheduled_for FROM rides WHERE rider_id = '<rider user id>' AND status::text NOT LIKE 'cancelled%' AND status <> 'settled' ORDER BY created_at"
+```
+
+`status` says which of the cases below applies; `id` is the `rideId` for the
+cancel call in the scheduled case.
 
 - **A ride in progress** (`requested` to `in_progress`): wait until it is
   cancelled or completed, then read on.
