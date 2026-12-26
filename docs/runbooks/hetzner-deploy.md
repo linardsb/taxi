@@ -246,7 +246,7 @@ compose hostnames, so the database password lives in one place.
 | `BUDGETSMS_USERNAME`, `BUDGETSMS_USERID`, `BUDGETSMS_HANDLE`, `BUDGETSMS_FROM` | omit | #137 bake-off candidate. **FOUR keys, not three — all or none.** `BUDGETSMS_HANDLE` is the API secret and `BUDGETSMS_USERID` is the numeric account id, not the username. The endpoint is GET-only, so the secret and every message body travel in the URL — row 16 of `docs/research/sms-bakeoff-scorecard.md`, and a decision to record before binding this in production. |
 | `STRIPE_SECRET_KEY` | **leave empty** | No SIA, no key (the card rail lands in #321). Empty binds `CardPaymentsDisabledProvider`, which **refuses** every card charge (§9). A `sk_live_…` is refused at boot in every environment. |
 | `STRIPE_WEBHOOK_SECRET` | empty | Unused (no webhooks). |
-| `VID_BASE_URL`, `VID_CLIENT_ID`, `VID_CLIENT_SECRET` | omit | VID e-reporting (#327). **All three or none, in every environment.** Complete binds `HttpVidProvider`; omitted binds `UnconfiguredVidProvider`, which sends nothing (§9). The boot log names which: `ride.vid.provider_bound` with `provider` `http` or `unconfigured`. `VID_BASE_URL` is a bare https origin (VID's test host is `https://edstest.vid.gov.lv`; the production host is not yet known). One platform credential only: per-carrier credentials do not exist yet (#327). None can exist before the company (A1) and VID test access (#328). |
+| `VID_BASE_URL`, `VID_CLIENT_ID`, `VID_CLIENT_SECRET` | omit | VID e-reporting (#327). **All three or none, in every environment.** Complete binds `HttpVidProvider`; omitted binds `UnconfiguredVidProvider`, which sends nothing (§9). The boot log names which: `ride.vid.provider_bound` with `provider` `http` or `unconfigured`. What a failed delivery's `reason` means: §3.2. `VID_BASE_URL` is a bare https origin (VID's test host is `https://edstest.vid.gov.lv`; the production host is not yet known). One platform credential only: per-carrier credentials do not exist yet (#327). None can exist before the company (A1) and VID test access (#328). |
 
 A template to copy:
 
@@ -373,6 +373,44 @@ answer differs, this paragraph changes with it.
 - **After:** the key stays in use. Changing it would not take back what VID
   has: its copy still opens every value written under that key. It would only
   stop the api reading those values, and VID's copy would not open newer ones.
+
+### 3.2 VID delivery: what a stalled or failed delivery means (#327)
+
+Every VID answer that is not a success ends up as a fixed `reason` code: in
+the `ride.vid.delivery_blocked` (error), `ride.vid.delivery_rejected` (error)
+or `ride.vid.delivery_retried` (warn) log line, and in the row's
+`vid_deliveries.last_response`. The codes come from `HttpVidProvider`
+(`services/api/src/features/vid/http-vid.provider.ts`); none carries VID's
+response text.
+
+**Which code is pausing the queue now.** `ride.vid.delivery_blocked` is logged
+once, when a row first turns `blocked`, and `ride.vid.queue_stalled` carries
+no reason. A row the stand-in provider blocked (`vid_not_configured`, §9)
+stays the probe after `VID_*` is set, and a new refusal changes only its
+`last_response`, with no new log line. So read the oldest blocked row,
+read-only (`dc` as in §5.3):
+
+```bash
+dc exec -T db psql -U taxi -d taxi -c 'SET default_transaction_read_only = on' -c "SELECT d.id, d.last_response, d.attempts, d.updated_at FROM vid_deliveries d WHERE d.status = 'blocked' ORDER BY d.created_at LIMIT 1"
+```
+
+| `reason` | Result | Likely cause | Action |
+|---|---|---|---|
+| `vid_not_configured` | `blocked` | `VID_*` is unset, so the stand-in provider is bound | Expected until A1 and #328 (§9) |
+| `auth_http_400`, `auth_http_401`, `auth_http_403` | `blocked` | VID refused the client id or secret: wrong, rotated or expired. The research doc's S5 lists a "Taksometru API" key scope valid for at most 90 days; whether it applies to this login is unknown | Get a working credential from the EDS account, put it in `/opt/taxi/.env`, then `dc up -d --wait api` |
+| `auth_http_404`, `http_404`, any `auth_http_3xx` or `http_3xx` | `blocked` | `VID_BASE_URL` points at the wrong host, or VID moved the API | Correct `VID_BASE_URL`, then `dc up -d --wait api` |
+| `auth_malformed` | `blocked` | VID's login reply arrived but has no usable `access_token` and `expires_in`: VID changed its contract | Compare with VID's developer guide (#328); a code change follows |
+| `http_401` | `blocked` | A fresh token was refused for sending: the login works but may not send carriage records | Check the EDS user's rights for the "Taksometri" API |
+| `http_403` | `blocked` | VID refused access to the carriage call | Check the EDS user's rights for the "Taksometri" API |
+| `http_400` | `rejected` | VID refused the record's data | The ride is missing from VID: nothing calls `revise` yet, so it stays missing until a new revision is written |
+| `body_unreadable` | `rejected` | The stored body cannot be decrypted | §3.1 |
+| `http_429`, `http_5xx`, `auth_http_429`, `auth_http_5xx` | `retryable` | VID rate limit or outage | None: the row is sent again later (a `pending` row backs off up to 30 min, `VID_BACKOFF_MAX_MS`) |
+| `timeout`, `network` | `retryable` | The call or its reply did not complete | None, unless it persists; then check the box's outbound network |
+| `receipt_unread` | `retryable` | VID answered 201 but its receipt could not be read | None: the resend gets 409 and the row becomes `delivered` |
+
+After a `blocked` cause is fixed and the api restarted, the next sweep resends
+the probe and, once VID accepts it, the queue drains in order with no data
+edit.
 
 ## 4 · First deploy
 
@@ -1435,7 +1473,7 @@ once one has — never 201. See §9.
 |---|---|---|
 | `/t/:token` links 404 | The dispatch app is not deployed; `PUBLIC_TRACKING_BASE_URL` had to be a real hostname because the schema refuses localhost | #18/#19 |
 | **No ride can settle** | Card-only since #317 and no card rail until #321: settle answers 409 `payment_instrument_missing` before reaching the provider, because no rider has a card enrolled (#17); once one has, `CardPaymentsDisabledProvider` refuses and settle answers 502 `payment_provider_error`. Rides stay `completed`, nothing is charged, and card rides settle once #321 lands; pre-#317 cash rides stay `completed` (settle refuses them with 409 `payment_method_unsupported`). | #321 |
-| **No ride reaches VID** | While the `VID_*` group is unset (every host until A1 and #328, §3), the api binds `UnconfiguredVidProvider`, which sends nothing and answers `blocked` (`vid_not_configured`). The first completed ride's delivery turns `blocked` and pauses the VID queue, logged once as `ride.vid.delivery_blocked` with `reason: "vid_not_configured"`; every later ride waits `pending` behind it. `ride.vid.queue_stalled` then repeats at error level every 15 min, and that is expected. While this row stands, every stall has this cause, since no other provider is bound. `queue_stalled` itself carries no reason: to tell a real 403 apart once `HttpVidProvider` is bound, read the `reason` of the latest `ride.vid.delivery_blocked` line. The records are kept, encrypted, and are sent in order once `HttpVidProvider` is bound. | `VID_*` set (A1, #328) |
+| **No ride reaches VID** | While the `VID_*` group is unset (every host until A1 and #328, §3), the api binds `UnconfiguredVidProvider`, which sends nothing and answers `blocked` (`vid_not_configured`). The first completed ride's delivery turns `blocked` and pauses the VID queue, logged once as `ride.vid.delivery_blocked` with `reason: "vid_not_configured"`; every later ride waits `pending` behind it. `ride.vid.queue_stalled` then repeats at error level every 15 min, and that is expected. While this row stands, every stall has this cause, since no other provider is bound. `queue_stalled` itself carries no reason. Once `HttpVidProvider` is bound, the latest `ride.vid.delivery_blocked` line still names `vid_not_configured`, because the probe's new cause changes only its `last_response`: read that with §3.2's query, and the code with §3.2's table. The records are kept, encrypted, and are sent in order once `HttpVidProvider` is bound. | `VID_*` set (A1, #328) |
 | Phone form promises an SMS pay link nothing sends | `console.payment_card_sms` ("Card — the caller pays by SMS link", LV/RU/EN) ships with #317; the link itself is #324. Harmless while the console is undeployed (row above). **Do not deploy the console before #324.** | #324 |
 | SMS reaches verified numbers only | Twilio trial | #137 |
 | Direct-to-IP requests bypass Cloudflare | §2.3 | before the pilot opens |
