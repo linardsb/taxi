@@ -804,3 +804,73 @@ describe('envSchema ERASE_ADDRESSES (#320)', () => {
     );
   });
 });
+
+describe('envSchema VID_* (#327)', () => {
+  const group = {
+    VID_BASE_URL: 'https://vid.test',
+    VID_CLIENT_ID: 'client-1',
+    VID_CLIENT_SECRET: 'secret-1',
+  };
+
+  const dev = (over: Record<string, string> = {}) => ({
+    ...base,
+    NODE_ENV: 'development',
+    JWT_SECRET: STRONG_JWT,
+    ...over,
+  });
+
+  it.each([
+    ['development', dev],
+    ['production', prod],
+  ])(
+    'refuses a partial group under %s, naming each missing key (failure)',
+    (_nodeEnv, build) => {
+      // In EVERY environment: a partial group would leave VID unbound while
+      // the operator believes it is configured.
+      const result = envSchema.safeParse(
+        build({ VID_CLIENT_ID: group.VID_CLIENT_ID }),
+      );
+
+      expect(result.success).toBe(false);
+      const vidIssues = (result.error?.issues ?? []).filter((issue) =>
+        String(issue.path[0]).startsWith('VID_'),
+      );
+      expect(vidIssues.map((issue) => issue.path[0]).sort()).toEqual([
+        'VID_BASE_URL',
+        'VID_CLIENT_SECRET',
+      ]);
+      for (const issue of vidIssues) {
+        expect(issue.message).toContain(
+          'must be set all together or not at all',
+        );
+      }
+    },
+  );
+
+  it('reads the three blank lines as unset (edge)', () => {
+    const env = envSchema.parse(
+      dev({ VID_BASE_URL: '', VID_CLIENT_ID: '', VID_CLIENT_SECRET: '' }),
+    );
+
+    expect(env.VID_BASE_URL).toBeUndefined();
+    expect(env.VID_CLIENT_ID).toBeUndefined();
+    expect(env.VID_CLIENT_SECRET).toBeUndefined();
+  });
+
+  it('parses the full group with values retained (expected)', () => {
+    const env = envSchema.parse(dev(group));
+
+    expect(env.VID_BASE_URL).toBe('https://vid.test');
+    expect(env.VID_CLIENT_ID).toBe('client-1');
+    expect(env.VID_CLIENT_SECRET).toBe('secret-1');
+  });
+
+  it.each(['http://vid.test', 'https://vid.test/', 'https://vid.test/api'])(
+    'refuses VID_BASE_URL %s, which is not a bare https origin (failure)',
+    (VID_BASE_URL) => {
+      expect(() => envSchema.parse(dev({ ...group, VID_BASE_URL }))).toThrow(
+        'VID_BASE_URL must be a bare https origin with no path or trailing slash, e.g. https://edstest.vid.gov.lv',
+      );
+    },
+  );
+});

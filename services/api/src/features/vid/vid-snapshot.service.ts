@@ -45,11 +45,13 @@ export class VidSnapshotService {
    * The next revision, allowed only once the latest one is `rejected`: VID
    * answered it 400, or its body could not be decrypted to send
    * (`body_unreadable`). After a 400 VID stored nothing. After
-   * `body_unreadable` it may hold the record: a send whose answer was lost
-   * (`attempts` above 0) can land before the key changed, and a second record
-   * cannot be withdrawn (K9, D4: VID has no correction call). So a caller
-   * (none in part 2; part 3 adds one) must rule out an earlier send of such a
-   * row before revising it. The new revision supersedes the latest and keeps
+   * `body_unreadable` it may hold the record: a send whose answer was lost can
+   * land before the key changed, and a second record cannot be withdrawn (K9,
+   * D4: VID has no correction call). `attempts` 0 means no call was ever made;
+   * above 0 proves nothing, since the stand-in probe, timeouts and 5xx answers
+   * all raise it. Only VID's EDS report «Pārskats par taksometru datu
+   * saņemšanu tiešsaistē» settles it, so a caller (none yet) must check that
+   * report before revising such a row. The new revision supersedes the latest and keeps
    * its fare and commission, the frozen record of the completion; the other
    * facts are read again, which is the repair.
    */
