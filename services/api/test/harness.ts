@@ -20,6 +20,7 @@ import type {
   RouteResult,
   SmsProvider,
   UserRole,
+  VidReportingProvider,
 } from '@taxi/shared';
 import { randomInt } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -47,9 +48,11 @@ import { DriverLicenceRepository } from '../src/features/drivers/licence/driver-
 import { MAPS_PROVIDER_SOURCE } from '../src/features/geo';
 import { PAYMENTS_PROVIDER } from '../src/features/payments';
 import { PUSH_PROVIDER } from '../src/features/push';
+import { VID_REPORTING_PROVIDER } from '../src/features/vid';
 // Deep import on purpose: the geo barrel deliberately does not export the class
 // — production code injects the token, never the implementation.
 import { StubMapsProvider } from '../src/features/geo/stub-maps.provider';
+import { FakeVid } from './fake-vid';
 
 /**
  * The KeyValueStore port, in memory. `advance()` expires a code without
@@ -460,15 +463,17 @@ export interface TestApp {
    * which phone it went to.
    */
   push: RecordingPushProvider;
+  /** VID's e-reporting API (#327); the SAME instance the app resolves — verified in `createTestApp`. */
+  vid: FakeVid;
   db: Db;
 }
 
 /**
- * The production module graph with exactly seven providers swapped: KV_STORE,
+ * The production module graph with exactly eight providers swapped: KV_STORE,
  * DISPATCH_QUEUE_STORE and DRIVER_LOCATION_STORE (between them, no ioredis
  * client is ever constructed — all are `useFactory` providers that would dial
- * Redis), SMS_PROVIDER, MAPS_PROVIDER_SOURCE, PAYMENTS_PROVIDER and
- * PUSH_PROVIDER. Guards,
+ * Redis), SMS_PROVIDER, MAPS_PROVIDER_SOURCE, PAYMENTS_PROVIDER,
+ * PUSH_PROVIDER and VID_REPORTING_PROVIDER. Guards,
  * pipes, JWT, Drizzle and the caching maps decorator are all the real wiring.
  *
  * The maps override targets the SOURCE, deliberately: `CachingMapsProvider`
@@ -546,6 +551,7 @@ export async function createTestApp(options?: {
   const queue = new InMemoryDispatchQueueStore();
   const payments = new RecordingPaymentsProvider();
   const push = new RecordingPushProvider();
+  const vid = new FakeVid();
 
   const moduleRef = await Test.createTestingModule({
     imports: [AppModule],
@@ -577,6 +583,11 @@ export async function createTestApp(options?: {
     // was sent, to whom, in which language.
     .overrideProvider(PUSH_PROVIDER)
     .useValue(push)
+    // `UnconfiguredVidProvider` answers `blocked` to everything; the delivery
+    // suite asserts on what was sent and on each VID answer. `VidModule`
+    // exports the token, which documents the swap as sanctioned.
+    .overrideProvider(VID_REPORTING_PROVIDER)
+    .useValue(vid)
     .compile();
 
   const app = moduleRef.createNestApplication();
@@ -587,7 +598,7 @@ export async function createTestApp(options?: {
   let teardownConfigured: (() => Promise<void>) | void = undefined;
 
   // Every step that can throw sits inside this `try` — `configure`, `init()`,
-  // both self-checks, the listen, and the `DRIZZLE` resolution in the returned
+  // the self-checks, the listen, and the `DRIZZLE` resolution in the returned
   // object. That absolute is about where the STATEMENTS sit, and not a claim
   // that a failing `configure` can strand nothing: one that opens something and
   // throws before returning never registers its teardown, which is the third
@@ -644,8 +655,18 @@ export async function createTestApp(options?: {
       );
     }
 
-    // LAST, after both self-checks: nothing between `init()` and here needs a
-    // port (both checks are `app.get()` calls), and a check that throws before
+    // Same again: an override that did not take leaves the always-`blocked`
+    // stub bound, so `vid.received` stays empty and every delivery assertion
+    // would test the pause path, not the one it names.
+    const resolvedVid = app.get<VidReportingProvider>(VID_REPORTING_PROVIDER);
+    if (resolvedVid !== vid) {
+      throw new Error(
+        'VID_REPORTING_PROVIDER override did not take: the app resolved a different instance than the harness records through. Any delivery assertion built on this app would be meaningless.',
+      );
+    }
+
+    // LAST, after the self-checks: nothing between `init()` and here needs a
+    // port (every check is an `app.get()` call), and a check that throws before
     // the listen never has a bound socket to release — with the listen in its
     // old place that socket alone held jest open (#194 review F1, `observed`
     // both ways). Inside the `try` since #208: the ordering is unchanged, and
@@ -662,6 +683,7 @@ export async function createTestApp(options?: {
       queue,
       payments,
       push,
+      vid,
       db: app.get<Db>(DRIZZLE),
     };
   } catch (err) {

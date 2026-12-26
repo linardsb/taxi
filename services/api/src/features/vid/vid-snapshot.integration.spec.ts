@@ -318,6 +318,7 @@ describe('VID record at completion (#327, integration)', () => {
     expect(snap.distanceMeters).toBe(ride.tripDistanceMeters);
     expect(snap.fareCents).toBe(ride.totalCents);
     expect(snap.commissionCents).toBe(ride.commissionCents);
+    expect(snap.paymentType).toBe('paymentCard');
     expect(snap.carrierRegisterNumber).toBe(carrier!.registerNumber);
     expect(snap.plate).toBe(car!.plate);
     expect(snap.startedAt.getTime()).toBe(
@@ -337,9 +338,10 @@ describe('VID record at completion (#327, integration)', () => {
 
     const body = JSON.parse(
       ctx.app.get(PersonalDataCipher).decrypt(snap.bodyEncrypted)!,
-    ) as { DriversPersonCode: string };
+    ) as { DriversPersonCode: string; PaymentType: string };
     const own = await ctx.app.get(DriverLicenceRepository).findOwn(d.id);
     expect(body.DriversPersonCode).toBe(own!.personCode);
+    expect(body.PaymentType).toBe('paymentCard');
     expect(snap.bodyEncrypted).not.toContain(own!.personCode!);
   });
 

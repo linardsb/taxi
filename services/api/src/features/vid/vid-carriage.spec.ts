@@ -66,6 +66,9 @@ describe('serializeCarriage (#327)', () => {
     ['no plate', { plate: null }, 'NumberPlate'],
     ['no distance', { distanceMeters: null }, 'Distance'],
     ['no start time', { startedAt: null }, 'StartDateTime'],
+    ['a cash ride', { paymentMethod: 'cash' }, 'PaymentType'],
+    ['a balance ride', { paymentMethod: 'balance' }, 'PaymentType'],
+    ['a corporate ride', { paymentMethod: 'corporate' }, 'PaymentType'],
   ])('refuses %s, naming that one field (failure)', (_label, patch, field) => {
     expect(serializeCarriage({ ...FACTS, ...patch })).toEqual({
       ok: false,
