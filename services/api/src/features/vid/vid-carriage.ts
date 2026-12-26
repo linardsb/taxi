@@ -1,4 +1,4 @@
-import type { BookingChannel } from '@taxi/shared';
+import type { PaymentMethodType } from '@taxi/shared';
 import { z } from 'zod';
 
 /**
@@ -12,13 +12,14 @@ import { z } from 'zod';
 export const VID_TIMEZONE = 'Europe/Riga';
 
 /**
- * Two of VID's 11 values. `phone` riders pay on the Checkout page (K5); the
- * mapping is the plan's default (#327 Q1), and a body once stored is permanent.
+ * VID's `PaymentType`, from the ride's operative `payment_method` (research
+ * doc; Linards, 26 Dec: a card ride is `paymentCard`). Only card is bookable
+ * (`BOOKABLE_PAYMENT_METHODS`); the others have no VID value here, so a ride
+ * with one is refused on `PaymentType` rather than guessed. A body once stored
+ * is permanent.
  */
-export const VID_PAYMENT_TYPE: Record<
-  BookingChannel,
-  'mobileApplication' | 'providersWebsite'
-> = { app: 'mobileApplication', phone: 'providersWebsite' };
+export const VID_PAYMENT_TYPE: Record<PaymentMethodType, 'paymentCard' | null> =
+  { card: 'paymentCard', cash: null, balance: null, corporate: null };
 
 const vidTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
 
@@ -32,7 +33,7 @@ const carriageSchema = z.object({
   Distance: z.number().min(0).max(1e9),
   ServiceFee: z.number().min(0).max(1e9),
   Commission: z.number().min(0),
-  PaymentType: z.enum(['mobileApplication', 'providersWebsite']),
+  PaymentType: z.enum(['paymentCard']),
 });
 
 export type CarriageFacts = {
@@ -44,14 +45,14 @@ export type CarriageFacts = {
   distanceMeters: number | null;
   fareCents: number;
   commissionCents: number;
-  bookingChannel: BookingChannel;
+  paymentMethod: PaymentMethodType;
 };
 
 export type CarriageResult =
   | {
       ok: true;
       body: string;
-      paymentType: (typeof VID_PAYMENT_TYPE)[BookingChannel];
+      paymentType: 'paymentCard';
       distanceSource: 'routed';
     }
   | { ok: false; fields: string[] };
@@ -79,7 +80,6 @@ export function formatVidTime(at: Date): string {
  * zod issue's message can quote the person code.
  */
 export function serializeCarriage(facts: CarriageFacts): CarriageResult {
-  const paymentType = VID_PAYMENT_TYPE[facts.bookingChannel];
   const parsed = carriageSchema.safeParse({
     CarriersTaxpayerCode: facts.carrierRegisterNumber,
     DriversPersonCode: facts.personCode,
@@ -90,7 +90,7 @@ export function serializeCarriage(facts: CarriageFacts): CarriageResult {
       facts.distanceMeters === null ? null : facts.distanceMeters / 1000,
     ServiceFee: facts.fareCents / 100,
     Commission: facts.commissionCents / 100,
-    PaymentType: paymentType,
+    PaymentType: VID_PAYMENT_TYPE[facts.paymentMethod],
   });
   if (!parsed.success)
     return {
@@ -100,7 +100,7 @@ export function serializeCarriage(facts: CarriageFacts): CarriageResult {
   return {
     ok: true,
     body: JSON.stringify(parsed.data),
-    paymentType,
+    paymentType: parsed.data.PaymentType,
     distanceSource: 'routed',
   };
 }

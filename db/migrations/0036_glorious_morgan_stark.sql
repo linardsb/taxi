@@ -1,0 +1,1 @@
+CREATE INDEX "vid_deliveries_undelivered_ix" ON "vid_deliveries" USING btree ("created_at") WHERE "vid_deliveries"."status" IN ('pending', 'blocked');
