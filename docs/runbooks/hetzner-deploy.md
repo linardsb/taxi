@@ -311,11 +311,16 @@ no code, `driver.licence.person_code_unreadable` is logged at error level on
 each such read, and `hasPersonCode` in the admin API still says `true`, because
 it means "stored", not "readable". A ride that driver completes still
 completes, but writes no VID record (`ride.vid.snapshot_refused`), and a VID
-body stored under the old key cannot be read to send.
+body stored under the old key cannot be read to send. Such a body's delivery
+turns `blocked` (`body_unreadable`), and a `blocked` row pauses the whole VID
+queue, new rides included, with `ride.vid.queue_stalled` logged every 15 min.
+Nothing in the api clears that row: only putting the old key back lets the
+queue resume.
 
 **Recovery.** If the old key exists anywhere, put it back. If not, generate a
 new one, then re-enter the code of every driver through
-`PATCH /admin/drivers/:id`. The old history stays unreadable.
+`PATCH /admin/drivers/:id`. The old history stays unreadable, and VID
+records still waiting to be sent under the old key keep the queue paused.
 
 **Changing it on purpose.** The api reads one key at a time, so a change has
 the same effect as a loss for the values already stored. Keep the old key for
