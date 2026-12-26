@@ -178,6 +178,29 @@ describe('schema constraints', () => {
     expect(result.rows[0]!.indexdef).toMatch(/\(driver_id, sent_at\)/);
   });
 
+  it('ride_offers has the composite index a carrier trip history reads by (#323, edge)', async () => {
+    const db = getTestDb();
+    const result = await db.execute<{ indexdef: string }>(
+      sql`SELECT indexdef FROM pg_indexes
+          WHERE tablename = 'ride_offers' AND indexname = 'ride_offers_carrier_sent_idx'`,
+    );
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]!.indexdef).toMatch(/\(carrier_id, sent_at\)/);
+  });
+
+  it('ride_offers.carrier_id is nullable with no default — no backfill (#323, edge)', async () => {
+    const db = getTestDb();
+    const result = await db.execute<{
+      is_nullable: string;
+      column_default: string | null;
+    }>(
+      sql`SELECT is_nullable, column_default FROM information_schema.columns
+          WHERE table_schema = 'public' AND table_name = 'ride_offers'
+            AND column_name = 'carrier_id'`,
+    );
+    expect(result.rows).toEqual([{ is_nullable: 'YES', column_default: null }]);
+  });
+
   it('the seed produced exactly one Rīga tariff per ride category (expected)', async () => {
     const db = getTestDb();
     const rows = await db
