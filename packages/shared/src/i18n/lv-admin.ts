@@ -116,7 +116,7 @@ export const lvAdmin = {
   'carrier.drivers.saved':
     'Šoferis pievienots. Tas gaida administratora apstiprinājumu.',
   'carrier.drivers.invalid':
-    'Aizpildiet visus laukus. Tālrunis jāraksta ar valsts kodu, piemēram, +37120000000.',
+    'Pārbaudiet iezīmētos laukus. Visi lauki ir obligāti. Tālrunis: Latvijas mobilā numura 8 cipari vai numurs ar valsts kodu, piemēram, +37120000000.',
   'carrier.drivers.field_name': 'Vārds un uzvārds',
   'carrier.drivers.field_phone': 'Tālrunis',
   'carrier.drivers.field_register': 'Taksometra vadītāja reģistra numurs',

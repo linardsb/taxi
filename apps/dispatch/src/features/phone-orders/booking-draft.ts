@@ -150,6 +150,8 @@ export function expireStalePoints(
  * schema is `otpRequestSchema`'s too, and widening what the auth path accepts
  * is a change to who can request an OTP, not a console convenience.
  *
+ * The carrier portal's Add driver form reads its phone through this too (#323).
+ *
  * Three spellings a dispatcher actually types, and nothing more:
  * `+371 29 999 000` (grouped), `0037129999000` (international prefix) and
  * `29999000` (a bare Latvian mobile — 8 digits from 2, per `phoneSchema`'s own

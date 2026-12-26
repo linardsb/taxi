@@ -110,6 +110,7 @@ export function CarrierDrivers({
   return (
     <section style={{ display: 'grid', gap: 'var(--spacing-md)' }}>
       <h2
+        id="carrier-drivers-title"
         ref={heading}
         tabIndex={-1}
         style={{ margin: 0, fontSize: 'var(--font-size-lg)' }}
@@ -183,12 +184,11 @@ export function CarrierDrivers({
       {current !== null &&
         'drivers' in current &&
         current.drivers.length > 0 && (
-          <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-            <caption
-              style={{ textAlign: 'left', paddingBottom: 'var(--spacing-sm)' }}
-            >
-              {t('carrier.drivers.title')}
-            </caption>
+          // Named by the heading above, not a caption that would repeat it.
+          <table
+            aria-labelledby="carrier-drivers-title"
+            style={{ borderCollapse: 'collapse', width: '100%' }}
+          >
             <thead>
               <tr>
                 <th scope="col" style={cellStyle}>

@@ -180,6 +180,12 @@ describe('CarrierDrivers', () => {
         lv(APPROVAL_REASON_LABEL_KEYS.reject_requirements_not_met),
       ),
     ).toBeInTheDocument();
+
+    // The table takes its name from the heading; no caption repeats it, so a
+    // screen reader reads «Šoferi» once as a heading.
+    const table = screen.getByRole('table', { name: lv('carrier.drivers.title') });
+    expect(table.querySelector('caption')).toBeNull();
+    expect(screen.getAllByText(lv('carrier.drivers.title'))).toHaveLength(1);
   });
 
   it('T20: shows an alert on a 500 and the retry button fetches again (failure)', async () => {
@@ -245,13 +251,18 @@ describe('CarrierDrivers', () => {
     expect(screen.queryByRole('form')).toBeNull();
   });
 
-  it('T25: accepts a phone typed with spaces and sends it as E.164 (edge)', async () => {
+  it.each([
+    ['grouped with spaces', '+371 2000 0003'],
+    ['grouped with dashes', '+371-2000-0003'],
+    ['with a 00 prefix', '0037120000003'],
+    ['as a bare Latvian mobile', '20000003'],
+  ])('T25: accepts a phone typed %s and sends it as E.164 (edge)', async (_label, phone) => {
     serve([[], [added]], [async () => answer(201, added)]);
 
     render(<CarrierDrivers onSignOut={onSignOut} />);
     await screen.findByText(lv('carrier.drivers.empty'));
     fireEvent.click(addButton());
-    fill({ ...typed, phone: '+371 2000 0003' });
+    fill({ ...typed, phone });
     fireEvent.click(screen.getByRole('button', { name: lv('carrier.drivers.save') }));
 
     expect(
@@ -260,6 +271,24 @@ describe('CarrierDrivers', () => {
     expect(screen.queryByText(lv('carrier.drivers.invalid'))).toBeNull();
     expect(callsOf('POST')).toHaveLength(1);
     expect(JSON.parse(String(callsOf('POST')[0]![1]!.body))).toEqual(typed);
+  });
+
+  it('T26: refuses a phone with no country code that is not a Latvian mobile, marking only the phone (failure)', async () => {
+    serve([[]]);
+
+    render(<CarrierDrivers onSignOut={onSignOut} />);
+    await screen.findByText(lv('carrier.drivers.empty'));
+    fireEvent.click(addButton());
+    fill({ ...typed, phone: '6700 0003' });
+    fireEvent.click(screen.getByRole('button', { name: lv('carrier.drivers.save') }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      lv('carrier.drivers.invalid'),
+    );
+    expect(field('carrier.drivers.field_phone')).toHaveAttribute('aria-invalid', 'true');
+    expect(field('carrier.drivers.field_name')).toHaveAttribute('aria-invalid', 'false');
+    expect(callsOf('POST')).toHaveLength(0);
+    expectTyped({ ...typed, phone: '6700 0003' });
   });
 
   it('T23: keeps what was typed on phone_taken and offline, and keeps the session (failure)', async () => {

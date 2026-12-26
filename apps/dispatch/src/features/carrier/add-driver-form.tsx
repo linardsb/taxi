@@ -15,6 +15,7 @@ import {
   adminErrorKey,
   adminFetch,
 } from '@/features/admin-shell';
+import { normalizePhone } from '@/features/phone-orders';
 import { buttonStyle } from './styles';
 
 const t = (key: MessageKey) => formatMessage('lv', key);
@@ -37,7 +38,7 @@ const FIELDS: ReadonlyArray<{
     name: 'phone',
     label: 'carrier.drivers.field_phone',
     type: 'tel',
-    // E.164 is at most 16 characters; room for the spaces of a grouped number.
+    // E.164 is at most 16 characters; room for spaces, dashes or a 00 prefix.
     maxLength: 20,
   },
   {
@@ -83,11 +84,11 @@ export function AddDriverForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    // A phone is usually typed grouped (`+371 2000 0004`); the schema takes
-    // E.164 only, so the spaces go before it reads the value.
+    // Read as the console reads a caller's phone: grouped, `00`-prefixed or a
+    // bare Latvian mobile becomes E.164, which is all the schema takes.
     const parsed = carrierDriverCreateSchema.safeParse({
       ...values,
-      phone: values.phone.replace(/\s/g, ''),
+      phone: normalizePhone(values.phone),
     });
     if (!parsed.success) {
       setInvalid(new Set(parsed.error.issues.map((i) => i.path[0] as Field)));

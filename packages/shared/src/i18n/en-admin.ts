@@ -108,7 +108,7 @@ export const enAdmin = {
   'carrier.drivers.saved':
     'Driver added. It is waiting for an admin to approve it.',
   'carrier.drivers.invalid':
-    'Fill in every field. Write the phone with its country code, for example +37120000000.',
+    'Check the marked fields. Every field is required. Phone: the 8 digits of a Latvian mobile number, or a number with its country code, for example +37120000000.',
   'carrier.drivers.field_name': 'Full name',
   'carrier.drivers.field_phone': 'Phone',
   'carrier.drivers.field_register': 'Taxi driver register number',
