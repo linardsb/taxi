@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { users, type Db } from '@taxi/db';
+import { erasureRequests, users, type Db } from '@taxi/db';
 import {
   LANGUAGES,
   readDisplayName,
@@ -109,5 +109,18 @@ export class AuthRepository {
       )
       .returning();
     return row ? toUser(row) : undefined;
+  }
+
+  /**
+   * Whether the rider was erased (#320): `AuthTokenService.verify` refuses
+   * the rider's tokens from then on. One primary-key read.
+   */
+  async isErased(userId: string): Promise<boolean> {
+    const [row] = await this.db
+      .select({ userId: erasureRequests.userId })
+      .from(erasureRequests)
+      .where(eq(erasureRequests.userId, userId))
+      .limit(1);
+    return row !== undefined;
   }
 }

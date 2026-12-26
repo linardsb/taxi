@@ -779,3 +779,28 @@ describe('envSchema PERSONAL_DATA_KEY (#319)', () => {
     ).toBe(key);
   });
 });
+
+describe('envSchema ERASE_ADDRESSES (#320)', () => {
+  const dev = (over: Record<string, string> = {}) => ({
+    ...base,
+    NODE_ENV: 'development',
+    JWT_SECRET: STRONG_JWT,
+    ...over,
+  });
+
+  it("reads 'false' as false (expected)", () => {
+    expect(
+      envSchema.parse(dev({ ERASE_ADDRESSES: 'false' })).ERASE_ADDRESSES,
+    ).toBe(false);
+  });
+
+  it('defaults to true when unset (edge)', () => {
+    expect(envSchema.parse(dev()).ERASE_ADDRESSES).toBe(true);
+  });
+
+  it("refuses 'yes' rather than guess (failure)", () => {
+    expect(envSchema.safeParse(dev({ ERASE_ADDRESSES: 'yes' })).success).toBe(
+      false,
+    );
+  });
+});

@@ -17,3 +17,4 @@ export * from './ledger';
 export * from './dispatch-audit';
 export * from './customers';
 export * from './staff-access-log';
+export * from './erasure-requests';

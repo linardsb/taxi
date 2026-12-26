@@ -232,6 +232,20 @@
       "when": 1798220254036,
       "tag": "0032_useful_blue_shield",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798284487315,
+      "tag": "0033_fresh_sentinel",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798284489701,
+      "tag": "0034_rides_request_guard",
+      "breakpoints": true
     }
   ]
 }

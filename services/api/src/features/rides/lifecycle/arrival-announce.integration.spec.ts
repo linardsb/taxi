@@ -10,7 +10,7 @@ import {
   type RideAnnounceRequestedEvent,
   type RideOfferEvent,
 } from '@taxi/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Socket } from 'socket.io-client';
@@ -25,6 +25,7 @@ import {
   type TestApp,
 } from '../../../../test/harness';
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
+import type { DbTx } from '../../../common/db/db.module';
 import { AuthTokenService } from '../../auth';
 import { DispatchService } from '../../dispatch';
 
@@ -427,18 +428,28 @@ describe('arrival-announce protocol (integration, #259)', () => {
     // A legacy row whose request predates the current schema. Cancelled in
     // the same write so no sweeper can pick it up while it is malformed, and
     // restored after, because spec files share one database.
-    await ctx.db
-      .update(rides)
-      .set({ request: {}, status: 'cancelled_by_system' })
-      .where(eq(rides.id, ride.id));
+    // The guard (#320, migration 0034) otherwise refuses a request write.
+    const asErasure = (write: (tx: DbTx) => Promise<unknown>) =>
+      ctx.db.transaction(async (tx) => {
+        await tx.execute(sql`select set_config('taxi.erasure', 'on', true)`);
+        await write(tx);
+      });
+    await asErasure((tx) =>
+      tx
+        .update(rides)
+        .set({ request: {}, status: 'cancelled_by_system' })
+        .where(eq(rides.id, ride.id)),
+    );
     try {
       const res = await announce(ride.id, stranger.auth).expect(404);
       expect(res.body).toMatchObject({ message: 'ride_not_found' });
     } finally {
-      await ctx.db
-        .update(rides)
-        .set({ request: ride.request })
-        .where(eq(rides.id, ride.id));
+      await asErasure((tx) =>
+        tx
+          .update(rides)
+          .set({ request: ride.request })
+          .where(eq(rides.id, ride.id)),
+      );
     }
   });
 

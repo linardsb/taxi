@@ -49,9 +49,15 @@ export const PROTECTED_TABLES = [
   },
 ] as const;
 
-/** Mutable for lifecycle (AP1) or correction, but DELETE and TRUNCATE raise. */
+/**
+ * Mutable for lifecycle (AP1) or correction, but DELETE and TRUNCATE raise,
+ * and `rides.request` changes only inside an erasure (#320, migration 0034).
+ */
 export const DELETE_BLOCKED_TABLES = [
-  { table: 'rides', triggers: ['rides_no_delete', 'rides_no_truncate'] },
+  {
+    table: 'rides',
+    triggers: ['rides_no_delete', 'rides_no_truncate', 'rides_request_guard'],
+  },
   {
     table: 'carriers',
     triggers: [
