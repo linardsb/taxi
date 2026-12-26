@@ -2,7 +2,6 @@ import { Inject, Injectable } from '@nestjs/common';
 import { drivers, rides, users, vehicles, type Db } from '@taxi/db';
 import {
   ACTIVE_DRIVER_RIDE_STATUSES,
-  canRequestReview,
   type DriverApprovalNotice,
   type DriverProfile,
   type DriverProfileUpdate,
@@ -12,7 +11,7 @@ import {
 } from '@taxi/shared';
 import { and, eq, inArray, notExists, sql } from 'drizzle-orm';
 import { DRIZZLE, type DbTx } from '../../common/db/db.module';
-import { driverNotice, listDriverDecisions } from '../approval-decisions';
+import { driverApprovalNotice } from '../approval-decisions';
 import {
   eligibilityColumns,
   gapsOf,
@@ -253,11 +252,7 @@ export class DriversRepository {
     userId,
     approvalStatus,
   }: DriverProfile): Promise<DriverApprovalNotice | null> {
-    if (!canRequestReview(approvalStatus)) return null;
-    return driverNotice(
-      approvalStatus,
-      await listDriverDecisions(this.db, userId),
-    );
+    return driverApprovalNotice(this.db, userId, approvalStatus);
   }
 
   /** Follow-up read for go-online's message ONLY — the UPDATE above decides. */

@@ -43,15 +43,17 @@ export const drivers = pgTable(
     isFemale: boolean('is_female'),
     /**
      * The licensed carrier the driver works for (#319, K3; was the unused
-     * `fleet_id`). Written only by the admin (`PATCH /admin/drivers/:id`);
-     * null until one is linked.
+     * `fleet_id`). Updated only by the admin (`PATCH /admin/drivers/:id`);
+     * also set on INSERT by the carrier portal's `addDriver` to the adding
+     * carrier (#323). Null until one is linked.
      */
     carrierId: uuid('carrier_id').references(() => carriers.id),
     /**
-     * The driver's licence data (#319, K3), admin-written like `carrierId`. An
-     * UPDATE that changes one of these four or `carrierId` copies the previous
-     * five into `driver_licence_versions` (migration 0023); a new licence column
-     * must be added to that trigger by name.
+     * The driver's licence data (#319, K3), written like `carrierId`: updated
+     * by the admin, set on INSERT by the carrier portal (`carrier_attestation`,
+     * #323). An UPDATE that changes one of these four or `carrierId` copies the
+     * previous five into `driver_licence_versions` (migration 0023); a new
+     * licence column must be added to that trigger by name.
      */
     taxiRegisterNumber: text('taxi_register_number'),
     /**

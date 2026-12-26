@@ -33,11 +33,23 @@ export type DecideResult =
  * THE one owner of how an admin's licence entry is verified (#319). Until the
  * lawyer answers B1, an admin's entry is `admin_document_check`. Never read
  * from a request body; an ATD lookup becomes a second writer, not a reshape.
+ * `carrierLicence` below is the other writer's.
  */
 export function adminLicence<T extends object>(
   entry: T,
 ): T & Pick<Licence, 'verifiedBy'> {
   return { ...entry, verifiedBy: 'admin_document_check' };
+}
+
+/**
+ * THE one owner of how a carrier's licence entry is verified (#323): the
+ * carrier attests to the driver it adds, `carrier_attestation`. Never read
+ * from a request body.
+ */
+export function carrierLicence<T extends object>(
+  entry: T,
+): T & Pick<Licence, 'verifiedBy'> {
+  return { ...entry, verifiedBy: 'carrier_attestation' };
 }
 
 /** Carriers' register number is unique (`carriers_register_number_uix`). */

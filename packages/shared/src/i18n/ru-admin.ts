@@ -72,6 +72,8 @@ export const ruAdmin = {
   'admin.error.no_licensed_vehicle':
     'У водителя нет действующего автомобиля с действительной лицензионной карточкой',
   'admin.error.offline': 'Нет подключения к интернету. Попробуйте ещё раз.',
+  'admin.error.phone_taken':
+    'Этот номер телефона уже зарегистрирован. Чтобы привязать существующего водителя, свяжитесь с администратором.',
   'admin.decision.title_approve': 'Одобрить водителя {name}',
   'admin.decision.title_reject': 'Отклонить водителя {name}',
   'admin.decision.title_suspend': 'Приостановить водителя {name}',
@@ -97,6 +99,25 @@ export const ruAdmin = {
   'admin.history.decision_review_requested': 'Запрошен пересмотр',
   'admin.error.generic': 'Что-то пошло не так. Попробуйте ещё раз.',
   'carrier.title': 'Sakta Cab — портал перевозчика',
-  'carrier.empty': 'Здесь будут ваши водители, автомобили и поездки.',
+  'carrier.drivers.title': 'Водители',
+  'carrier.drivers.add': 'Добавить водителя',
+  'carrier.drivers.cancel': 'Отмена',
+  'carrier.drivers.save': 'Сохранить',
+  'carrier.drivers.empty': 'У вас пока нет водителей.',
+  'carrier.drivers.load_failed': 'Не удалось загрузить водителей',
+  'carrier.drivers.saved':
+    'Водитель добавлен. Он ждёт одобрения администратора.',
+  'carrier.drivers.invalid':
+    'Заполните все поля. Телефон пишите с кодом страны, например +37120000000.',
+  'carrier.drivers.field_name': 'Имя и фамилия',
+  'carrier.drivers.field_phone': 'Телефон',
+  'carrier.drivers.field_register': 'Номер в реестре водителей такси',
+  'carrier.drivers.field_document': 'Ссылка на документ',
+  'carrier.drivers.col_name': 'Имя',
+  'carrier.drivers.col_phone': 'Телефон',
+  'carrier.drivers.col_register': 'Номер в реестре',
+  'carrier.drivers.col_status': 'Статус',
+  'carrier.drivers.col_reason': 'Причина',
+  'carrier.drivers.no_name': 'Без имени',
   'carrier.error': 'Не удалось загрузить данные перевозчика',
 } as const satisfies Record<keyof typeof lvAdmin, string>;
