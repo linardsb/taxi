@@ -521,6 +521,16 @@ describe('ride_offers guard matrix', () => {
       upd(`status = 'expired', decline_reason = 'decline_too_far'`),
     ],
     ['expires_at change on a pending row', [], upd(`expires_at = now()`)],
+    // Rides a legal move: a carrier_id change alone would also be pending →
+    // pending, refused by the status check whatever the frozen set holds.
+    // NULL (the fixture offer's) → the fixture carrier, a real change (#323).
+    [
+      'carrier_id change on a pending → expired move',
+      [],
+      upd(
+        `status = 'expired', carrier_id = (SELECT id FROM carriers WHERE register_number = '31900000001')`,
+      ),
+    ],
   ])('refuses %s (failure)', async (_label, setup, attempt) => {
     expectRefused(await rawAttempt(attempt, offer(), setup));
   });

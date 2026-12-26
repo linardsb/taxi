@@ -178,6 +178,16 @@ describe('schema constraints', () => {
     expect(result.rows[0]!.indexdef).toMatch(/\(driver_id, sent_at\)/);
   });
 
+  it('ride_offers has the composite index a carrier trip history reads by (#323, edge)', async () => {
+    const db = getTestDb();
+    const result = await db.execute<{ indexdef: string }>(
+      sql`SELECT indexdef FROM pg_indexes
+          WHERE tablename = 'ride_offers' AND indexname = 'ride_offers_carrier_sent_idx'`,
+    );
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]!.indexdef).toMatch(/\(carrier_id, sent_at\)/);
+  });
+
   it('the seed produced exactly one Rīga tariff per ride category (expected)', async () => {
     const db = getTestDb();
     const rows = await db

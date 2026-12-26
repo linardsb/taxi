@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { dispatchAuditLog, rideOffers, type Db } from '@taxi/db';
+import { dispatchAuditLog, drivers, rideOffers, type Db } from '@taxi/db';
 import {
   rideAssignmentSchema,
   type AssignmentSource,
@@ -76,6 +76,8 @@ export class DispatchRepository {
    * The jsonb columns store WIRE shapes per the table comment, so the dates
    * inside them are serialized to ISO before insert. The `sent_at`/`expires_at`
    * COLUMNS stay real timestamps — Postgres compares them against `now()`.
+   * `carrier_id` is the driver's carrier as committed when this INSERT runs
+   * (#323); no other code writes it.
    */
   async insertOffer(offer: RideOffer, tx?: DbTx): Promise<void> {
     await (tx ?? this.db).insert(rideOffers).values({
@@ -92,6 +94,9 @@ export class DispatchRepository {
       quote: offer.quote,
       split: offer.split,
       queuePosition: offer.queuePosition ?? null,
+      carrierId: sql<
+        string | null
+      >`(select ${drivers.carrierId} from ${drivers} where ${drivers.userId} = ${offer.driverId})`,
     });
   }
 
