@@ -311,16 +311,19 @@ no code, `driver.licence.person_code_unreadable` is logged at error level on
 each such read, and `hasPersonCode` in the admin API still says `true`, because
 it means "stored", not "readable". A ride that driver completes still
 completes, but writes no VID record (`ride.vid.snapshot_refused`), and a VID
-body stored under the old key cannot be read to send. Such a body's delivery
-turns `blocked` (`body_unreadable`), and a `blocked` row pauses the whole VID
-queue, new rides included, with `ride.vid.queue_stalled` logged every 15 min.
-Nothing in the api clears that row: only putting the old key back lets the
-queue resume.
+body stored under the old key cannot be read to send. Such a body is never
+sent: its delivery turns `rejected` (`body_unreadable`), with
+`ride.vid.delivery_rejected` logged at error level, and the rides queued behind
+it are still sent. Those rides count as missing from VID in reconciliation
+until a new revision of each is written, and nothing calls `revise` yet (see
+§9).
 
 **Recovery.** If the old key exists anywhere, put it back. If not, generate a
 new one, then re-enter the code of every driver through
-`PATCH /admin/drivers/:id`. The old history stays unreadable, and VID
-records still waiting to be sent under the old key keep the queue paused.
+`PATCH /admin/drivers/:id`. The old history stays unreadable. Rides completed
+after the code is re-entered are reported as usual; those already `rejected`
+(`body_unreadable`) stay missing from VID until a new revision of each is
+written.
 
 **Changing it on purpose.** The api reads one key at a time, so a change has
 the same effect as a loss for the values already stored. Keep the old key for
@@ -1412,6 +1415,7 @@ once one has — never 201. See §9.
 |---|---|---|
 | `/t/:token` links 404 | The dispatch app is not deployed; `PUBLIC_TRACKING_BASE_URL` had to be a real hostname because the schema refuses localhost | #18/#19 |
 | **No ride can settle** | Card-only since #317 and no card rail until #321: settle answers 409 `payment_instrument_missing` before reaching the provider, because no rider has a card enrolled (#17); once one has, `CardPaymentsDisabledProvider` refuses and settle answers 502 `payment_provider_error`. Rides stay `completed`, nothing is charged, and card rides settle once #321 lands; pre-#317 cash rides stay `completed` (settle refuses them with 409 `payment_method_unsupported`). | #321 |
+| **No ride reaches VID** | VID's HTTP adapter is part 3 of #327. Until then every environment binds `UnconfiguredVidProvider`, which sends nothing and answers `blocked` (`vid_not_configured`). The first completed ride's delivery turns `blocked` and pauses the VID queue, logged once as `ride.vid.delivery_blocked` with `reason: "vid_not_configured"`; every later ride waits `pending` behind it. `ride.vid.queue_stalled` then repeats at error level every 15 min, and that is expected. While this row stands, every stall has this cause, since no other provider is bound. `queue_stalled` itself carries no reason: to tell a real 403 apart once part 3 lands, read the `reason` of the latest `ride.vid.delivery_blocked` line. The records are kept, encrypted, and are sent in order once the adapter is bound. | #327 part 3 |
 | Phone form promises an SMS pay link nothing sends | `console.payment_card_sms` ("Card — the caller pays by SMS link", LV/RU/EN) ships with #317; the link itself is #324. Harmless while the console is undeployed (row above). **Do not deploy the console before #324.** | #324 |
 | SMS reaches verified numbers only | Twilio trial | #137 |
 | Direct-to-IP requests bypass Cloudflare | §2.3 | before the pilot opens |

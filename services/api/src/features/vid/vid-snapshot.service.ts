@@ -42,8 +42,10 @@ export class VidSnapshotService {
   }
 
   /**
-   * The next revision, allowed only once VID has answered the latest one 400
-   * (K9, D4: VID has no correction call). It supersedes that revision and
+   * The next revision, allowed only once the latest one is `rejected`: VID
+   * answered it 400, or its body could not be decrypted to send. Either way
+   * VID holds nothing for it (K9, D4: VID has no correction call). It
+   * supersedes that revision and
    * keeps its fare and commission, the frozen record of the completion; the
    * other facts are read again, which is the repair. No caller in part 2.
    */

@@ -71,8 +71,9 @@ export class VidSnapshotRepository {
   }
 
   /**
-   * The ride's latest revision with its delivery's status, the delivery row
-   * locked so two revisions cannot both pass the `rejected` check.
+   * The ride's latest revision with its delivery's status. Two `revise` calls
+   * running at once can both read `rejected`; the unique `(ride_id, revision)`
+   * index refuses the second insert.
    */
   async latestForRevise(tx: DbTx, rideId: string) {
     const [row] = await tx
@@ -87,8 +88,7 @@ export class VidSnapshotRepository {
       .innerJoin(vidDeliveries, eq(vidDeliveries.snapshotId, rideSnapshots.id))
       .where(eq(rideSnapshots.rideId, rideId))
       .orderBy(desc(rideSnapshots.revision))
-      .limit(1)
-      .for('update', { of: vidDeliveries });
+      .limit(1);
     return row;
   }
 }

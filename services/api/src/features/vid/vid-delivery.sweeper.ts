@@ -32,6 +32,9 @@ import {
  * the same sweep once VID answers it. A `retryable` answer leaves the row as
  * it was and ends the sweep; `findDue` backs it off from `updated_at`.
  *
+ * A body that cannot be decrypted is never sent: the row turns `rejected`
+ * (`body_unreadable`) with no provider call, and the rows behind it still go.
+ *
  * `attempts` counts calls to the provider. A 409 (`duplicate`) after an
  * earlier call means VID kept a send whose answer was lost: `delivered`. On
  * the first call it stays `duplicate`, the case the research doc says to flag.
@@ -106,10 +109,12 @@ export class VidDeliverySweeper implements OnModuleInit, OnModuleDestroy {
   /** Sends one row and stores the answer; `false` ends this sweep. */
   private async send(row: VidDeliveryRow): Promise<boolean> {
     const body = this.cipher.decrypt(row.bodyEncrypted);
-    // An unreadable body is a key problem, true of every row: pause.
+    // An unreadable body (written under a lost or changed key) can never be
+    // sent: a dead letter, like a 400. VID holds nothing for it, so `revise`
+    // may write the next revision; the rows behind it still go.
     const result: VidReportResult =
       body === null
-        ? { kind: 'blocked', reason: 'body_unreadable' }
+        ? { kind: 'rejected', reason: 'body_unreadable' }
         : await this.provider.report({
             rideId: row.rideId,
             credentialRef: row.credentialRef,

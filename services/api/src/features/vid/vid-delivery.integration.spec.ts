@@ -136,10 +136,13 @@ describe('VID delivery sweeper (#327, integration)', () => {
   });
 
   // Earlier spec files leave `pending` rows that would otherwise be sent, or
-  // a refused row that would pause the queue. Serial files (`maxWorkers: 1`).
+  // a blocked row that would pause the queue. Serial files (`maxWorkers: 1`).
+  // The tick on the empty queue clears the sweeper's in-memory stall-alert
+  // time, so no case inherits an earlier one's.
   beforeEach(async () => {
     ctx.vid.reset();
     await ctx.db.delete(vidDeliveries);
+    await sweeper.tick(Date.now());
   });
 
   afterEach(async () => {
@@ -445,7 +448,6 @@ describe('VID delivery sweeper (#327, integration)', () => {
     expect(stalled).toHaveLength(1);
     expect(stalled[0]!.ageSeconds).toBeGreaterThanOrEqual(900);
     expect(stalled[0]!.oldestDeliveryId).toBe(rowA.id);
-    expect(eventsSince(mark, 'ride.vid.delivery_blocked')).toHaveLength(1);
   }, 60_000);
 
   it('resumes in the same sweep once VID answers the probe (expected)', async () => {
@@ -526,7 +528,7 @@ describe('VID delivery sweeper (#327, integration)', () => {
     expect(ctx.vid.received).toHaveLength(7);
   }, 120_000);
 
-  it('blocks a row whose body cannot be decrypted, sending nothing (failure)', async () => {
+  it('dead-letters a row whose body cannot be decrypted and still delivers the rides behind it (failure)', async () => {
     const rideId = await completedRide('VIDTOOLONG901');
     // A refused snapshot writes nothing: insert a record whose body is not this key's.
     expect(await snapshotsOf(rideId)).toHaveLength(0);
@@ -549,12 +551,22 @@ describe('VID delivery sweeper (#327, integration)', () => {
       })
       .returning({ id: rideSnapshots.id });
     await ctx.db.insert(vidDeliveries).values({ snapshotId: snap!.id });
+    // Completed after it, so its row is younger and queued behind the bad one.
+    const good = await completedRide();
+    const mark = logs.length;
 
     await sweeper.tick(Date.now());
 
     const delivery = await deliveryOf(rideId);
-    expect(delivery.status).toBe('blocked');
+    expect(delivery.status).toBe('rejected');
     expect(delivery.lastResponse).toBe('body_unreadable');
-    expect(ctx.vid.received).toHaveLength(0);
-  });
+    expect(delivery.attempts).toBe(0);
+    expect(
+      eventsSince(mark, 'ride.vid.delivery_rejected', 'error').map(
+        (e) => e.deliveryId,
+      ),
+    ).toEqual([delivery.id]);
+    expect((await deliveryOf(good)).status).toBe('delivered');
+    expect(ctx.vid.received.map((r) => r.rideId)).toEqual([good]);
+  }, 60_000);
 });
