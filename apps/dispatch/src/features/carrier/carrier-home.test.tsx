@@ -76,15 +76,20 @@ describe('CarrierHome', () => {
   });
 
   it("renders the carrier's legal name and the empty state; sign-out clears the session (expected)", async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(answer(200, carrier));
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(answer(200, carrier))
+      .mockResolvedValueOnce(answer(200, []));
 
     render(<CarrierHome />);
 
     expect(
       await screen.findByRole('heading', { level: 1 }),
     ).toHaveTextContent(carrier.legalName);
-    expect(screen.getByText(lv('carrier.empty'))).toBeInTheDocument();
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(await screen.findByText(lv('carrier.drivers.empty'))).toBeInTheDocument();
+    expect(String(vi.mocked(fetch).mock.calls[1]![0])).toContain('/carrier/drivers');
+    // The drivers list keeps an always-present `role="status"` live region for
+    // its saved message, so "loading is gone" is asserted on the loading text.
+    expect(screen.queryByText(lv('console.loading'))).toBeNull();
 
     const signOut = screen.getByRole('button', { name: lv('admin.nav.logout') });
     expect(signOut).toHaveStyle({ minHeight: '44px' });

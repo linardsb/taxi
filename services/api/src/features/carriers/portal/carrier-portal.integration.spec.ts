@@ -9,14 +9,24 @@ import {
   PATH_METADATA,
 } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer, Reflector } from '@nestjs/core';
-import { carrierUsers, users } from '@taxi/db';
-import { carrierSchema, type Carrier, type UserRole } from '@taxi/shared';
+import { carrierUsers, drivers, users, type Db } from '@taxi/db';
+import {
+  adminDriverDetailSchema,
+  authSessionSchema,
+  carrierDriverSchema,
+  carrierSchema,
+  vehicleSchema,
+  type Carrier,
+  type CarrierDriver,
+  type UserRole,
+} from '@taxi/shared';
 import { eq } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import {
   createTestApp,
   insertUser,
+  licenceDriver,
   phoneFor,
   type TestApp,
 } from '../../../../test/harness';
@@ -33,6 +43,50 @@ const regNo = () => randomUUID().replace(/-/g, '').slice(0, 11);
 
 const messageOf = (res: request.Response) =>
   (res.body as { message: string }).message;
+
+/** A valid `POST /carrier/drivers` body for `phone`. */
+const driverBody = (phone: string) => ({
+  displayName: 'Jānis Bērziņš',
+  phone,
+  registerNumber: `TR-${regNo()}`,
+  documentRef: 'scan-driver.pdf',
+});
+
+/** The `drivers` row of `userId`, or undefined. */
+const driverRowOf = async (db: Db, userId: string) =>
+  (await db.select().from(drivers).where(eq(drivers.userId, userId)))[0];
+
+/** `POST /carrier/drivers` as `auth`, expecting 201; the parsed answer. */
+const addDriver = async (
+  http: ReturnType<typeof request>,
+  auth: string,
+  phone: string,
+): Promise<CarrierDriver> =>
+  carrierDriverSchema.parse(
+    (
+      await http
+        .post('/carrier/drivers')
+        .set('authorization', auth)
+        .send(driverBody(phone))
+        .expect(201)
+    ).body,
+  );
+
+const listDrivers = async (
+  http: ReturnType<typeof request>,
+  auth: string,
+  query = '',
+): Promise<CarrierDriver[]> =>
+  carrierDriverSchema
+    .array()
+    .parse(
+      (
+        await http
+          .get(`/carrier/drivers${query}`)
+          .set('authorization', auth)
+          .expect(200)
+      ).body,
+    );
 
 type Route = {
   key: string;
@@ -122,8 +176,10 @@ const ANY_AUTHENTICATED: string[] = [];
 type ProbeCtx = {
   http: ReturnType<typeof request>;
   authA: string;
+  authB: string;
   a: Carrier;
   b: Carrier;
+  db: Db;
 };
 
 /**
@@ -141,6 +197,56 @@ const CASES: Record<string, (c: ProbeCtx) => Promise<void>> = {
     expect(body.id).toBe(a.id);
     expect(body.legalName).toBe(a.legalName);
   },
+
+  // T9: B's id and a person code in the body are stripped; A's carrier and
+  // the carrier's attestation are what is written.
+  'POST /carrier/drivers': async ({ http, authA, a, b, db }) => {
+    const sent = driverBody(p(22));
+    const res = await http
+      .post('/carrier/drivers')
+      .set('authorization', authA)
+      .send({ ...sent, carrierId: b.id, personCode: '000000-00000' })
+      .expect(201);
+    const body = carrierDriverSchema.parse(res.body);
+    expect(body).toMatchObject({
+      displayName: sent.displayName,
+      phone: sent.phone,
+      approvalStatus: 'pending',
+      registerNumber: sent.registerNumber,
+      notice: null,
+    });
+
+    const row = await driverRowOf(db, body.userId);
+    expect(row).toMatchObject({
+      carrierId: a.id,
+      approvalStatus: 'pending',
+      licenceVerifiedBy: 'carrier_attestation',
+      taxiRegisterNumber: sent.registerNumber,
+      licenceDocumentRef: sent.documentRef,
+      personCodeEncrypted: null,
+    });
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, body.userId));
+    expect(user).toMatchObject({ phone: sent.phone, role: 'driver' });
+  },
+
+  // T10: B's driver never reaches A's list, whatever id A's request names.
+  'GET /carrier/drivers': async ({ http, authA, authB, a, b, db }) => {
+    const bDriver = await addDriver(http, authB, p(23));
+    const aDriver = await addDriver(http, authA, p(24));
+
+    const list = await listDrivers(http, authA, `?carrierId=${b.id}`);
+
+    const ids = list.map((d) => d.userId);
+    expect(ids).toContain(aDriver.userId);
+    expect(ids).not.toContain(bDriver.userId);
+    for (const id of ids)
+      expect({ id, carrierId: (await driverRowOf(db, id))?.carrierId }).toEqual(
+        { id, carrierId: a.id },
+      );
+  },
 };
 
 describe('carrier portal (#323, integration)', () => {
@@ -151,6 +257,8 @@ describe('carrier portal (#323, integration)', () => {
   let a: Carrier;
   let b: Carrier;
   let authA: string;
+  let authB: string;
+  let adminAuth: string;
   let unlinkedAuth: string;
 
   const bearer = async (id: string, role: UserRole) =>
@@ -192,6 +300,16 @@ describe('carrier portal (#323, integration)', () => {
 
     const unlinked = await insertUser(ctx.db, { phone: p(2), role: 'carrier' });
     unlinkedAuth = await bearer(unlinked.id, 'carrier');
+
+    const loginB = await provisionCarrierLogin(ctx.db, {
+      phone: p(20),
+      registerNumber: b.registerNumber,
+    });
+    if (loginB.outcome !== 'created') throw new Error(loginB.outcome);
+    authB = await bearer(loginB.userId, 'carrier');
+
+    const admin = await insertUser(ctx.db, { phone: p(21), role: 'admin' });
+    adminAuth = await bearer(admin.id, 'admin');
   });
 
   afterAll(async () => {
@@ -214,7 +332,8 @@ describe('carrier portal (#323, integration)', () => {
       }).toEqual({ key: r.key, scoped: true });
     }
     expect(Object.keys(CASES).sort()).toEqual(found.map((r) => r.key).sort());
-    for (const r of found) await CASES[r.key]!({ http, authA, a, b });
+    for (const r of found)
+      await CASES[r.key]!({ http, authA, authB, a, b, db: ctx.db });
   });
 
   it('T4: refuses a carrier user with no carrier_users row on every carrier route (failure)', async () => {
@@ -337,6 +456,175 @@ describe('carrier portal (#323, integration)', () => {
       expect(result).toEqual({ outcome: 'linked_elsewhere' });
       const row = await userOf(phone);
       expect((await linkOf(row!.id)).map((l) => l.carrierId)).toEqual([a.id]);
+    });
+  });
+
+  describe('carrier drivers', () => {
+    const aDriverIds = async () =>
+      (
+        await ctx.db
+          .select({ id: drivers.userId })
+          .from(drivers)
+          .where(eq(drivers.carrierId, a.id))
+      ).map((r) => r.id);
+
+    it.each([
+      ['rider', 25],
+      ['dispatcher', 26],
+      ['driver', 27],
+      ['carrier', 28],
+    ] as const)(
+      'T11: refuses a phone held by a %s with 409 phone_taken and leaves that user alone (failure — one phone, one role)',
+      async (role, n) => {
+        const phone = p(n);
+        const held = await insertUser(ctx.db, { phone, role });
+        const before = await aDriverIds();
+
+        const res = await http
+          .post('/carrier/drivers')
+          .set('authorization', authA)
+          .send(driverBody(phone))
+          .expect(409);
+
+        expect(messageOf(res)).toBe('phone_taken');
+        expect(await userOf(phone)).toMatchObject({
+          id: held.id,
+          role,
+          displayName: null,
+        });
+        expect(await driverRowOf(ctx.db, held.id)).toBeUndefined();
+        expect((await aDriverIds()).sort()).toEqual(before.sort());
+      },
+    );
+
+    it.each([
+      [
+        'documentRef missing',
+        (() => {
+          const { documentRef: _omit, ...rest } = driverBody(p(29));
+          return rest;
+        })(),
+      ],
+      ['registerNumber blank', { ...driverBody(p(30)), registerNumber: '   ' }],
+      ['phone not E.164', driverBody('371430031')],
+    ])(
+      'T12: refuses a body with %s with 400 and creates no user (failure)',
+      async (_case, body) => {
+        await http
+          .post('/carrier/drivers')
+          .set('authorization', authA)
+          .send(body)
+          .expect(400);
+
+        expect(await userOf(body.phone)).toBeUndefined();
+      },
+    );
+
+    it('T13: answers [] to a carrier with no drivers (edge)', async () => {
+      const c = await createCarrier('SIA Pārvadātājs C');
+      const loginC = await provisionCarrierLogin(ctx.db, {
+        phone: p(31),
+        registerNumber: c.registerNumber,
+      });
+      if (loginC.outcome !== 'created') throw new Error(loginC.outcome);
+
+      expect(
+        await listDrivers(http, await bearer(loginC.userId, 'carrier')),
+      ).toEqual([]);
+    });
+
+    it("T14: shows a rejected driver the admin's reason and an approved driver no notice (expected — driverApprovalNotice's gate)", async () => {
+      const rejected = await addDriver(http, authA, p(32));
+      const approved = await addDriver(http, authA, p(33));
+
+      await http
+        .put(`/admin/drivers/${rejected.userId}/approval`)
+        .set('authorization', adminAuth)
+        .send({ decision: 'reject', reasonCode: 'reject_requirements_not_met' })
+        .expect(200);
+
+      // Approval needs every eligibility item (driver-eligibility.ts), each
+      // through its owner: A active, a person code, a carded car.
+      await http
+        .put(`/admin/carriers/${a.id}/approval`)
+        .set('authorization', adminAuth)
+        .send({ decision: 'approve', reasonCode: 'approve_checks_passed' })
+        .expect(200);
+      await http
+        .patch(`/admin/drivers/${approved.userId}`)
+        .set('authorization', adminAuth)
+        .send({
+          licence: {
+            registerNumber: approved.registerNumber,
+            personCode: '010190-12345',
+            documentRef: 'scan-driver.pdf',
+          },
+        })
+        .expect(200);
+      const car = await http
+        .post('/drivers/me/vehicles')
+        .set('authorization', await bearer(approved.userId, 'driver'))
+        .send({
+          plate: `CP${randomUUID().replace(/-/g, '').slice(0, 8)}`,
+          make: 'Skoda',
+          model: 'Octavia',
+          year: 2019,
+          passengerSeats: 4,
+        })
+        .expect(201);
+      vehicleSchema.parse(car.body);
+      await licenceDriver(ctx.db, approved.userId);
+      await http
+        .put(`/admin/drivers/${approved.userId}/approval`)
+        .set('authorization', adminAuth)
+        .send({ decision: 'approve', reasonCode: 'approve_checks_passed' })
+        .expect(200);
+
+      const list = await listDrivers(http, authA);
+      const byId = new Map(list.map((d) => [d.userId, d]));
+
+      expect(byId.get(rejected.userId)).toMatchObject({
+        approvalStatus: 'rejected',
+        notice: { reason: { code: 'reject_requirements_not_met' } },
+      });
+      expect(byId.get(approved.userId)?.approvalStatus).toBe('approved');
+      expect(byId.get(approved.userId)?.notice).toBeNull();
+    });
+
+    it('T15: the driver takes over the carrier-added user at first OTP sign-in (expected)', async () => {
+      const phone = p(34);
+      const added = await addDriver(http, authA, phone);
+
+      await http
+        .post('/auth/otp/request')
+        .send({ phone, role: 'driver' })
+        .expect(200);
+      const res = await http
+        .post('/auth/otp/verify')
+        .send({ phone, code: ctx.sms.lastCodeFor(phone)! })
+        .expect(200);
+
+      const session = authSessionSchema.parse(res.body);
+      expect(session.user.id).toBe(added.userId);
+      expect(session.user.role).toBe('driver');
+    });
+
+    it("T16: the admin reads the carrier's attestation on the added driver (expected)", async () => {
+      const added = await addDriver(http, authA, p(35));
+
+      const res = await http
+        .get(`/admin/drivers/${added.userId}`)
+        .set('authorization', adminAuth)
+        .expect(200);
+
+      const detail = adminDriverDetailSchema.parse(res.body);
+      expect(detail.approvalStatus).toBe('pending');
+      expect(detail.licence).toEqual({
+        registerNumber: added.registerNumber,
+        documentRef: 'scan-driver.pdf',
+        verifiedBy: 'carrier_attestation',
+        hasPersonCode: false,
+      });
     });
   });
 });
