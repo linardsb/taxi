@@ -1394,15 +1394,16 @@ the provider factory, during `InstanceLoader`.
 | `PUSH_PROVIDER` unset | `No production PushProvider is bound: StubPushProvider delivers nothing. Set PUSH_PROVIDER=expo (#14) …` |
 | `SMS_PROVIDER=bulkgate` with its group incomplete (#137, `observed`) | Three issues in one `ZodError`: `BULKGATE_APPLICATION_TOKEN is missing: BULKGATE_* must be set all together or not at all (a partial config silently binds the stub).`, the same for `BULKGATE_SENDER_ID_VALUE`, then `SMS_PROVIDER=bulkgate needs BULKGATE_APPLICATION_TOKEN, BULKGATE_SENDER_ID_VALUE.` The last issue names **only the keys actually missing** — this run set `BULKGATE_APPLICATION_ID` and omitted the other two, so it lists two, not the whole group. From `envSchema`, so every environment |
 
-**The `#319` row and the three `#246` rows are `derived`, not `observed`, and
-that is the whole difference from every other row here.** The `#319` text is the
-message `personal-data-env.schema.ts` holds, pinned by the same spec. The `#246`
+**The `#319` row, the `#327` row and the three `#246` rows are `derived`, not
+`observed`, and that is the whole difference from every other row here.** The
+`#319` text is the message `personal-data-env.schema.ts` holds, and the `#327`
+text the messages `vid-env.schema.ts` holds, both pinned by the same spec. The `#246`
 text is the exact string `envSchema` emits — read out of the compiled
 `services/api/dist/common/config/env.schema.js` on 2026-09-21 by parsing each
 value under `NODE_ENV=production`, and pinned by
 `services/api/src/common/config/env.schema.spec.ts` — but **no container was
 booted on them**. The other rows were copied from `docker logs`. These
-four say what the schema returns; whoever next boots the image should run
+five say what the schema returns; whoever next boots the image should run
 them and promote the rows to `observed`, exactly as the #137 rows were
 promoted on 2026-09-21. The refusal reaches `docker logs` by the same
 `ConfigModule.forRoot` `validate` path as the localhost and length rows
