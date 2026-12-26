@@ -331,6 +331,8 @@ describe('CarrierTrips', () => {
     fireEvent.click(more);
     expect(more).toHaveFocus();
     expect(more).toHaveAttribute('aria-busy', 'true');
+    // A browser drops the focus from a button that is disabled; jsdom does not.
+    expect(more).toBeEnabled();
     // A second press while the page loads asks for nothing.
     fireEvent.click(more);
     expect(tripUrls()).toHaveLength(2);
