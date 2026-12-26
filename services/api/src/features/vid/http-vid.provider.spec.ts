@@ -244,6 +244,26 @@ describe('HttpVidProvider', () => {
     },
   );
 
+  it('answers an auth 200 whose body is cut off mid-read as retryable network, without the carriage call (failure)', async () => {
+    // A body cut off mid-read is a transport failure, not a malformed reply.
+    const cutOff = () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode('{"access_'));
+            controller.error(new TypeError('terminated'));
+          },
+        }),
+        { status: 200 },
+      );
+
+    const { result, calls } = await reportOnce([cutOff]);
+
+    expect(result).toEqual({ kind: 'retryable', reason: 'network' });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe(AUTH_URL);
+  });
+
   it('answers retryable receipt_unread when a 201 body cannot be read (failure)', async () => {
     const unreadable = () =>
       new Response(

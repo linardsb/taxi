@@ -117,9 +117,17 @@ export class HttpVidProvider implements VidReportingProvider {
       discard(res);
       return failure(res.status, 'auth_http_');
     }
+    // Reading the body can fail like the call itself (reset, timeout);
+    // only a body that arrived and does not parse is `auth_malformed`.
+    let text: string;
+    try {
+      text = await res.text();
+    } catch (error) {
+      return transportFailure(error);
+    }
     let reply: z.infer<typeof tokenReplySchema>;
     try {
-      reply = tokenReplySchema.parse(await res.json());
+      reply = tokenReplySchema.parse(JSON.parse(text));
     } catch {
       return { kind: 'blocked', reason: 'auth_malformed' };
     }
@@ -145,13 +153,20 @@ export class HttpVidProvider implements VidReportingProvider {
         signal: AbortSignal.timeout(VID_HTTP_TIMEOUT_MS),
       });
     } catch (error) {
-      // `AbortSignal.timeout` rejects with a `DOMException`, which is not an
-      // `Error` across realms (jest's sandbox), so its name decides.
-      const timedOut =
-        error instanceof DOMException && error.name === 'TimeoutError';
-      return { kind: 'retryable', reason: timedOut ? 'timeout' : 'network' };
+      return transportFailure(error);
     }
   }
+}
+
+/**
+ * A call or body read that failed in transit: always worth retrying.
+ * `AbortSignal.timeout` rejects with a `DOMException`, which is not an `Error`
+ * across realms (jest's sandbox), so its name decides.
+ */
+function transportFailure(error: unknown): VidReportResult {
+  const timedOut =
+    error instanceof DOMException && error.name === 'TimeoutError';
+  return { kind: 'retryable', reason: timedOut ? 'timeout' : 'network' };
 }
 
 /**
