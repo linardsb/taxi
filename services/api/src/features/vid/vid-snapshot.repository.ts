@@ -9,7 +9,7 @@ import {
   vidDeliveries,
 } from '@taxi/db';
 import type { RideStatus } from '@taxi/shared';
-import { eq, sql, type SQL } from 'drizzle-orm';
+import { desc, eq, sql, type SQL } from 'drizzle-orm';
 import type { DbTx } from '../../common/db/db.module';
 
 /** When the ride last moved to `status`, from its own history (K2). */
@@ -48,18 +48,47 @@ export class VidSnapshotRepository {
     return row;
   }
 
-  /** Revision 1 and its `pending` delivery (the columns' defaults). */
+  /**
+   * A snapshot revision and its `pending` delivery (the columns' defaults):
+   * revision 1 at completion, or the next one after a 400 (`revise`).
+   */
   async insertRecord(
     tx: DbTx,
     snapshot: Omit<
       typeof rideSnapshots.$inferInsert,
       'id' | 'revision' | 'supersedes' | 'createdAt'
     >,
+    identity: { revision: number; supersedes: string | null } = {
+      revision: 1,
+      supersedes: null,
+    },
   ): Promise<void> {
     const [row] = await tx
       .insert(rideSnapshots)
-      .values({ ...snapshot, revision: 1 })
+      .values({ ...snapshot, ...identity })
       .returning({ id: rideSnapshots.id });
     await tx.insert(vidDeliveries).values({ snapshotId: row!.id });
+  }
+
+  /**
+   * The ride's latest revision with its delivery's status, the delivery row
+   * locked so two revisions cannot both pass the `rejected` check.
+   */
+  async latestForRevise(tx: DbTx, rideId: string) {
+    const [row] = await tx
+      .select({
+        id: rideSnapshots.id,
+        revision: rideSnapshots.revision,
+        fareCents: rideSnapshots.fareCents,
+        commissionCents: rideSnapshots.commissionCents,
+        status: vidDeliveries.status,
+      })
+      .from(rideSnapshots)
+      .innerJoin(vidDeliveries, eq(vidDeliveries.snapshotId, rideSnapshots.id))
+      .where(eq(rideSnapshots.rideId, rideId))
+      .orderBy(desc(rideSnapshots.revision))
+      .limit(1)
+      .for('update', { of: vidDeliveries });
+    return row;
   }
 }

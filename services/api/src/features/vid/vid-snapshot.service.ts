@@ -1,10 +1,14 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
+import type { Db } from '@taxi/db';
 import type { FareSplit } from '@taxi/shared';
 import { PersonalDataCipher } from '../../common/crypto/personal-data-cipher';
-import type { DbTx } from '../../common/db/db.module';
+import { DRIZZLE, type DbTx } from '../../common/db/db.module';
 import { DriverLicenceRepository } from '../drivers';
 import { serializeCarriage } from './vid-carriage';
 import { VidSnapshotRepository } from './vid-snapshot.repository';
+
+/** The money a snapshot carries: the settled split, or the superseded snapshot's. */
+type SnapshotMoney = { fareCents: number; commissionCents: number };
 
 /**
  * Writes a completed ride's VID record (#327, K9): snapshot revision 1 and its
@@ -23,12 +27,44 @@ export class VidSnapshotService {
   private readonly logger = new Logger(VidSnapshotService.name);
 
   constructor(
+    @Inject(DRIZZLE) private readonly db: Db,
     private readonly snapshots: VidSnapshotRepository,
     private readonly licences: DriverLicenceRepository,
     private readonly cipher: PersonalDataCipher,
   ) {}
 
   async record(tx: DbTx, rideId: string, split: FareSplit): Promise<void> {
+    const snapshot = await this.build(tx, rideId, {
+      fareCents: split.totalCents,
+      commissionCents: split.commissionCents,
+    });
+    if (snapshot) await this.snapshots.insertRecord(tx, snapshot);
+  }
+
+  /**
+   * The next revision, allowed only once VID has answered the latest one 400
+   * (K9, D4: VID has no correction call). It supersedes that revision and
+   * keeps its fare and commission, the frozen record of the completion; the
+   * other facts are read again, which is the repair. No caller in part 2.
+   */
+  async revise(
+    rideId: string,
+  ): Promise<'revised' | 'refused' | 'not_rejected'> {
+    return this.db.transaction(async (tx) => {
+      const latest = await this.snapshots.latestForRevise(tx, rideId);
+      if (latest?.status !== 'rejected') return 'not_rejected';
+      const snapshot = await this.build(tx, rideId, latest);
+      if (!snapshot) return 'refused';
+      await this.snapshots.insertRecord(tx, snapshot, {
+        revision: latest.revision + 1,
+        supersedes: latest.id,
+      });
+      return 'revised';
+    });
+  }
+
+  /** The snapshot row's values, or `null` after logging the refusal. */
+  private async build(tx: DbTx, rideId: string, money: SnapshotMoney) {
     const { orderId, driverId, ...facts } = await this.snapshots.readFacts(
       tx,
       rideId,
@@ -37,8 +73,7 @@ export class VidSnapshotService {
       driverId === null
         ? null
         : await this.licences.personCodeForReport(tx, driverId);
-    const fareCents = split.totalCents;
-    const commissionCents = split.commissionCents;
+    const { fareCents, commissionCents } = money;
     const carriage = serializeCarriage({
       ...facts,
       personCode,
@@ -54,10 +89,10 @@ export class VidSnapshotService {
         fields: carriage.fields,
         at: new Date().toISOString(),
       });
-      return;
+      return null;
     }
     // Every fact passed the rules, so none of these is null.
-    await this.snapshots.insertRecord(tx, {
+    return {
       rideId,
       carrierRegisterNumber: facts.carrierRegisterNumber!,
       plate: facts.plate!,
@@ -69,6 +104,6 @@ export class VidSnapshotService {
       commissionCents,
       paymentType: carriage.paymentType,
       bodyEncrypted: this.cipher.encrypt(carriage.body),
-    });
+    };
   }
 }
