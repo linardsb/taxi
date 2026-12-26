@@ -6,6 +6,7 @@ import {
   PUBLISHED_PERSONAL_DATA_KEY,
 } from './personal-data-env.schema';
 import { checkSmsCredentialGroups, smsEnvFields } from './sms-env.schema';
+import { checkVidCredentialGroup, vidEnvFields } from './vid-env.schema';
 
 /**
  * BLANK MEANS UNSET — the rule for the enums in this file and its SMS
@@ -300,6 +301,7 @@ export const envSchema = z
      */
     ...smsEnvFields,
     ...personalDataEnvFields,
+    ...vidEnvFields,
     /**
      * Which `PushProvider` binds (#14). A switch rather than credential-driven
      * like Twilio, because Expo's push API needs no credential — the intent
@@ -363,6 +365,7 @@ export const envSchema = z
     // with the fields it checks; the PLACEMENT stays here, because that
     // is what the caller owns.
     checkSmsCredentialGroups(env, ctx);
+    checkVidCredentialGroup(env, ctx);
 
     if (env.NODE_ENV !== 'production') return;
 
