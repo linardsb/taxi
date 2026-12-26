@@ -1184,9 +1184,31 @@ records stay (APL 35.² (5), GDPR art. 17(3)(b)). From then on the rider's
 tokens answer 401 and a past ride of theirs answers 410 `ride_erased`.
 
 Refusals: 404 `rider_not_found`, 409 `not_a_rider` (drivers and staff are not
-erased this way), 409 `rider_has_open_ride` (wait until the ride ends, then
-run it again). Pre-#317 cash rides keep their addresses: the database refuses
-any write to them, and the response counts them as `cashRidesSkipped`.
+erased this way), and 409 `rider_has_open_ride` while any ride of the rider has
+not ended. A ride has ended only at `settled` or a `cancelled_*` status; what
+to do depends on where the open ride is:
+
+- **A ride in progress** (`requested` to `in_progress`): wait until it is
+  cancelled or completed, then read on.
+- **A ride at `completed`**: `completed` is not an end, because settlement
+  (`completed → settled`) still has to read the ride's request. **Until
+  settlement exists in production (#321), every finished ride stays at
+  `completed`, so a rider who has ever finished a ride cannot be erased.**
+  Meanwhile, answer the rider that the request is recorded and will be carried
+  out once their ride is settled; note it in your own record of requests
+  (below), and run `erase:rider` again for each recorded request once #321 is
+  live and their rides have settled. Do not try to get round the refusal: an
+  erased `completed` ride could never be settled, and the driver would not be
+  paid for it.
+- **A scheduled ride** (a booking for later, status `scheduled`): ask the rider
+  whether to cancel it. If yes, cancel it first (`POST /rides/:rideId/cancel`
+  with the admin token and body `{ "reasonCode": "dispatcher_rider_request" }`,
+  or the rider cancels it in the app) and run
+  `erase:rider` again; if not, wait until the ride has taken place and ended
+  as above.
+
+Pre-#317 cash rides keep their addresses: the database refuses any write to
+them, and the response counts them as `cashRidesSkipped`.
 
 Keep your own record of each request (date, rider id, the response): it is
 the only copy if the database is lost before the next backup (§6.3).

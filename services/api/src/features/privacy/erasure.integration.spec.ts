@@ -464,14 +464,23 @@ describe('rider erasure (#320, integration)', () => {
 
   // ---- T3 ----
 
-  it('T3 keeps the ride addresses when eraseAddresses is false and records that (edge)', async () => {
+  it('T3 keeps the ride addresses when ERASE_ADDRESSES is false and records that (edge)', async () => {
     const r = await rider();
     const ride = await cancelledRide(r.auth);
     const before = await rideRow(ride.id);
+    const admin = await actor('admin');
 
-    const result = await ctx.db.transaction((tx) =>
-      eraseRider(tx, r.id, { eraseAddresses: false }),
-    );
+    // Through the endpoint, so the app's flag is what reaches `eraseRider`.
+    const env = ctx.app.get<Env>(APP_ENV);
+    env.ERASE_ADDRESSES = false;
+    let result: { ridesErased: number };
+    try {
+      result = (await erase(r.id, admin.auth).expect(201)).body as {
+        ridesErased: number;
+      };
+    } finally {
+      env.ERASE_ADDRESSES = true;
+    }
 
     expect(result.ridesErased).toBe(0);
     expect((await rideRow(ride.id)).request).toEqual(before.request);
