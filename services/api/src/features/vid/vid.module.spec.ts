@@ -1,8 +1,11 @@
 import { Logger } from '@nestjs/common';
-import type { Env } from '../../common/config/env.schema';
+import { APP_ENV, type Env } from '../../common/config/env.schema';
 import { HttpVidProvider } from './http-vid.provider';
-import { UnconfiguredVidProvider } from './unconfigured-vid.provider';
-import { vidReportingProviderFactory } from './vid.module';
+import {
+  UnconfiguredVidProvider,
+  VID_REPORTING_PROVIDER,
+} from './unconfigured-vid.provider';
+import { VidModule, vidReportingProviderFactory } from './vid.module';
 
 // `satisfies Partial<Env>` checks the keys against the schema before the cast,
 // so a typo in a `VID_*` key is a compile error rather than a green case
@@ -70,5 +73,17 @@ describe('vidReportingProviderFactory', () => {
     expect(logged).not.toContain('client-1');
     expect(logged).not.toContain('secret-1');
     expect(logged).not.toContain('https://vid.test');
+  });
+
+  it('is what the module actually binds VID_REPORTING_PROVIDER to (expected)', () => {
+    const providers = Reflect.getMetadata('providers', VidModule) as {
+      provide?: unknown;
+      useFactory?: unknown;
+      inject?: unknown[];
+    }[];
+    const vid = providers.find((p) => p.provide === VID_REPORTING_PROVIDER);
+
+    expect(vid?.useFactory).toBe(vidReportingProviderFactory);
+    expect(vid?.inject).toEqual([APP_ENV]);
   });
 });
