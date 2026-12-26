@@ -37,7 +37,8 @@ const FIELDS: ReadonlyArray<{
     name: 'phone',
     label: 'carrier.drivers.field_phone',
     type: 'tel',
-    maxLength: 16,
+    // E.164 is at most 16 characters; room for the spaces of a grouped number.
+    maxLength: 20,
   },
   {
     name: 'registerNumber',
@@ -62,9 +63,9 @@ const EMPTY: Record<Field, string> = {
 
 /**
  * Add driver (#323): the four fields `carrierDriverCreateSchema` requires,
- * checked before any request. A refusal (`phone_taken`, offline, anything
- * else) keeps what was typed. The first field takes focus on open; Enter
- * submits.
+ * checked before any request; a refused field is marked by its border and by
+ * `aria-invalid`. A refusal (`phone_taken`, offline, anything else) keeps
+ * what was typed. The first field takes focus on open; Enter submits.
  */
 export function AddDriverForm({
   onSaved,
@@ -82,7 +83,12 @@ export function AddDriverForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const parsed = carrierDriverCreateSchema.safeParse(values);
+    // A phone is usually typed grouped (`+371 2000 0004`); the schema takes
+    // E.164 only, so the spaces go before it reads the value.
+    const parsed = carrierDriverCreateSchema.safeParse({
+      ...values,
+      phone: values.phone.replace(/\s/g, ''),
+    });
     if (!parsed.success) {
       setInvalid(new Set(parsed.error.issues.map((i) => i.path[0] as Field)));
       setError('carrier.drivers.invalid');
@@ -132,7 +138,11 @@ export function AddDriverForm({
             onChange={(e) =>
               setValues((v) => ({ ...v, [f.name]: e.target.value }))
             }
-            style={inputStyle}
+            style={
+              invalid.has(f.name)
+                ? { ...inputStyle, border: '1px solid var(--color-danger)' }
+                : inputStyle
+            }
           />
         </label>
       ))}

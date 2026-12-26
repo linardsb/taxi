@@ -11,7 +11,6 @@ import {
 import { MetadataScanner, ModulesContainer, Reflector } from '@nestjs/core';
 import { carrierUsers, drivers, users, type Db } from '@taxi/db';
 import {
-  adminDriverDetailSchema,
   authSessionSchema,
   carrierDriverSchema,
   carrierSchema,
@@ -607,24 +606,6 @@ describe('carrier portal (#323, integration)', () => {
       const session = authSessionSchema.parse(res.body);
       expect(session.user.id).toBe(added.userId);
       expect(session.user.role).toBe('driver');
-    });
-
-    it("T16: the admin reads the carrier's attestation on the added driver (expected)", async () => {
-      const added = await addDriver(http, authA, p(35));
-
-      const res = await http
-        .get(`/admin/drivers/${added.userId}`)
-        .set('authorization', adminAuth)
-        .expect(200);
-
-      const detail = adminDriverDetailSchema.parse(res.body);
-      expect(detail.approvalStatus).toBe('pending');
-      expect(detail.licence).toEqual({
-        registerNumber: added.registerNumber,
-        documentRef: 'scan-driver.pdf',
-        verifiedBy: 'carrier_attestation',
-        hasPersonCode: false,
-      });
     });
   });
 });

@@ -245,6 +245,23 @@ describe('CarrierDrivers', () => {
     expect(screen.queryByRole('form')).toBeNull();
   });
 
+  it('T25: accepts a phone typed with spaces and sends it as E.164 (edge)', async () => {
+    serve([[], [added]], [async () => answer(201, added)]);
+
+    render(<CarrierDrivers onSignOut={onSignOut} />);
+    await screen.findByText(lv('carrier.drivers.empty'));
+    fireEvent.click(addButton());
+    fill({ ...typed, phone: '+371 2000 0003' });
+    fireEvent.click(screen.getByRole('button', { name: lv('carrier.drivers.save') }));
+
+    expect(
+      await screen.findByRole('rowheader', { name: typed.displayName }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(lv('carrier.drivers.invalid'))).toBeNull();
+    expect(callsOf('POST')).toHaveLength(1);
+    expect(JSON.parse(String(callsOf('POST')[0]![1]!.body))).toEqual(typed);
+  });
+
   it('T23: keeps what was typed on phone_taken and offline, and keeps the session (failure)', async () => {
     serve(
       [[]],
@@ -305,6 +322,13 @@ describe('CarrierDrivers', () => {
     expect(field('carrier.drivers.field_name')).toHaveAttribute(
       'aria-invalid',
       'false',
+    );
+    // Sighted carriers see which field failed: the border, not only aria.
+    expect(field('carrier.drivers.field_document').style.border).toBe(
+      '1px solid var(--color-danger)',
+    );
+    expect(field('carrier.drivers.field_name').style.border).toBe(
+      '1px solid var(--color-border)',
     );
     expect(callsOf('POST')).toHaveLength(0);
     expectTyped(rest);
