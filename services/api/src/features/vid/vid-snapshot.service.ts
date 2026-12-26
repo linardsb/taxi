@@ -43,11 +43,15 @@ export class VidSnapshotService {
 
   /**
    * The next revision, allowed only once the latest one is `rejected`: VID
-   * answered it 400, or its body could not be decrypted to send. Either way
-   * VID holds nothing for it (K9, D4: VID has no correction call). It
-   * supersedes that revision and
-   * keeps its fare and commission, the frozen record of the completion; the
-   * other facts are read again, which is the repair. No caller in part 2.
+   * answered it 400, or its body could not be decrypted to send
+   * (`body_unreadable`). After a 400 VID stored nothing. After
+   * `body_unreadable` it may hold the record: a send whose answer was lost
+   * (`attempts` above 0) can land before the key changed, and a second record
+   * cannot be withdrawn (K9, D4: VID has no correction call). So a caller
+   * (none in part 2; part 3 adds one) must rule out an earlier send of such a
+   * row before revising it. The new revision supersedes the latest and keeps
+   * its fare and commission, the frozen record of the completion; the other
+   * facts are read again, which is the repair.
    */
   async revise(
     rideId: string,

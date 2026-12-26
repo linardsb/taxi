@@ -110,8 +110,9 @@ export class VidDeliverySweeper implements OnModuleInit, OnModuleDestroy {
   private async send(row: VidDeliveryRow): Promise<boolean> {
     const body = this.cipher.decrypt(row.bodyEncrypted);
     // An unreadable body (written under a lost or changed key) can never be
-    // sent: a dead letter, like a 400. VID holds nothing for it, so `revise`
-    // may write the next revision; the rows behind it still go.
+    // sent: a dead letter, and the rows behind it still go. `attempts` stays
+    // as it was: above 0, VID may already hold the record from a send whose
+    // answer was lost, which `revise`'s caller must rule out.
     const result: VidReportResult =
       body === null
         ? { kind: 'rejected', reason: 'body_unreadable' }
