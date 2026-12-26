@@ -1,10 +1,14 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { jwtClaimsSchema, type JwtClaims, type UserRole } from '@taxi/shared';
+import { AuthRepository } from './auth.repository';
 
 @Injectable()
 export class AuthTokenService {
-  constructor(private readonly jwt: JwtService) {}
+  constructor(
+    private readonly jwt: JwtService,
+    private readonly auth: AuthRepository,
+  ) {}
 
   /**
    * `expiresAt` is derived from the token's own `exp` rather than recomputed
@@ -30,12 +34,21 @@ export class AuthTokenService {
    * Throws UnauthorizedException on any bad/expired/malformed token. The
    * decoded payload is parsed, not trusted: verifyAsync returns `any`, and a
    * token signed by an earlier build could carry a role that no longer exists.
+   *
+   * An erased rider's token is refused too (#320): one read of
+   * `erasure_requests`, for rider tokens only. Staff, driver and carrier
+   * tokens are never looked up.
    */
   async verify(token: string): Promise<JwtClaims> {
+    let claims: JwtClaims;
     try {
-      return jwtClaimsSchema.parse(await this.jwt.verifyAsync(token));
+      claims = jwtClaimsSchema.parse(await this.jwt.verifyAsync(token));
     } catch {
       throw new UnauthorizedException('invalid_token');
     }
+    if (claims.role === 'rider' && (await this.auth.isErased(claims.sub))) {
+      throw new UnauthorizedException('invalid_token');
+    }
+    return claims;
   }
 }

@@ -55,7 +55,11 @@ export const rides = pgTable(
     vehicleId: uuid('vehicle_id').references(() => vehicles.id),
     /** Pickup zone — drives queue mode and Dina's district stats (S7-2). */
     geozoneId: uuid('geozone_id').references(() => geozones.id),
-    /** Full `RideRequest` snapshot — audit "what was asked". */
+    /**
+     * Full `RideRequest` snapshot — audit "what was asked". Changed only by a
+     * rider's erasure (#320), which nulls the addresses; trigger
+     * `rides_request_guard` (migration 0034) refuses every other change.
+     */
     request: jsonb('request').notNull(),
     scheduledFor: timestamp('scheduled_for', { withTimezone: true }),
     paymentMethod: paymentMethodTypeEnum('payment_method').notNull(),

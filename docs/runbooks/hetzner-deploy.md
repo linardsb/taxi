@@ -1030,7 +1030,10 @@ stored, and `derived` 32 + 16 = 48 because 57 015 < 64 KiB is a single block.
 
 Once §6.2 has passed against `sakta-backups-eu`, delete the old `sakta-backups`
 bucket and its token. Look before deleting: it should hold one object, the
-development dump (`observed` 2026-09-16, §7). Then change the R2 row of
+development dump (`observed` 2026-09-16, §7). R2 deletes only an empty bucket,
+so empty it first through the plain remote, which needs no passphrase:
+`rclone delete r2:sakta-backups`, then `rclone lsf r2:sakta-backups` lists
+nothing. Then delete the bucket in the dashboard, and its token. Then change the R2 row of
 `docs/research/gdpr-platform-obligations.md` from the WEUR hint to the EU
 jurisdiction.
 
@@ -1128,14 +1131,95 @@ while the database is replaced:
 cd /opt/taxi
 alias dc='docker compose -f docker-compose.yml -f compose.prod.yml'
 dc stop api caddy
+# Erasures (#320) made after the dump would come back with it: export them first.
+dc exec -T db psql -U taxi -d taxi -c "\copy (select user_id, erased_at, addresses_erased from erasure_requests) to stdout with (format csv)" > /tmp/erasures-<stamp>.csv
 dc exec -T db psql -U taxi -d postgres -c 'DROP DATABASE taxi' -c 'CREATE DATABASE taxi'
 dc exec -T db pg_restore -U taxi -d taxi --no-owner < /tmp/taxi-<stamp>.dump
 dc run --rm api node node_modules/@taxi/db/dist/migrate-run.js   # no-op if the dump is current; applies anything newer
+dc run --rm -T api node dist/features/privacy/reapply-erasures.js < /tmp/erasures-<stamp>.csv   # erases every listed rider again
 dc up -d --wait
 ```
 
 Then §8.1. Rides that happened after the dump was taken are gone; say so in the
 support thread if a driver asks about one.
+
+The re-apply runner inserts each exported row whose user exists in the
+restored database, keeping its `erased_at`, then erases every rider in
+`erasure_requests` again; it prints the count and the number of file rows with
+no user. Running it twice changes nothing. If the database itself is lost and
+there is nothing to export, erasures made after the dump survive only in the
+operator's own record of erasure requests (§6.4): re-run `erase:rider` for
+each one after the restore. `scripts/erasure-restore-rehearsal.sh` rehearses
+this sequence against the local compose Postgres.
+
+### 6.4 Erase a rider (#320)
+
+```
+LIVE CHANGE
+Site / system:   the production api (POST /admin/riders/:id/erasure), which writes Postgres
+Target folder:   none — run from the laptop against the api's public URL
+Files written:   none
+Files never touched: .env, compose.prod.yml, Caddyfile
+Backup first:    none needed; the change cannot be undone, so check the rider id twice
+Rollback:        none — an erasure is permanent by design (GDPR art. 17)
+Check after:     the response body; the rider's app is signed out on its next request
+```
+
+A rider asks for their data to be erased. Find their user id from the phone
+they wrote from: `GET /customers/lookup?phone=<phone>` with the same admin
+token answers it as `userId` (the read is logged in `staff_access_log`). Then, with the token in
+`ADMIN_TOKEN`:
+
+```bash
+ADMIN_TOKEN=<admin token> pnpm --filter @taxi/api erase:rider https://<api host> <rider user id>
+```
+
+What it does, in one transaction: the phone is replaced with a random
+`erased:` token, and the name, email and push token are cleared; the rider's
+customer label and notes are cleared and their saved places deleted; the
+addresses of the rider's ended rides are nulled (unless `ERASE_ADDRESSES=false`
+in the host env file, pending lawyer question E1); a row goes into
+`erasure_requests`. The ride rows themselves, their events, offers and VID
+records stay (APL 35.² (5), GDPR art. 17(3)(b)). From then on the rider's
+tokens answer 401 and a past ride of theirs answers 410 `ride_erased`.
+
+Refusals: 404 `rider_not_found`, 409 `not_a_rider` (drivers and staff are not
+erased this way), and 409 `rider_has_open_ride` while any ride of the rider has
+not ended. A ride has ended only at `settled` or a `cancelled_*` status. The
+409 does not say which ride is open, and no api route lists a rider's rides by
+status, so list them read-only on the box (§6.3's `dc` alias):
+
+```bash
+dc exec -T db psql -U taxi -d taxi -c "SELECT id, status, scheduled_for FROM rides WHERE rider_id = '<rider user id>' AND status::text NOT LIKE 'cancelled%' AND status <> 'settled' ORDER BY created_at"
+```
+
+`status` says which of the cases below applies; `id` is the `rideId` for the
+cancel call in the scheduled case.
+
+- **A ride in progress** (`requested` to `in_progress`): wait until it is
+  cancelled or completed, then read on.
+- **A ride at `completed`**: `completed` is not an end, because settlement
+  (`completed → settled`) still has to read the ride's request. **Until
+  settlement exists in production (#321), every finished ride stays at
+  `completed`, so a rider who has ever finished a ride cannot be erased.**
+  Meanwhile, answer the rider that the request is recorded and will be carried
+  out once their ride is settled; note it in your own record of requests
+  (below), and run `erase:rider` again for each recorded request once #321 is
+  live and their rides have settled. Do not try to get round the refusal: an
+  erased `completed` ride could never be settled, and the driver would not be
+  paid for it.
+- **A scheduled ride** (a booking for later, status `scheduled`): ask the rider
+  whether to cancel it. If yes, cancel it first (`POST /rides/:rideId/cancel`
+  with the admin token and body `{ "reasonCode": "dispatcher_rider_request" }`,
+  or the rider cancels it in the app) and run
+  `erase:rider` again; if not, wait until the ride has taken place and ended
+  as above.
+
+Pre-#317 cash rides keep their addresses: the database refuses any write to
+them, and the response counts them as `cashRidesSkipped`.
+
+Keep your own record of each request (date, rider id, the response): it is
+the only copy if the database is lost before the next backup (§6.3).
 
 ## 7 · Spend, against the <€100/mo guardrail
 

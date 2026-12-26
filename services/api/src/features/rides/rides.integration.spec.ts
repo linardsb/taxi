@@ -7,7 +7,7 @@ import {
   rideQuotePreviewSchema,
   rideSchema,
 } from '@taxi/shared';
-import { and, eq, inArray, like } from 'drizzle-orm';
+import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createTestApp, phoneFor, type TestApp } from '../../../test/harness';
@@ -616,6 +616,16 @@ describe('rides (integration)', () => {
   describe('findBoardRides (degrading on an unreadable request)', () => {
     const repo = () => ctx.app.get(RidesRepository);
 
+    /** Writes a legacy request; the guard (#320, migration 0034) otherwise refuses it. */
+    const setRequest = (rideId: string, value: unknown) =>
+      ctx.db.transaction(async (tx) => {
+        await tx.execute(sql`select set_config('taxi.erasure', 'on', true)`);
+        await tx
+          .update(rides)
+          .set({ request: value })
+          .where(eq(rides.id, rideId));
+      });
+
     async function createRide(n: number) {
       const r = await rider(n);
       const res = await http
@@ -643,10 +653,7 @@ describe('rides (integration)', () => {
       // The shape a future required field produces: a snapshot that no longer
       // satisfies the schema. `pickup` itself is gone, so the board has
       // nothing to render for this ride even in principle.
-      await ctx.db
-        .update(rides)
-        .set({ request: {} })
-        .where(eq(rides.id, bad.id));
+      await setRequest(bad.id, {});
 
       const board = await repo().findBoardRides(100);
 
@@ -657,10 +664,7 @@ describe('rides (integration)', () => {
 
     it('never rejects the read because of a bad row (failure)', async () => {
       const bad = await createRide(33);
-      await ctx.db
-        .update(rides)
-        .set({ request: { pickup: 'Brīvības 1' } }) // pickup, wrong shape
-        .where(eq(rides.id, bad.id));
+      await setRequest(bad.id, { pickup: 'Brīvības 1' }); // pickup, wrong shape
 
       // A throw here 500s GET /dispatch/board AND silences every 2 s beat.
       await expect(repo().findBoardRides(100)).resolves.toEqual(
@@ -694,10 +698,7 @@ describe('rides (integration)', () => {
 
     it('keeps a ride with malformed options on the board, unbadged — degrade, not drop (edge)', async () => {
       const ride = await createRide(35);
-      await ctx.db
-        .update(rides)
-        .set({ request: { ...ride.request, options: 'junk' } })
-        .where(eq(rides.id, ride.id));
+      await setRequest(ride.id, { ...ride.request, options: 'junk' });
 
       const row = (await repo().findBoardRides(100)).find(
         (b) => b.id === ride.id,

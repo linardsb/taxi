@@ -3,6 +3,8 @@ import { z } from 'zod';
 /**
  * The key that encrypts personal data at rest (#319), split out of
  * `env.schema.ts` like `sms-env.schema.ts`, for the same line budget.
+ * `ERASE_ADDRESSES` (#320), the erasure's one switch, sits here for the same
+ * reason.
  *
  * Required in EVERY environment, with no default: without it a person code
  * could only be stored in clear or not at all. Losing it is permanent for the
@@ -26,4 +28,15 @@ export const personalDataEnvFields = {
   PERSONAL_DATA_KEY: z
     .string({ required_error: KEY_MESSAGE })
     .regex(/^[0-9a-f]{64}$/, KEY_MESSAGE),
+  /**
+   * Whether a rider's erasure (#320) also nulls the addresses of their past
+   * rides. Default on; `false` keeps them, pending lawyer question E1 on
+   * whether a ride's addresses must be kept as a record. Read only by
+   * `ErasureService`. An enum, not `z.coerce.boolean()`, which reads the
+   * string `'false'` as true; a blank value fails boot rather than guess.
+   */
+  ERASE_ADDRESSES: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
 };

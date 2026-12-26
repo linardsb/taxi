@@ -74,6 +74,8 @@ function build(
       secret: serviceEnv.JWT_SECRET,
       signOptions: { expiresIn: '30d' },
     }),
+    // `verify`'s erasure read (#320); this spec issues tokens only.
+    { isErased: () => Promise.resolve(false) } as unknown as AuthRepository,
   );
 
   const created: { role: SignupRole }[] = [];

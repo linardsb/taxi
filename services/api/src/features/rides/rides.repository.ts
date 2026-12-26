@@ -15,6 +15,7 @@ import {
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../../common/db/db.module';
 import { licensedVehicle } from '../drivers';
+import { assertRequestNotErased } from '../privacy';
 import {
   boardFlagsOf,
   boardPickupSchema,
@@ -294,6 +295,8 @@ export class RidesRepository {
       .where(eq(rides.id, rideId))
       .limit(1);
     if (!row) return undefined;
+    // An erased rider's past ride (#320): 410, before `toRide` parses it.
+    assertRequestNotErased(row.request);
     if (row.pricingModel === null || row.totalCents === null) return undefined;
 
     const lines = await this.db

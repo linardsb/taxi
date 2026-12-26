@@ -11,6 +11,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { DRIZZLE } from '../../common/db/db.module';
+import { assertRequestNotErased } from '../privacy';
 
 /** What both the SMS policy and the tracking view need off one ride row. */
 export interface NotifiableRide {
@@ -88,7 +89,10 @@ export class NotificationsRepository {
       .from(rides)
       .where(eq(rides.trackingToken, token))
       .limit(1);
-    return row ? toNotifiable(row) : undefined;
+    if (!row) return undefined;
+    // An erased rider's past ride (#320): 410, before `toNotifiable` parses it.
+    assertRequestNotErased(row.request);
+    return toNotifiable(row);
   }
 
   async riderContact(
