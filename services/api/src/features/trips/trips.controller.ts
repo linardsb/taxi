@@ -16,9 +16,9 @@ import {
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { CurrentUser, Roles } from '../auth';
 import { TRIP_HISTORY_DAYS } from './trips.policy';
-import { TripsRepository, type TripScope } from './trips.repository';
+import { TripsRepository, type DriverTripScope } from './trips.repository';
 
-const ownTrips = (user: JwtClaims): TripScope => ({
+const ownTrips = (user: JwtClaims): DriverTripScope => ({
   driverId: user.sub,
   days: TRIP_HISTORY_DAYS,
 });

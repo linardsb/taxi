@@ -2,10 +2,12 @@
 
 import { themeCssVars } from '@taxi/shared';
 import { RequireRole } from '@/features/auth';
+import { CarrierNav } from '@/features/carrier';
 
 /**
  * The carrier portal (#323) — carrier only, same chrome rules as /admin. The
- * one `<main>` lives here: pages render into it and never add their own.
+ * nav sits inside the gate, and the one `<main>` lives here: pages render
+ * into it and never add their own.
  */
 export default function CarrierLayout({
   children,
@@ -34,6 +36,7 @@ export default function CarrierLayout({
             color: 'var(--color-fg)',
           }}
         >
+          <CarrierNav />
           {children}
         </main>
       </RequireRole>

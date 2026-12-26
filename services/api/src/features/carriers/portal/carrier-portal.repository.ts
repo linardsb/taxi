@@ -23,8 +23,9 @@ const DRIVER_LIST_LIMIT = 500;
 /**
  * The carrier portal's reads and its one write, adding a driver (#323, K4).
  * Every method but `carrierIdFor` takes a `CarrierScope` first and uses it:
- * a carrier's drivers, cars and trips (cars and trips are piece 4 of #323)
- * are read here, and a driver is added here, never by an id from the request.
+ * a carrier's drivers and cars (cars are piece 4a of #323) are read here, and
+ * a driver is added here, never by an id from the request. Its trips are read
+ * through `TripsRepository` (`features/trips`), the one read of past trips.
  * `carrierIdFor` is the scope guard's lookup and nothing else's.
  */
 @Injectable()
