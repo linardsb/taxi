@@ -323,7 +323,11 @@ new one, then re-enter the code of every driver through
 `PATCH /admin/drivers/:id`. The old history stays unreadable. Rides completed
 after the code is re-entered are reported as usual; those already `rejected`
 (`body_unreadable`) stay missing from VID until a new revision of each is
-written.
+written. Putting the old key back does not undo that: a `rejected` row is
+never sent again. A wrong key left in place even for minutes dead-letters up
+to 51 waiting records per 30 s sweep (`derived`: the oldest `blocked` row plus
+a batch of 50, `VID_BATCH_LIMIT`), and until part 3 of #327 every record is
+waiting (§9).
 
 **Changing it on purpose.** The api reads one key at a time, so a change has
 the same effect as a loss for the values already stored. Keep the old key for
