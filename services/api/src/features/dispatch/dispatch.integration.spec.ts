@@ -23,6 +23,7 @@ import {
   type RideOfferRevokedEvent,
   type DispatchUnclaimedEvent,
   type RideCategory,
+  rideOfferSchema,
 } from '@taxi/shared';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -275,6 +276,15 @@ describe('dispatch (integration)', () => {
       await ctx.db.select().from(drivers).where(eq(drivers.userId, driverId))
     )[0]!.status;
 
+  /** The driver's carrier right now — what #323 stamps on each new offer. */
+  const carrierOf = async (driverId: string) =>
+    (
+      await ctx.db
+        .select({ c: drivers.carrierId })
+        .from(drivers)
+        .where(eq(drivers.userId, driverId))
+    )[0]!.c;
+
   const pendingOffer = async (rideId: string) =>
     (
       await ctx.db
@@ -335,6 +345,9 @@ describe('dispatch (integration)', () => {
     // The NEARER driver is offered first — this pickup is in auto-match mode.
     let live = await pendingOffer(ride.id);
     expect(live?.driverId).toBe(nearD.id);
+    // The tick's offer carries the driver's carrier (#323).
+    expect(live!.carrierId).not.toBeNull();
+    expect(live!.carrierId).toBe(await carrierOf(nearD.id));
     expect((await rideRow(ride.id)).status).toBe('offered');
     // The card carries the full fare the RIDER pays (S2-5), not the net.
     const quote = live!.quote as { totalCents: number };
@@ -546,10 +559,19 @@ describe('dispatch (integration)', () => {
     // a concurrent accept — without this assertion a silently-empty RETURNING
     // would ship green and the overridden driver's card would never clear.
     expect((await cleared).reason).toBe('taken');
-    const revokedRow = (await offersFor(ride.id)).find(
-      (o) => o.driverId === offered.id,
-    );
+    const offerRows = await offersFor(ride.id);
+    const revokedRow = offerRows.find((o) => o.driverId === offered.id);
     expect(revokedRow!.status).toBe('revoked');
+
+    // Each row carries its own driver's carrier (#323): the forced offer, made
+    // by force-assign, is not stamped with the overridden driver's.
+    const acceptedRow = offerRows.find((o) => o.driverId === forced.id);
+    expect(acceptedRow!.status).toBe('accepted');
+    expect(acceptedRow!.carrierId).not.toBeNull();
+    expect(acceptedRow!.carrierId).toBe(await carrierOf(forced.id));
+    expect(revokedRow!.carrierId).not.toBeNull();
+    expect(revokedRow!.carrierId).toBe(await carrierOf(offered.id));
+    expect(acceptedRow!.carrierId).not.toBe(revokedRow!.carrierId);
 
     const audit = await ctx.db
       .select()
@@ -559,6 +581,41 @@ describe('dispatch (integration)', () => {
     expect(audit[0]!.source).toBe('dispatcher');
     expect(audit[0]!.dispatcherId).toBe(dispatcher.id);
     expect(audit[0]!.reason).toBe('caller asked for this car');
+  });
+
+  /**
+   * (edge) #323 — a driver with no carrier gets an offer row with no carrier,
+   * not a failed insert. The offer is a real tick's, re-pointed at a bare
+   * driver row (no `licenceDriver`, so `carrier_id` stays NULL).
+   */
+  it('stamps no carrier on an offer to a driver with none (#323, edge)', async () => {
+    const d = await onlineDriver(340, near(CENTRE_PICKUP.location, 0.001, 0));
+    const ride = await bookRide(341, CENTRE_PICKUP);
+    await sweeper.tick();
+    const live = await pendingOffer(ride.id);
+    expect(live?.driverId).toBe(d.id);
+
+    const bare = await insertUser(ctx.db, { phone: p(342), role: 'driver' });
+    await ctx.db.insert(drivers).values({ userId: bare.id });
+    expect(await carrierOf(bare.id)).toBeNull();
+
+    const id = randomUUID();
+    await ctx.app.get(DispatchRepository).insertOffer(
+      rideOfferSchema.parse({
+        ...live!,
+        id,
+        driverId: bare.id,
+        status: 'expired',
+        queuePosition: live!.queuePosition ?? undefined,
+      }),
+    );
+
+    const [row] = await ctx.db
+      .select()
+      .from(rideOffers)
+      .where(eq(rideOffers.id, id));
+    expect(row!.driverId).toBe(bare.id);
+    expect(row!.carrierId).toBeNull();
   });
 
   /**

@@ -1,5 +1,5 @@
 {
-  "id": "d2d0c452-7446-4353-be7b-da613520515d",
+  "id": "198c4df5-b8e6-4395-bd9e-8206828d4dc1",
   "prevId": "79905c6b-73dd-4949-8171-1c99aa552138",
   "version": "7",
   "dialect": "postgresql",
@@ -1529,6 +1529,12 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": false
+        },
+        "carrier_id": {
+          "name": "carrier_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -1588,6 +1594,27 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "ride_offers_carrier_sent_idx": {
+          "name": "ride_offers_carrier_sent_idx",
+          "columns": [
+            {
+              "expression": "carrier_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "sent_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -1613,6 +1640,19 @@
           ],
           "columnsTo": [
             "user_id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "ride_offers_carrier_id_carriers_id_fk": {
+          "name": "ride_offers_carrier_id_carriers_id_fk",
+          "tableFrom": "ride_offers",
+          "tableTo": "carriers",
+          "columnsFrom": [
+            "carrier_id"
+          ],
+          "columnsTo": [
+            "id"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -2402,24 +2442,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "vid_deliveries_undelivered_ix": {
-          "name": "vid_deliveries_undelivered_ix",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"vid_deliveries\".\"status\" IN ('pending', 'blocked')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "vid_deliveries_snapshot_id_ride_snapshots_id_fk": {
           "name": "vid_deliveries_snapshot_id_ride_snapshots_id_fk",
