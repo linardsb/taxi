@@ -77,6 +77,8 @@ export const lvAdmin = {
   'admin.error.no_licensed_vehicle':
     'Šoferim nav lietošanā esoša auto ar derīgu licences kartīti',
   'admin.error.offline': 'Nav interneta savienojuma. Mēģiniet vēlreiz.',
+  'admin.error.phone_taken':
+    'Šis tālruņa numurs jau ir reģistrēts. Lai piesaistītu esošu šoferi, sazinieties ar administratoru.',
   'admin.decision.title_approve': 'Apstiprināt šoferi {name}',
   'admin.decision.title_reject': 'Noraidīt šoferi {name}',
   'admin.decision.title_suspend': 'Apturēt šoferi {name}',
@@ -105,6 +107,25 @@ export const lvAdmin = {
   // retry, sign-out and offline text reuse the admin keys above, as it reuses
   // the admin shell's fetch.
   'carrier.title': 'Sakta Cab — pārvadātāja portāls',
-  'carrier.empty': 'Šeit būs jūsu šoferi, automašīnas un braucieni.',
+  'carrier.drivers.title': 'Šoferi',
+  'carrier.drivers.add': 'Pievienot šoferi',
+  'carrier.drivers.cancel': 'Atcelt',
+  'carrier.drivers.save': 'Saglabāt',
+  'carrier.drivers.empty': 'Jums vēl nav neviena šofera.',
+  'carrier.drivers.load_failed': 'Neizdevās ielādēt šoferus',
+  'carrier.drivers.saved':
+    'Šoferis pievienots. Tas gaida administratora apstiprinājumu.',
+  'carrier.drivers.invalid':
+    'Pārbaudiet iezīmētos laukus. Visi lauki ir obligāti. Tālrunis: Latvijas mobilā numura 8 cipari vai numurs ar valsts kodu, piemēram, +37120000000.',
+  'carrier.drivers.field_name': 'Vārds un uzvārds',
+  'carrier.drivers.field_phone': 'Tālrunis',
+  'carrier.drivers.field_register': 'Taksometra vadītāja reģistra numurs',
+  'carrier.drivers.field_document': 'Dokumenta atsauce',
+  'carrier.drivers.col_name': 'Vārds',
+  'carrier.drivers.col_phone': 'Tālrunis',
+  'carrier.drivers.col_register': 'Reģistra numurs',
+  'carrier.drivers.col_status': 'Statuss',
+  'carrier.drivers.col_reason': 'Iemesls',
+  'carrier.drivers.no_name': 'Bez vārda',
   'carrier.error': 'Neizdevās ielādēt pārvadātāja datus',
 } as const;

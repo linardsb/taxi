@@ -72,6 +72,8 @@ export const enAdmin = {
   'admin.error.no_licensed_vehicle':
     'The driver has no car in service with a valid licence card',
   'admin.error.offline': 'No internet connection. Please try again.',
+  'admin.error.phone_taken':
+    'This phone number is already registered. To link an existing driver, contact the administrator.',
   'admin.decision.title_approve': 'Approve driver {name}',
   'admin.decision.title_reject': 'Reject driver {name}',
   'admin.decision.title_suspend': 'Suspend driver {name}',
@@ -97,6 +99,25 @@ export const enAdmin = {
   'admin.history.decision_review_requested': 'Review requested',
   'admin.error.generic': 'Something went wrong. Please try again.',
   'carrier.title': 'Sakta Cab — carrier portal',
-  'carrier.empty': 'Your drivers, cars and trips will appear here.',
+  'carrier.drivers.title': 'Drivers',
+  'carrier.drivers.add': 'Add driver',
+  'carrier.drivers.cancel': 'Cancel',
+  'carrier.drivers.save': 'Save',
+  'carrier.drivers.empty': 'You have no drivers yet.',
+  'carrier.drivers.load_failed': 'Could not load your drivers',
+  'carrier.drivers.saved':
+    'Driver added. It is waiting for an admin to approve it.',
+  'carrier.drivers.invalid':
+    'Check the marked fields. Every field is required. Phone: the 8 digits of a Latvian mobile number, or a number with its country code, for example +37120000000.',
+  'carrier.drivers.field_name': 'Full name',
+  'carrier.drivers.field_phone': 'Phone',
+  'carrier.drivers.field_register': 'Taxi driver register number',
+  'carrier.drivers.field_document': 'Document reference',
+  'carrier.drivers.col_name': 'Name',
+  'carrier.drivers.col_phone': 'Phone',
+  'carrier.drivers.col_register': 'Register number',
+  'carrier.drivers.col_status': 'Status',
+  'carrier.drivers.col_reason': 'Reason',
+  'carrier.drivers.no_name': 'No name',
   'carrier.error': 'Could not load your carrier',
 } as const satisfies Record<keyof typeof lvAdmin, string>;

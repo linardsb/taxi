@@ -1,5 +1,6 @@
 import { approvalDecisions, users, type Db } from '@taxi/db';
 import {
+  canRequestReview,
   driverStatusAfter,
   readDisplayName,
   reasonNeedsText,
@@ -101,6 +102,21 @@ export function driverNotice(
     return { reason: { code: reasonCode, text }, reviewRequested };
   }
   return { reason: null, reviewRequested };
+}
+
+/**
+ * THE rule for what a non-admin is told of a driver's decision: the driver
+ * (`GET /drivers/me`, #322) and its carrier (`GET /carrier/drivers`, #323)
+ * both read it here. A pending or approved driver gets `null` and costs no
+ * query; only a decision that went against the driver is shown.
+ */
+export async function driverApprovalNotice(
+  db: Db | DbTx,
+  driverId: string,
+  status: DriverApprovalStatus,
+): Promise<DriverApprovalNotice | null> {
+  if (!canRequestReview(status)) return null;
+  return driverNotice(status, await listDriverDecisions(db, driverId));
 }
 
 /**

@@ -1,10 +1,21 @@
 import { z } from 'zod';
-import { CARRIER_STATUSES, VAT_STATUSES } from '../enums';
-import { licenceEntrySchema, licenceSchema } from './licence';
+import {
+  CARRIER_STATUSES,
+  DRIVER_APPROVAL_STATUSES,
+  VAT_STATUSES,
+} from '../enums';
+import { driverApprovalNoticeSchema } from './driver';
+import {
+  driverLicenceEntrySchema,
+  licenceEntrySchema,
+  licenceSchema,
+} from './licence';
+import { displayNameSchema, phoneSchema } from './user';
 
 // The licensed carrier a trip is provided by (#319, architecture K3). Every
 // route that serves or accepts these is `@Roles('admin')` only, except the
-// carrier portal's `GET /carrier/me`, which serves a carrier its own (#323).
+// carrier portal's (#323), which serves a carrier its own: `GET /carrier/me`
+// and its drivers below.
 
 /** A carrier, as the admin reads it. The payout account reference is not on the wire. */
 export const carrierSchema = z.object({
@@ -37,3 +48,28 @@ export const carrierUpdateSchema = carrierCreateSchema
   .partial()
   .refine((v) => Object.keys(v).length > 0, { message: 'empty update' });
 export type CarrierUpdate = z.infer<typeof carrierUpdateSchema>;
+
+/**
+ * `POST /carrier/drivers` (#323): a carrier adds a driver. No person code (it
+ * stays on the admin's path) and no `carrierId` (the token's carrier is the
+ * one written). Unknown keys are stripped, not refused.
+ */
+export const carrierDriverCreateSchema = driverLicenceEntrySchema
+  .omit({ personCode: true })
+  .extend({ displayName: displayNameSchema, phone: phoneSchema });
+export type CarrierDriverCreate = z.infer<typeof carrierDriverCreateSchema>;
+
+/**
+ * One of the carrier's drivers, as `GET /carrier/drivers` serves it. The phone
+ * is the carrier's own entry. `notice` is what the driver is told of the
+ * admin's decision, `null` unless the driver is rejected or suspended.
+ */
+export const carrierDriverSchema = z.object({
+  userId: z.string().uuid(),
+  displayName: z.string().nullable(),
+  phone: phoneSchema,
+  approvalStatus: z.enum(DRIVER_APPROVAL_STATUSES),
+  registerNumber: z.string().nullable(),
+  notice: driverApprovalNoticeSchema.nullable(),
+});
+export type CarrierDriver = z.infer<typeof carrierDriverSchema>;

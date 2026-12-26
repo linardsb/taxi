@@ -7,35 +7,26 @@ import {
   type MessageKey,
 } from '@taxi/shared';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   AdminApiError,
   AdminAuthExpiredError,
   adminFetch,
 } from '@/features/admin-shell';
 import { clearSession } from '@/features/auth';
+import { CarrierDrivers } from './carrier-drivers';
+import { buttonStyle } from './styles';
 
 const t = (key: MessageKey) => formatMessage('lv', key);
 
 type Result = { nonce: number; carrier: Carrier } | { nonce: number; error: MessageKey };
 
-const buttonStyle: React.CSSProperties = {
-  minHeight: 44,
-  padding: 'var(--spacing-sm) var(--spacing-md)',
-  borderRadius: 'var(--radius-md)',
-  border: '1px solid var(--color-border)',
-  background: 'transparent',
-  color: 'var(--color-fg)',
-  fontSize: 'var(--font-size-md)',
-  cursor: 'pointer',
-};
-
 const textStyle: React.CSSProperties = { margin: 0, fontSize: 'var(--font-size-md)' };
 
 /**
  * The carrier portal's landing page (#323): the token's own carrier from
- * `GET /carrier/me`, and an empty state until later pieces add drivers, cars
- * and trips. State is written only in the promise callback
+ * `GET /carrier/me`, then its drivers (cars and trips are piece 4 of #323).
+ * State is written only in the promise callback
  * (`react-hooks/set-state-in-effect`), so loading is derived: no result for
  * the current attempt yet.
  */
@@ -44,10 +35,11 @@ export function CarrierHome() {
   const [nonce, setNonce] = useState(0);
   const [result, setResult] = useState<Result | null>(null);
 
-  const signOut = () => {
+  // Stable, because `CarrierDrivers`' fetch effect depends on it.
+  const signOut = useCallback(() => {
     clearSession();
     router.replace('/login');
-  };
+  }, [router]);
 
   useEffect(() => {
     let live = true;
@@ -103,7 +95,7 @@ export function CarrierHome() {
           <h1 style={{ margin: 0, fontSize: 'var(--font-size-xl)' }}>
             {current.carrier.legalName}
           </h1>
-          <p style={textStyle}>{t('carrier.empty')}</p>
+          <CarrierDrivers onSignOut={signOut} />
         </>
       )}
     </section>
