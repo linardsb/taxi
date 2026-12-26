@@ -40,7 +40,21 @@ describe('RequireRole', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it('redirects a wrong-role session to /login without rendering (edge)', async () => {
+  it('sends a carrier on a dispatcher/admin page to its own home, not to /login (edge)', async () => {
+    saveSession(session('carrier'));
+
+    render(
+      <RequireRole roles={['dispatcher', 'admin']}>
+        <p>board</p>
+      </RequireRole>,
+    );
+
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/carrier'));
+    expect(replace).not.toHaveBeenCalledWith('/login');
+    expect(screen.queryByText('board')).not.toBeInTheDocument();
+  });
+
+  it('redirects a session whose role has no home to /login without rendering (edge)', async () => {
     saveSession(session('driver'));
 
     render(

@@ -17,9 +17,11 @@ import {
   ledgerAccounts,
   rideFareLines,
   rides,
+  rideSnapshots,
   rideTariffs,
   users,
   vehicles,
+  vidDeliveries,
 } from '../src/schema';
 import { MIGRATIONS_DIR } from '../src/migrate';
 import { RIGA_CARRIER_ID, RIGA_CITY_ID, seedRiga } from '../src/seed/riga';
@@ -531,6 +533,148 @@ describe('schema constraints', () => {
       );
       expect(result.rows).toHaveLength(1);
       expect(result.rows[0]!.indexdef).toMatch(/\(driver_id, seq\)/);
+    });
+  });
+
+  describe('VID record (#327)', () => {
+    /** Rides of one rider: `first` holds revision 1, `second` none, `third` is the delivery case's own. */
+    let s: { first: string; second: string; third: string; snapshotId: string };
+
+    const snapshot = (
+      values: Pick<typeof rideSnapshots.$inferInsert, 'rideId' | 'revision'> &
+        Partial<typeof rideSnapshots.$inferInsert>,
+    ) => ({
+      carrierRegisterNumber: '40000000327',
+      plate: 'AB-1234',
+      startedAt: new Date('2026-12-25T10:00:00Z'),
+      endedAt: new Date('2026-12-25T10:20:30Z'),
+      distanceMeters: 12345,
+      distanceSource: 'routed' as const,
+      fareCents: 1999,
+      commissionCents: 300,
+      paymentType: 'mobileApplication',
+      bodyEncrypted: 'v1.test.ciphertext',
+      ...values,
+    });
+
+    beforeAll(async () => {
+      const db = getTestDb();
+      const [rider] = await db
+        .insert(users)
+        .values({ phone: '+37120327001', role: 'rider' })
+        .returning();
+      const [first, second, third] = await db
+        .insert(rides)
+        .values(
+          [
+            '32700000-0000-4000-8000-000000000001',
+            '32700000-0000-4000-8000-000000000002',
+            '32700000-0000-4000-8000-000000000003',
+          ].map((orderId) => ({
+            orderId,
+            status: 'completed' as const,
+            riderId: rider!.id,
+            request: {},
+            paymentMethod: 'card' as const,
+            category: 'standard' as const,
+          })),
+        )
+        .returning();
+      const [snap] = await db
+        .insert(rideSnapshots)
+        .values(snapshot({ rideId: first!.id, revision: 1 }))
+        .returning();
+      s = {
+        first: first!.id,
+        second: second!.id,
+        third: third!.id,
+        snapshotId: snap!.id,
+      };
+    });
+
+    /** The statement's error (drizzle wraps pg's; the constraint is on `cause`), or null. */
+    const errorOf = (run: Promise<unknown>): Promise<unknown> =>
+      run.then(() => null).catch((e: unknown) => e);
+
+    const expectViolation = (err: unknown, constraint: string) => {
+      expect(err, 'statement was not refused').toBeInstanceOf(Error);
+      expect(String((err as Error).cause)).toMatch(new RegExp(constraint));
+    };
+
+    const insertSnapshot = (
+      values: Parameters<typeof snapshot>[0],
+    ): Promise<unknown> =>
+      errorOf(getTestDb().insert(rideSnapshots).values(snapshot(values)));
+
+    it('refuses a second revision 1 of one ride — ride_snapshots_ride_revision_uix (failure)', async () => {
+      expectViolation(
+        await insertSnapshot({ rideId: s.first, revision: 1 }),
+        'ride_snapshots_ride_revision_uix',
+      );
+    });
+
+    it('refuses a revision 2 that supersedes nothing — ride_snapshots_supersedes_ck (failure)', async () => {
+      expectViolation(
+        await insertSnapshot({ rideId: s.first, revision: 2 }),
+        'ride_snapshots_supersedes_ck',
+      );
+    });
+
+    it('refuses a revision 1 that supersedes a row — ride_snapshots_supersedes_ck (edge)', async () => {
+      expectViolation(
+        await insertSnapshot({
+          rideId: s.second,
+          revision: 1,
+          supersedes: s.snapshotId,
+        }),
+        'ride_snapshots_supersedes_ck',
+      );
+    });
+
+    it('refuses revision 0 — ride_snapshots_revision_ck (edge)', async () => {
+      // `supersedes` set, so only the revision rule is broken.
+      expectViolation(
+        await insertSnapshot({
+          rideId: s.first,
+          revision: 0,
+          supersedes: s.snapshotId,
+        }),
+        'ride_snapshots_revision_ck',
+      );
+    });
+
+    it('refuses a second delivery of one snapshot — vid_deliveries_snapshot_id_unique (failure)', async () => {
+      const db = getTestDb();
+      await db.insert(vidDeliveries).values({ snapshotId: s.snapshotId });
+      expectViolation(
+        await errorOf(
+          db.insert(vidDeliveries).values({ snapshotId: s.snapshotId }),
+        ),
+        'vid_deliveries_snapshot_id_unique',
+      );
+    });
+
+    it("moves a delivery's updated_at on UPDATE (expected)", async () => {
+      const db = getTestDb();
+      const [snap] = await db
+        .insert(rideSnapshots)
+        .values(snapshot({ rideId: s.third, revision: 1 }))
+        .returning();
+      const [before] = await db
+        .insert(vidDeliveries)
+        .values({ snapshotId: snap!.id })
+        .returning();
+      expect(before!.status).toBe('pending');
+
+      await new Promise((r) => setTimeout(r, 5)); // outlast ms timestamp granularity
+      const [after] = await db
+        .update(vidDeliveries)
+        .set({ status: 'delivered' })
+        .where(eq(vidDeliveries.id, before!.id))
+        .returning();
+      expect(after!.updatedAt.getTime()).toBeGreaterThan(
+        before!.updatedAt.getTime(),
+      );
     });
   });
 

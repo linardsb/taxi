@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import {
   drivers,
   rideEvents,
@@ -28,6 +29,7 @@ import {
 import { APP_ENV, type Env } from '../../common/config/env.schema';
 import { AuthTokenService } from '../auth';
 import { DispatchService } from '../dispatch';
+import { actorKindFromRole } from './ride-events.repository';
 import { RideTransitionService } from './ride-transition.service';
 
 /**
@@ -556,20 +558,39 @@ describe('ride events (integration, #316)', () => {
     expect(last.actorId).toBeNull();
   });
 
-  it('records a rider cancel with no body and a null reason (edge)', async () => {
+  it('refuses a rider cancel with no body and writes nothing (failure, #326)', async () => {
     const r = await rider(59);
+    const ride = await book(r.auth);
+    const before = (await eventsFor(ride.id)).length;
+
+    // No body at all: `bodyOrEmpty` turns it into `{}`, so the policy answers.
+    const res = await http
+      .post(`/rides/${ride.id}/cancel`)
+      .set('authorization', r.auth);
+
+    expect(res.status).toBe(422);
+    expect((res.body as { message: string }).message).toBe(
+      'cancel_reason_required',
+    );
+    expect((await rideRow(ride.id)).status).toBe('requested');
+    expect(await eventsFor(ride.id)).toHaveLength(before);
+  });
+
+  it("records a rider cancel's reason code on its event (expected, #326)", async () => {
+    const r = await rider(70);
     const ride = await book(r.auth);
 
     await http
       .post(`/rides/${ride.id}/cancel`)
       .set('authorization', r.auth)
+      .send({ reasonCode: 'rider_changed_plans' })
       .expect(201);
 
     const last = (await eventsFor(ride.id)).at(-1)!;
     expect(shape(last)).toBe('status:requested>cancelled_by_rider:rider');
     expect(last).toMatchObject({
       actorId: r.id,
-      reasonCode: null,
+      reasonCode: 'rider_changed_plans',
       reasonText: null,
     });
   });
@@ -773,5 +794,13 @@ describe('ride events (integration, #316)', () => {
     expect((res.body as { message: string }).message).toBe('validation_failed');
     expect((await rideRow(ride.id)).status).toBe('requested');
     expect(await eventsFor(ride.id)).toHaveLength(before);
+  });
+});
+
+// No DB: the role → actor mapping alone, outside the suite above so its
+// `beforeAll` does not boot the app for it.
+describe('actorKindFromRole (#323)', () => {
+  it('refuses a carrier instead of mapping it to an actor (failure)', () => {
+    expect(() => actorKindFromRole('carrier')).toThrow(ForbiddenException);
   });
 });

@@ -21,6 +21,7 @@ import {
   isBoardStatus,
   type BoardRide,
 } from './board-ride';
+import { insertBookingAudit } from './booking-audit.repository';
 import { assertEntryStatus, type RideEntryStatus } from './ride-entry';
 import { insertRideEvent, type RideEventActor } from './ride-events.repository';
 import { toAwaiting, toRide, toTrip, type AwaitingRide } from './ride-row';
@@ -72,7 +73,8 @@ export class RidesRepository {
 
   /**
    * Writes the ride and its fare lines in ONE transaction: a ride without its
-   * breakdown is a ride #11 cannot settle and #20 cannot report off.
+   * breakdown is a ride #11 cannot settle and #20 cannot report off. A phone
+   * booking's audit row is part of the same transaction (#320, G10).
    *
    * `request` is stored as the wire snapshot — the audit record of "what was
    * asked" — per the jsonb-vs-columns rule on the table.
@@ -117,6 +119,19 @@ export class RidesRepository {
         toStatus: input.status,
         actor: input.createdBy,
       });
+      // A phone booking's "who booked on whose behalf" row (S9-2) commits with
+      // the ride or not at all (#320, G10). `id` is non-null for these kinds —
+      // `ride_events_actor_id_ck` has just accepted the same actor.
+      const creator = input.createdBy;
+      if (
+        (creator.kind === 'dispatcher' || creator.kind === 'admin') &&
+        creator.id !== null
+      ) {
+        await insertBookingAudit(tx, {
+          rideId: row.id,
+          dispatcherId: creator.id,
+        });
+      }
 
       const breakdown = input.quote.breakdown;
       const lines: FareLineDraft[] = [

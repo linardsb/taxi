@@ -121,7 +121,7 @@ Type: **E** = engineering (code, config, infrastructure) · **L** = legal docume
 - A **read** audit for staff lookups of a person, recording actor, subject, time and reason. `observed`: `dispatch_audit_log` records assignments, not reads. The pickup-PIN read is already logged with the actor (`services/api/src/features/rides/lifecycle/pickup-pin-read.service.ts:39`), which is the pattern to extend.
 - Named accounts with no shared dispatcher login, MFA on the admin and dispatch web app, and offboarding that revokes access the same day.
 - A confidentiality undertaking signed by Dina and anyone else with console access (Art. 32(4)).
-- Free-text fields (the dispatcher booking `note` lands in `dispatch_audit_log.payload`, `observed` `services/api/src/features/dispatch/bookings/bookings.service.ts:83-85`) are a minimisation risk: staff will type health or addresses there. Use a length cap and a UI hint at least.
+- Free-text fields (the dispatcher's booking note lives in `rides.dispatcher_note` since #303, `observed` `db/src/schema/rides.ts`; `dispatch_audit_log.payload` rows written before #320 may still hold a copy) are a minimisation risk: staff will type health or addresses there. Use a length cap and a UI hint at least.
 
 ---
 

@@ -24,8 +24,8 @@ import {
 } from '@taxi/shared';
 
 // Every value list below comes FROM @taxi/shared — never retyped here (AC:
-// "all enums derive from shared const arrays"). The three db-local enums at
-// the bottom have no shared counterpart by design.
+// "all enums derive from shared const arrays"). The db-local enums at the
+// bottom have no shared counterpart by design.
 
 export const userRoleEnum = pgEnum('user_role', USER_ROLES);
 export const driverStatusEnum = pgEnum('driver_status', DRIVER_STATUSES);
@@ -106,3 +106,14 @@ export const ledgerEntryTypeEnum = pgEnum('ledger_entry_type', [
   'payout',
   'adjustment',
 ]);
+
+/** #327, K9: a VID delivery's outbox state, all five from the start. */
+export const vidDeliveryStatusEnum = pgEnum('vid_delivery_status', [
+  'pending',
+  'delivered',
+  'duplicate',
+  'rejected',
+  'blocked',
+]);
+/** #327, K9: where a snapshot's distance came from (`driven` waits on C9). */
+export const vidDistanceSourceEnum = pgEnum('vid_distance_source', ['routed']);

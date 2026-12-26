@@ -9,6 +9,7 @@ import type { Db } from '@taxi/db';
 import type { FareSplit, Ride, RideStatus } from '@taxi/shared';
 import type { DriversService } from '../../drivers';
 import type { RealtimeService } from '../../realtime';
+import type { VidSnapshotService } from '../../vid';
 import type { RideTransitionService, TransitionedRide } from '../index';
 import type { RidesRepository } from '../rides.repository';
 import type {
@@ -191,6 +192,7 @@ function build(
     {
       lastRequestedAt: () => Promise.resolve(null),
     } as unknown as ArrivalAnnounceService,
+    { record: () => Promise.resolve() } as unknown as VidSnapshotService,
   );
 
   return {
@@ -576,7 +578,7 @@ describe('RideLifecycleService', () => {
           rideId: RIDE_ID,
           actorId: RIDER_ID,
           eventActor: 'rider',
-          reasonCode: null,
+          reasonCode: 'rider_changed_plans',
           reasonText: null,
         }),
       ).rejects.toBeInstanceOf(ConflictException);
@@ -604,13 +606,14 @@ describe('RideLifecycleService', () => {
       expect(transitionInTx).not.toHaveBeenCalled();
     });
 
-    it('422s a driver, dispatcher or admin cancel with no reason code, before any write (failure, #316, #322)', async () => {
+    it('422s a rider, driver, dispatcher or admin cancel with no reason code, before any write (failure, #316, #322, #326)', async () => {
       for (const [eventActor, actorId] of [
         ['driver', DRIVER_ID],
         ['dispatcher', DISPATCHER_ID],
         ['admin', DISPATCHER_ID],
+        ['rider', RIDER_ID],
       ] as const) {
-        // The driver's own accepted ride: only the missing reason can refuse it.
+        // The actor's own accepted ride: only the missing reason can refuse it.
         const { service, transitionInTx, events } = build({
           ride: lifecycleRide({ status: 'accepted' }),
         });
@@ -658,7 +661,7 @@ describe('RideLifecycleService', () => {
           rideId: RIDE_ID,
           actorId: RIDER_ID,
           eventActor: 'rider',
-          reasonCode: null,
+          reasonCode: 'rider_changed_plans',
           reasonText: null,
         }),
       ).rejects.toBeInstanceOf(ForbiddenException);
@@ -836,7 +839,7 @@ describe('RideLifecycleService', () => {
         rideId: RIDE_ID,
         actorId: RIDER_ID,
         eventActor: 'rider',
-        reasonCode: null,
+        reasonCode: 'rider_changed_plans',
         reasonText: null,
       });
 

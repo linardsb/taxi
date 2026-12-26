@@ -13,6 +13,7 @@ import {
 import { AuthTokenService } from '../../auth';
 import { PricingService } from '../../pricing';
 import { RidesRepository } from '../../rides';
+import * as bookingAuditModule from '../../rides/booking-audit.repository';
 import {
   RIDE_IDEMPOTENCY_PENDING,
   callerIdempotencyKey,
@@ -90,7 +91,10 @@ describe('POST /dispatch/bookings (#19)', () => {
   it('creates a phone-channel ride for a caller who has never rung (expected — AC #5, AC #12)', async () => {
     const caller = p(10);
 
-    const res = await book(caller, randomUUID(), { callerName: 'Anna' });
+    const res = await book(caller, randomUUID(), {
+      callerName: 'Anna',
+      dispatcherNote: 'Ratiņkrēsls pie vārtiem',
+    });
 
     expect(res.status).toBe(201);
     const rideId = (res.body as { ride: { id: string } }).ride.id;
@@ -135,6 +139,9 @@ describe('POST /dispatch/bookings (#19)', () => {
     expect(audit).toHaveLength(1);
     expect(audit[0]?.driverId).toBeNull();
     expect(audit[0]?.source).toBe('dispatcher');
+    expect(audit[0]?.dispatcherId).toBe(dispatcherId);
+    // Exact: the note belongs to `rides.dispatcher_note`, never here (#320).
+    expect(audit[0]?.payload).toEqual({ event: 'booked_on_behalf' });
   });
 
   it('replays the same ride on a repeated Idempotency-Key (expected — #46)', async () => {
@@ -363,6 +370,83 @@ describe('POST /dispatch/bookings (#19)', () => {
       spies.forEach((spy) => spy.mockRestore());
     }
   });
+  // ---- #320 G10: the booking audit row commits with the ride ----
+
+  const auditRowsFor = (rideId: string) =>
+    ctx.db
+      .select()
+      .from(dispatchAuditLog)
+      .where(eq(dispatchAuditLog.rideId, rideId));
+
+  const ridesForPhone = async (phone: string) =>
+    ctx.db
+      .select({ id: rides.id })
+      .from(rides)
+      .innerJoin(users, eq(users.id, rides.riderId))
+      .where(eq(users.phone, phone));
+
+  it('T9 refuses the booking with a 500 and no ride when the audit row cannot be written, and a retry books it (failure — #320)', async () => {
+    const caller = p(42);
+    const key = randomUUID();
+    const audit = jest
+      .spyOn(bookingAuditModule, 'insertBookingAudit')
+      .mockRejectedValueOnce(new Error('audit down'));
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+
+    try {
+      const res = await book(caller, key);
+
+      // The premise: the spy took effect inside `RidesRepository.create`.
+      expect(audit).toHaveBeenCalledTimes(1);
+      expect(res.status).toBe(500);
+    } finally {
+      audit.mockRestore();
+      error.mockRestore();
+    }
+    // The ride rolled back with its audit row: no car is being dispatched.
+    expect(await ridesForPhone(caller)).toHaveLength(0);
+
+    // The reservation was released, so the same attempt goes through.
+    const retry = await book(caller, key);
+    expect(retry.status).toBe(201);
+    const rideId = (retry.body as { ride: { id: string } }).ride.id;
+    createdRides.push(rideId);
+    expect(await ridesForPhone(caller)).toEqual([{ id: rideId }]);
+    expect(await auditRowsFor(rideId)).toHaveLength(1);
+  });
+
+  it('T10 writes no audit row for an app booking (edge — #320)', async () => {
+    // The rider books for themself, so nobody booked on their behalf.
+    // Card-only since #317, so the refs are written directly.
+    const rider = await insertUser(ctx.db, { phone: p(44), role: 'rider' });
+    await ctx.db
+      .update(users)
+      .set({
+        paymentCustomerRef: 'cus_test_bookings_44',
+        paymentInstrumentRef: 'pm_test_bookings_44',
+      })
+      .where(eq(users.id, rider.id));
+    const riderAuth = `Bearer ${
+      (await tokens.issue({ id: rider.id, role: 'rider' })).accessToken
+    }`;
+    const app = await http
+      .post('/rides')
+      .set('authorization', riderAuth)
+      .set(IDEMPOTENCY_KEY_HEADER, randomUUID())
+      .send({
+        pickup: PICKUP,
+        destination: DESTINATION,
+        paymentMethod: 'card',
+      });
+
+    expect(app.status).toBe(201);
+    const appRideId = (app.body as { ride: { id: string } }).ride.id;
+    createdRides.push(appRideId);
+    expect(await auditRowsFor(appRideId)).toHaveLength(0);
+  });
+
   describe('provisional callers (#123)', () => {
     const identityFor = async (phone: string) => {
       const found = await ctx.db

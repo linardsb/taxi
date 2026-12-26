@@ -476,7 +476,7 @@ describe('ride lifecycle (integration)', () => {
     await http
       .post(`/rides/${ride.id}/cancel`)
       .set('authorization', r.auth)
-      .send({ reasonText: 'changed my mind' })
+      .send({ reasonCode: 'rider_other', reasonText: 'changed my mind' })
       .expect(201);
 
     expect((await rideRow(ride.id)).status).toBe('cancelled_by_rider');
@@ -587,7 +587,7 @@ describe('ride lifecycle (integration)', () => {
     await http
       .post(`/rides/${ride.id}/cancel`)
       .set('authorization', r.auth)
-      .send({})
+      .send({ reasonCode: 'rider_changed_plans' })
       .expect(409);
     expect((await rideRow(ride.id)).status).toBe('in_progress');
 

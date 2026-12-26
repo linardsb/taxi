@@ -45,9 +45,9 @@
  *   ride: every one of these is a money movement with no evidenced policy, and
  *   they need one before they need code.
  * - THE CANCELLATION REASON IS STORED (#316), on the cancel's `ride_events`
- *   row: a closed `reason_code` plus optional free text. A driver, dispatcher
- *   or admin cancel must carry a code; a rider may still send none until their
- *   picker lands (#326). The log records `reasonCode` and
+ *   row: a closed `reason_code` plus optional free text. A rider, driver,
+ *   dispatcher or admin cancel must carry a code (#326 ended the rider's
+ *   exemption). The log records `reasonCode` and
  *   only `hasReason` for the text, because the text is author-written and
  *   `.claude/references/logging-standard.md` forbids the address and phone
  *   number a rider will put in it.

@@ -64,6 +64,12 @@ import { VehiclesService } from './vehicles.service';
       inject: [APP_ENV],
     },
   ],
-  exports: [DriversService, DriverLocationService, DRIVER_LOCATION_STORE],
+  // DriverLicenceRepository: the VID snapshot (#327) reads the person code through it.
+  exports: [
+    DriversService,
+    DriverLocationService,
+    DRIVER_LOCATION_STORE,
+    DriverLicenceRepository,
+  ],
 })
 export class DriversModule {}

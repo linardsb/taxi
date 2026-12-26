@@ -294,9 +294,10 @@ exit code and that neither case reaches 45 s.)
 
 **What it encrypts.** Each driver's person code or VID taxpayer code, in
 `drivers.person_code_encrypted` and in every `driver_licence_versions` row
-(AES-256-GCM, `services/api/src/common/crypto/personal-data-cipher.ts`). VID
-reporting (#327) will encrypt its report body with the same key. Everything
-else in the database, names and phone numbers included, is not covered by it.
+(AES-256-GCM, `services/api/src/common/crypto/personal-data-cipher.ts`), and
+the VID report body of every completed ride, `ride_snapshots.body_encrypted`
+(#327), which holds the code too. Everything else in the database, names and
+phone numbers included, is not covered by it.
 
 **Where it lives.** In two places: this host's env file, and the copy a person
 keeps in the password manager. Never in the repo, the database or a backup. A
@@ -308,7 +309,9 @@ unreadable for good, history included: history rows cannot be updated, so they
 can never be re-encrypted. The api keeps running. A driver's own profile shows
 no code, `driver.licence.person_code_unreadable` is logged at error level on
 each such read, and `hasPersonCode` in the admin API still says `true`, because
-it means "stored", not "readable".
+it means "stored", not "readable". A ride that driver completes still
+completes, but writes no VID record (`ride.vid.snapshot_refused`), and a VID
+body stored under the old key cannot be read to send.
 
 **Recovery.** If the old key exists anywhere, put it back. If not, generate a
 new one, then re-enter the code of every driver through
@@ -320,8 +323,30 @@ as long as the records are kept. Each stored value names its key: in
 `v1.<key id>.…` the id is the first 8 hex characters of SHA-256 over the 32 key
 bytes, so an old key can be matched to the values it wrote.
 
-Handing the key over to VID (MK 541 p. 10, lawyer question D5) is #320's
-procedure and is not written yet.
+**Handing it over to VID (MK 541 p. 10, #320).** This is the default until
+lawyer question D5 (`docs/research/jautajumi-juristam.md`) is answered; if the
+answer differs, this paragraph changes with it.
+
+- **When:** within **10 working days** of VID's request for access to the ride
+  data (MK 541 p. 10, quoted in `docs/research/vid-platform-reporting.md` R6).
+  The request does not have to mention a key: the law asks for the key whenever
+  the data is encrypted. First check that the request is genuine, by calling
+  VID on a number from its own website; the 10 days run meanwhile.
+- **What:** `PERSONAL_DATA_KEY`, together with the data it opens, and any
+  earlier key that stored values still name (see "Changing it on purpose"
+  above). The backup crypt passphrase (§6.1) only if D5 says encrypted backups
+  are covered; until then it is not handed over.
+- **Who:** Linards, and nobody else.
+- **How:** electronically, as the law says, over an encrypted channel. Use the
+  one VID offers. If it offers none, send the key as an encrypted file and give
+  that file's password by phone. Never put the key in a plain email or chat,
+  nor in the same message as the data or the password (the #149 lesson in
+  §6.1).
+- **Record:** the date, the VID officer's name, the request's reference, and
+  what was handed over, kept beside the key's entry in the password manager.
+- **After:** the key stays in use. Changing it would not take back what VID
+  has: its copy still opens every value written under that key. It would only
+  stop the api reading those values, and VID's copy would not open newer ones.
 
 ## 4 · First deploy
 
@@ -835,10 +860,47 @@ rebuilt or expire, and every piece of dispatch state is a `ride_offers` row in
 Postgres, so a restart strands nothing. **Postgres is the ledger** — rides and
 money — and it is backed up nightly, off the box.
 
+**Backups are a disaster-recovery window, not the retention store** (#320, G7).
+The script keeps 30 days remote and 7 days local (`observed`:
+`KEEP_REMOTE_DAYS=30`, `KEEP_LOCAL_DAYS=7` at `scripts/backup-db.sh:27-28`,
+2026-12-25). The primary database is the store that keeps ride records for
+five years (Autopārvadājumu likums 35.² (6)); nothing purges protected data
+until lawyer question E3 is answered. The one purge that runs is the api's
+hourly delete of `staff_access_log` rows older than 365 days (FPDAL 37).
+
 ### 6.1 Install
 
+**The bucket is `sakta-backups-eu`, locked to R2's EU jurisdiction (P4, #320),
+and it does not exist yet.** Do not set a box up on `sakta-backups`, the bucket
+of the 2026-09-16 rehearsal: that one has only the WEUR location hint, which is
+"a best effort and not a guarantee". A jurisdiction "guarantee[s] objects in a
+bucket are stored within a specific jurisdiction", and it cannot be added to an
+existing bucket (Cloudflare,
+`developers.cloudflare.com/r2/reference/data-location/`, read 2026-12-25).
+
+```
+LIVE CHANGE
+Site / system:   Cloudflare R2 (new bucket, new token), the Hetzner box (rclone config, crontab)
+Target folder:   ~/.config/rclone/ on the box, as deploy
+Files written:   ~/.config/rclone/rclone.conf (by `rclone config`), deploy's crontab
+Files never touched: .env, compose.prod.yml, Caddyfile, scripts/backup-db.sh
+Backup first:    none — this installs the first backup; §7 says nothing is deployed
+Rollback:        remove the cron line and the two remotes; the old bucket is not touched
+Check after:     the two listings below, then §6.2 against the new bucket
+```
+
+First, from a machine logged in to the Cloudflare account, create the bucket:
+
+```bash
+npx wrangler r2 bucket create sakta-backups-eu --jurisdiction eu
+```
+
+Then create an R2 API token (Object Read & Write, scoped to `sakta-backups-eu`)
+and save it in the "Sakta R2 backups" password-manager entry in place of the
+old one. The crypt passphrase in that entry stays the same.
+
 On the box, as `deploy`. Two rclone remotes: `r2` is the R2 account, and
-`r2crypt` wraps the `sakta-backups` bucket in it so that every dump is
+`r2crypt` wraps the `sakta-backups-eu` bucket in it so that every dump is
 encrypted on the box before it leaves (#149) —
 a dump is every rider's and driver's name, phone number and address, and until
 #149 the bucket's API token was the only thing protecting it. The script, the
@@ -846,23 +908,23 @@ cron line and the by-hand backup (§5.2) only ever name `r2crypt:`.
 
 ```bash
 sudo apt-get install -y rclone                       # no postgresql-client: the sanity check runs pg_restore in the db container, like §6.2's restore
-rclone config                                        # new remote → s3 → provider Cloudflare (R2) → the R2 token from the password-manager entry; name it r2. Watch the provider prompt: it takes free text, so a typo saves silently and behaves as generic S3
+rclone config                                        # new remote → s3 → provider Cloudflare (R2) → the R2 token from the password-manager entry → endpoint https://<account id>.eu.r2.cloudflarestorage.com (the .eu. is required for this bucket); name it r2. Watch the provider prompt: it takes free text, so a typo saves silently and behaves as generic S3
 rclone config update r2 no_check_bucket true         # NOT optional — without it every upload dies 403 on CreateBucket; see below
-rclone config                                        # new remote → crypt → remote r2:sakta-backups → filename encryption standard → directory names encrypted → password: y, the passphrase → password2 (salt): n → name it r2crypt
+rclone config                                        # new remote → crypt → remote r2:sakta-backups-eu → filename encryption standard → directory names encrypted → password: y, the passphrase → password2 (salt): n → name it r2crypt
 crontab -e
 ```
 
 Both secrets come from the **"Sakta R2 backups"** password-manager entry: an
-R2 API token (Object Read & Write, scoped to the `sakta-backups` bucket) and
-the crypt passphrase. The passphrase also exists as a printed copy at home —
+R2 API token (Object Read & Write, scoped to the `sakta-backups-eu` bucket)
+and the crypt passphrase. The passphrase also exists as a printed copy at home —
 the custody decision on #149, 2026-09-12. **A lost passphrase is a lost
 backup**: nothing on Cloudflare's side can open a dump, so the passphrase must
 never live in one place only. There is no salt (`password2` left blank), so it
 is one secret to keep, not two.
 
-**Both secrets in the entry date from 2026-09-16 and are the second pair.** The
-first — the token `sakta-backups-box` and the passphrase generated alongside it
-— were pasted into a Slack channel hours after §6.2's rehearsal created them.
+**The passphrase in the entry dates from 2026-09-16 and is the second one.**
+The first pair — the token `sakta-backups-box` and the passphrase generated
+alongside it — was pasted into a Slack channel hours after §6.2's rehearsal created them.
 The token was deleted (`rclone lsf` then answering 401 on both remotes,
 `observed`); the passphrase was retired, because a passphrase cannot be
 revoked, only abandoned. The single object encrypted under it was deleted from
@@ -892,8 +954,9 @@ edit screen has neither, and saving it changes nothing about the leaked pair.
 Prefer Delete over Roll for an exposed R2 token: Roll replaces the Secret
 Access Key but the Access Key ID is the token's own id and survives, so a
 rolled token is only half-rotated. Confirm the revocation rather than assuming
-it — `rclone lsf r2:sakta-backups` must answer `401 Unauthorized` (`observed`
-2026-09-16, both remotes, immediately after the delete).
+it — `rclone lsf r2:sakta-backups-eu` must answer `401 Unauthorized`
+(`observed` 2026-09-16 on the old bucket, both remotes, immediately after the
+delete).
 
 Do not delete the *bucket* in response to a leaked token. It is the backup
 destination this whole section is built on, recreating it needs Admin scope
@@ -904,10 +967,10 @@ On the box,
 `~/.config/rclone/rclone.conf` then holds the token and the passphrase
 *obscured*, not encrypted — `rclone reveal` prints them back — so the file is
 a secret too; rclone creates it 0600 (`observed` 2026-09-12, rclone v1.75.1),
-leave it that way. The bucket itself already exists (`wrangler r2 bucket
-create sakta-backups --location weur`, `observed` 2026-09-12, WEUR); the old
-`rclone mkdir` line is gone because an Object Read & Write token cannot create
-buckets — if the bucket is ever deleted, recreate it with wrangler.
+leave it that way. The bucket is created with wrangler, not `rclone mkdir`,
+because an Object Read & Write token cannot create buckets. The old bucket was
+made the same way (`wrangler r2 bucket create sakta-backups --location weur`,
+`observed` 2026-09-12, WEUR).
 
 That same token scope is why `no_check_bucket` is not optional. rclone's S3
 backend issues a `CreateBucket` before its first upload to a bucket it has not
@@ -931,11 +994,15 @@ sides — this is the check that the encryption is actually in the path:
 
 ```bash
 rclone lsf r2crypt:            # taxi-<UTC stamp>.dump — the real name, because this side has the passphrase
-rclone lsf r2:sakta-backups    # the same object under a base32 name. If THIS side shows taxi-…, a dump went up readable: delete it, fix the cron line
+rclone lsf r2:sakta-backups-eu # the same object under a base32 name. If THIS side shows taxi-…, a dump went up readable: delete it, fix the cron line
 ```
 
-`observed` 2026-09-16 against the real bucket, rclone v1.75.1 (§6.2's
-rehearsal, a development dump — the box does not exist yet):
+The second listing is also the check on the EU lock: through a jurisdiction's
+endpoint "you will not be able to access R2 resources outside of that
+jurisdiction" (same Cloudflare page), so a bucket that lists there is in it.
+
+`observed` 2026-09-16 against the old `sakta-backups` bucket, rclone v1.75.1
+(§6.2's rehearsal, a development dump — the box does not exist yet):
 
 ```
 $ rclone lsf r2crypt:
@@ -961,6 +1028,12 @@ format), which changes nothing here. On R2 that came to 48 bytes on a
 57 015-byte dump — `observed` 2026-09-16, 57 015 plaintext against 57 063
 stored, and `derived` 32 + 16 = 48 because 57 015 < 64 KiB is a single block.
 
+Once §6.2 has passed against `sakta-backups-eu`, delete the old `sakta-backups`
+bucket and its token. Look before deleting: it should hold one object, the
+development dump (`observed` 2026-09-16, §7). Then change the R2 row of
+`docs/research/gdpr-platform-obligations.md` from the WEUR hint to the EU
+jurisdiction.
+
 ### 6.2 Restore rehearsal — do this once, then after any Postgres upgrade
 
 **A backup that has never been restored is not a backup.** And since #149 the
@@ -980,10 +1053,12 @@ directory in place of R2 (`observed`): a second `rclone.conf` built from only
 the passphrase copied the dump back byte-identical, and the plain side listed
 one base32 name, not `taxi-…`.
 
-The block below then ran end to end against the real `sakta-backups` bucket —
+The block below then ran end to end against the old `sakta-backups` bucket —
 `observed` 2026-09-16, laptop, rclone v1.75.1, logged in §7. What that run
 does and does not cover:
 
+- **Not covered.** `sakta-backups-eu`, its token and its `.eu.` endpoint: the
+  bucket does not exist yet (§6.1). Run the block once against it.
 - **Covered.** The R2 token, the bucket, the crypt remote, and this
   document's own instructions. Two configs were involved, and they prove
   different halves. The **first** was built on a laptop that had never held an
@@ -1009,11 +1084,9 @@ does and does not cover:
 - **Not covered.** Production data — there is none. The dump was the
   development seed, so the counts in §7's log are the seed's, not a fleet's.
 
-That development dump is still in the bucket, deliberately: it is the only
-object there, so both `lsf` sides stay reproducible for anyone re-checking
-this section. Once the box's cron runs, the 30-day prune removes it on its
-own. It cannot shadow a real dump — §6.2 picks the newest by name and any
-later stamp sorts after it.
+That development dump is still in the old bucket, and is the only object
+there. The box never writes to or prunes that bucket, so the dump goes when the
+bucket is deleted (§6.1).
 
 **The figures above are the second run.** The first, hours earlier, used the
 secrets that then leaked (§6.1); its object was deleted from the plain side —
@@ -1102,8 +1175,9 @@ prediction it was measured against.
 
 Also log here: the price shown at purchase (§1.1), the restore rehearsal
 (§6.2), and the >60 s Socket.IO hold (§8.2) — `observed` facts this document
-cannot contain until someone produces them. The rehearsal is now done; the
-other two are still owed.
+cannot contain until someone produces them. The rehearsal is done against the
+old bucket and owed against `sakta-backups-eu` (§6.1); the other two are still
+owed.
 
 **Restore rehearsal log (§6.2).**
 

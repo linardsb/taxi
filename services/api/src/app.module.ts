@@ -16,6 +16,7 @@ import { GeozonesModule } from './features/geozones';
 import { LedgerModule } from './features/ledger';
 import { NotificationsModule } from './features/notifications';
 import { PaymentsModule } from './features/payments';
+import { PrivacyModule } from './features/privacy';
 import { RealtimeModule } from './features/realtime';
 import { RidersModule } from './features/riders';
 import { RidesModule } from './features/rides';
@@ -28,6 +29,9 @@ import { TripsModule } from './features/trips';
     DbModule,
     KvModule,
     AuthModule,
+    // Order-independent: injects nothing but the global DRIZZLE; its interceptor
+    // writes the staff access log for routes marked @StaffAccess (#320).
+    PrivacyModule,
     RealtimeModule,
     // Order-independent: injects nothing but the global DRIZZLE. The drivers
     // slice imports only its pure `adminLicence` function (#319).
