@@ -3,7 +3,6 @@ import {
   authSessionSchema,
   IDEMPOTENCY_KEY_HEADER,
   rideCreatedSchema,
-  splitFare,
   type LatLng,
   type RideCreated,
   type TripDetail,
@@ -15,6 +14,8 @@ import request from 'supertest';
 import {
   approveDriver,
   createTestApp,
+  insertPastRide,
+  insertPastTrip,
   insertUser,
   phoneFor,
   type TestApp,
@@ -201,53 +202,13 @@ describe('driver trips (integration, #322)', () => {
     }
   }
 
-  /** A finished ride, for offers inserted after the fact. */
-  async function pastRide(): Promise<string> {
-    const [row] = await ctx.db
-      .insert(rides)
-      .values({
-        orderId: randomUUID(),
-        status: 'settled',
-        riderId: pastRiderId,
-        request: { riderId: pastRiderId, pickup: CENTRE, destination: TEIKA },
-        paymentMethod: 'card',
-        category: 'standard',
-      })
-      .returning({ id: rides.id });
-    return row!.id;
-  }
+  const pastRide = () => insertPastRide(ctx.db, pastRiderId);
 
-  /** Inserted with its final values: migration 0018 freezes `sent_at`. */
-  async function pastTrip(
+  const pastTrip = (
     driverId: string,
     sentAt: Date | SQL,
-    over: Partial<typeof rideOffers.$inferInsert> = {},
-  ): Promise<string> {
-    const [row] = await ctx.db
-      .insert(rideOffers)
-      .values({
-        rideId: over.rideId ?? (await pastRide()),
-        driverId,
-        status: 'accepted',
-        source: 'auto_match',
-        sentAt,
-        expiresAt: sentAt,
-        etaSeconds: 120,
-        pickup: CENTRE,
-        destination: TEIKA,
-        quote: {
-          model: 'upfront_fixed',
-          currency: 'EUR',
-          totalCents: 1240,
-          breakdown: { baseCents: 200, distanceCents: 840, timeCents: 200 },
-        },
-        split: splitFare(1240, { pct: 15, source: 'platform_base' }),
-        respondedAt: new Date(),
-        ...over,
-      })
-      .returning({ id: rideOffers.id });
-    return row!.id;
-  }
+    over?: Partial<typeof rideOffers.$inferInsert>,
+  ) => insertPastTrip(ctx.db, pastRiderId, driverId, sentAt, over);
 
   /** The raw body, never a schema parse: zod would strip a leaked key. */
   async function list(d: Driver, before?: string) {

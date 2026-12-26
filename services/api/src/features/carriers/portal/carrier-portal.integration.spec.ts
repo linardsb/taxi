@@ -9,7 +9,7 @@ import {
   PATH_METADATA,
 } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer, Reflector } from '@nestjs/core';
-import { carrierUsers, drivers, users, type Db } from '@taxi/db';
+import { carrierUsers, drivers, rideOffers, users, type Db } from '@taxi/db';
 import {
   authSessionSchema,
   carrierDriverSchema,
@@ -17,19 +17,22 @@ import {
   vehicleSchema,
   type Carrier,
   type CarrierDriver,
+  type CarrierTripPage,
   type UserRole,
 } from '@taxi/shared';
-import { eq } from 'drizzle-orm';
+import { eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import {
   createTestApp,
+  insertPastTrip,
   insertUser,
   licenceDriver,
   phoneFor,
   type TestApp,
 } from '../../../../test/harness';
 import { AuthTokenService, IS_PUBLIC, ROLES_KEY } from '../../auth';
+import { TripsRepository } from '../../trips';
 import { CarriersRepository } from '../carriers.repository';
 import { provisionCarrierLogin } from './carrier-portal.repository';
 import { CarrierScopeGuard } from './carrier-scope';
@@ -86,6 +89,51 @@ const listDrivers = async (
           .expect(200)
       ).body,
     );
+
+/** The raw `GET /carrier/trips` body, never a schema parse: zod would strip a leaked key. */
+const tripsOf = async (
+  http: ReturnType<typeof request>,
+  auth: string,
+  query = '',
+): Promise<CarrierTripPage> =>
+  (
+    await http
+      .get(`/carrier/trips${query}`)
+      .set('authorization', auth)
+      .expect(200)
+  ).body as CarrierTripPage;
+
+const idsOf = (page: CarrierTripPage) => page.trips.map((t) => t.id);
+
+const EMPTY_PAGE = { trips: [], nextBefore: null };
+
+/** The driver's trip keys plus whose it was (#323). */
+const CARRIER_TRIP_KEYS =
+  'day driverId driverName fareCents id pickupArea reasonCode status time';
+const keysOf = (o: object) => Object.keys(o).sort().join(' ');
+
+/** `GET /carrier/trips/export` as `auth`, expecting 200; the raw text. */
+const exportOf = async (
+  http: ReturnType<typeof request>,
+  auth: string,
+  query = '',
+): Promise<string> =>
+  (
+    await http
+      .get(`/carrier/trips/export${query}`)
+      .set('authorization', auth)
+      .expect(200)
+  ).text;
+
+/** The CSV line of trip `id`, or undefined. */
+const csvRowOf = (csv: string, id: string) =>
+  csv.split('\r\n').find((line) => line.startsWith(`${id},`));
+
+/** A local wall-clock time in Rīga, converted by Postgres. */
+const riga = (local: string): SQL =>
+  sql`${local}::timestamp at time zone 'Europe/Riga'`;
+
+const YESTERDAY = sql`now() - interval '1 day'`;
 
 type Route = {
   key: string;
@@ -245,6 +293,72 @@ const CASES: Record<string, (c: ProbeCtx) => Promise<void>> = {
       expect({ id, carrierId: (await driverRowOf(db, id))?.carrierId }).toEqual(
         { id, carrierId: a.id },
       );
+  },
+
+  // T25: B's id in the query is ignored; B's cursor and B's driver find
+  // nothing, never a 404.
+  'GET /carrier/trips': async ({ http, authA, authB, a, b, db }) => {
+    const rider = await insertUser(db, { phone: p(41), role: 'rider' });
+    const aDriver = await addDriver(http, authA, p(42));
+    const bDriver = await addDriver(http, authB, p(43));
+    const ofA = await insertPastTrip(db, rider.id, aDriver.userId, YESTERDAY, {
+      carrierId: a.id,
+    });
+    // Newer than A's, so a cursor read without the carrier would return A's.
+    const ofB = await insertPastTrip(db, rider.id, bDriver.userId, sql`now()`, {
+      carrierId: b.id,
+    });
+
+    const page = await tripsOf(http, authA, `?carrierId=${b.id}`);
+
+    const ids = idsOf(page);
+    expect(ids).toContain(ofA);
+    expect(ids).not.toContain(ofB);
+    const stamps = await db
+      .select({ id: rideOffers.id, carrierId: rideOffers.carrierId })
+      .from(rideOffers)
+      .where(inArray(rideOffers.id, ids));
+    for (const row of stamps)
+      expect(row).toEqual({ id: row.id, carrierId: a.id });
+    const mine = page.trips.find((t) => t.id === ofA)!;
+    expect(keysOf(mine)).toBe(CARRIER_TRIP_KEYS);
+    expect(mine).toMatchObject({
+      driverId: aDriver.userId,
+      driverName: 'Jānis Bērziņš',
+      status: 'provided',
+      reasonCode: null,
+      fareCents: 1240,
+    });
+
+    expect(await tripsOf(http, authA, `?before=${ofB}`)).toEqual(EMPTY_PAGE);
+    expect(await tripsOf(http, authA, `?driverId=${bDriver.userId}`)).toEqual(
+      EMPTY_PAGE,
+    );
+  },
+
+  // T26: B's id in the query is ignored; the file holds A's trip, not B's.
+  'GET /carrier/trips/export': async ({ http, authA, authB, a, b, db }) => {
+    const rider = await insertUser(db, { phone: p(44), role: 'rider' });
+    const aDriver = await addDriver(http, authA, p(45));
+    const bDriver = await addDriver(http, authB, p(46));
+    const ofA = await insertPastTrip(db, rider.id, aDriver.userId, YESTERDAY, {
+      carrierId: a.id,
+    });
+    const ofB = await insertPastTrip(db, rider.id, bDriver.userId, YESTERDAY, {
+      carrierId: b.id,
+    });
+
+    const res = await http
+      .get(`/carrier/trips/export?carrierId=${b.id}&lang=lv`)
+      .set('authorization', authA)
+      .expect(200);
+
+    expect(res.headers['content-type']).toBe('text/csv; charset=utf-8');
+    expect(res.headers['content-disposition']).toBe(
+      'attachment; filename="trips.csv"',
+    );
+    expect(res.text).toContain(ofA);
+    expect(res.text).not.toContain(ofB);
   },
 };
 
@@ -606,6 +720,244 @@ describe('carrier portal (#323, integration)', () => {
       const session = authSessionSchema.parse(res.body);
       expect(session.user.id).toBe(added.userId);
       expect(session.user.role).toBe('driver');
+    });
+  });
+
+  describe('carrier trips', () => {
+    let riderId: string;
+
+    beforeAll(async () => {
+      riderId = (await insertUser(ctx.db, { phone: p(40), role: 'rider' })).id;
+    });
+
+    /** A trip of `driverId` stamped with `carrierId`, as dispatch would. */
+    const stamped = (
+      driverId: string,
+      carrierId: string,
+      sentAt: Date | SQL,
+      over: Partial<typeof rideOffers.$inferInsert> = {},
+    ) =>
+      insertPastTrip(ctx.db, riderId, driverId, sentAt, { carrierId, ...over });
+
+    it('T27: lists and exports a trip 5 years and 1 day old: no time floor (edge)', async () => {
+      const d = await addDriver(http, authA, p(47));
+      const old = await stamped(
+        d.userId,
+        a.id,
+        sql`now() - interval '5 years 1 day'`,
+      );
+
+      const page = await tripsOf(http, authA, `?driverId=${d.userId}`);
+      expect(idsOf(page)).toEqual([old]);
+      expect(csvRowOf(await exportOf(http, authA), old)).toBeDefined();
+    });
+
+    it("T28: never lists an unstamped offer, and a moved driver's trips stay with the carrier that stamped them (edge)", async () => {
+      // A's driver today, but the offer predates migration 0035: no stamp.
+      const unstamped = await addDriver(http, authA, p(48));
+      const before0035 = await insertPastTrip(
+        ctx.db,
+        riderId,
+        unstamped.userId,
+        YESTERDAY,
+      );
+
+      expect(
+        await tripsOf(http, authA, `?driverId=${unstamped.userId}`),
+      ).toEqual(EMPTY_PAGE);
+      expect(idsOf(await tripsOf(http, authA))).not.toContain(before0035);
+
+      const mover = await addDriver(http, authA, p(49));
+      const withA = await stamped(
+        mover.userId,
+        a.id,
+        sql`now() - interval '2 days'`,
+      );
+      await ctx.db
+        .update(drivers)
+        .set({ carrierId: b.id })
+        .where(eq(drivers.userId, mover.userId));
+      const withB = await stamped(mover.userId, b.id, YESTERDAY);
+      expect((await driverRowOf(ctx.db, mover.userId))?.carrierId).toBe(b.id);
+
+      expect(
+        idsOf(await tripsOf(http, authA, `?driverId=${mover.userId}`)),
+      ).toEqual([withA]);
+      expect(
+        idsOf(await tripsOf(http, authB, `?driverId=${mover.userId}`)),
+      ).toEqual([withB]);
+      expect(idsOf(await tripsOf(http, authB))).not.toContain(withA);
+      expect(await exportOf(http, authB)).not.toContain(withA);
+    });
+
+    it('T29: from and to are whole Rīga days, both inclusive, across the spring clock change (edge)', async () => {
+      const d = await addDriver(http, authA, p(50));
+      const at = (local: string) => stamped(d.userId, a.id, riga(local));
+      const dayBefore = await at('2026-02-28 23:59:59.999');
+      const first = await at('2026-03-01 00:00:00');
+      const last = await at('2026-03-31 23:59:59.999');
+      const dayAfter = await at('2026-04-01 00:00:00');
+      const range = `?driverId=${d.userId}&from=2026-03-01&to=2026-03-31`;
+
+      const page = await tripsOf(http, authA, range);
+
+      expect(page.trips.map((t) => [t.id, t.day, t.time])).toEqual([
+        [last, '2026-03-31', '23:59'],
+        [first, '2026-03-01', '00:00'],
+      ]);
+      // Without the bounds all four are there: the bounds did the filtering.
+      expect(
+        idsOf(await tripsOf(http, authA, `?driverId=${d.userId}`)),
+      ).toEqual([dayAfter, last, first, dayBefore]);
+      const csv = await exportOf(http, authA, range);
+      expect(
+        [first, last, dayBefore, dayAfter].map((id) => !!csvRowOf(csv, id)),
+      ).toEqual([true, true, false, false]);
+    });
+
+    it.each([
+      ['from after to', '?from=2026-03-02&to=2026-03-01'],
+      ['a from day that does not exist', '?from=2026-02-31'],
+      ['a to day that does not exist', '?to=2026-02-31'],
+    ])(
+      'T29: refuses %s with 400 on the list and the export, never a 500 (failure)',
+      async (_case, query) => {
+        await http
+          .get(`/carrier/trips${query}`)
+          .set('authorization', authA)
+          .expect(400);
+        await http
+          .get(`/carrier/trips/export${query}`)
+          .set('authorization', authA)
+          .expect(400);
+      },
+    );
+
+    it.each([
+      [
+        'lv',
+        51,
+        'Brauciena ID,Datums,Laiks,Šoferis,Statusa kods,Statuss,Iemesla kods,Iemesls,Rajons,Cena',
+        { refused: 'Atteikts', reason: 'Pārāk tālu', provided: 'Veikts' },
+      ],
+      [
+        'en',
+        52,
+        'Trip ID,Date,Time,Driver,Status code,Status,Reason code,Reason,Area,Fare',
+        { refused: 'Refused', reason: 'Too far', provided: 'Provided' },
+      ],
+    ] as const)(
+      'T30: exports a refusal with its reason and a provided trip with none, labelled in %s (expected)',
+      async (lang, n, header, label) => {
+        const d = await addDriver(http, authA, p(n));
+        const provided = await stamped(
+          d.userId,
+          a.id,
+          riga('2026-06-15 10:00'),
+        );
+        const refused = await stamped(
+          d.userId,
+          a.id,
+          riga('2026-06-15 10:30'),
+          {
+            status: 'declined',
+            declineReason: 'decline_too_far',
+          },
+        );
+
+        const csv = await exportOf(
+          http,
+          authA,
+          `?driverId=${d.userId}&lang=${lang}`,
+        );
+
+        const name = 'Jānis Bērziņš';
+        expect(csv).toBe(
+          [
+            `\uFEFF${header}`,
+            `${refused},2026-06-15,10:30,${name},refused,${label.refused},decline_too_far,${label.reason},,€12.40`,
+            `${provided},2026-06-15,10:00,${name},provided,${label.provided},,,,€12.40`,
+            '',
+          ].join('\r\n'),
+        );
+      },
+    );
+
+    it('T31: answers an empty page to a carrier with no drivers (edge)', async () => {
+      const c = await createCarrier('SIA Pārvadātājs C');
+      const loginC = await provisionCarrierLogin(ctx.db, {
+        phone: p(53),
+        registerNumber: c.registerNumber,
+      });
+      if (loginC.outcome !== 'created') throw new Error(loginC.outcome);
+
+      const res = await http
+        .get('/carrier/trips')
+        .set('authorization', await bearer(loginC.userId, 'carrier'))
+        .expect(200);
+
+      expect(res.body).toEqual(EMPTY_PAGE);
+    });
+
+    it('T32: exportForCarrier pages through every trip and refuses once the offers READ pass maxRows; a pending offer counts (edge)', async () => {
+      const d = await createCarrier('SIA Pārvadātājs D');
+      const driver = await insertUser(ctx.db, { phone: p(54), role: 'driver' });
+      await ctx.db
+        .insert(drivers)
+        .values({ userId: driver.id, carrierId: d.id });
+      const older = await stamped(
+        driver.id,
+        d.id,
+        sql`now() - interval '3 hours'`,
+      );
+      // Not a trip, but a row read. Unexpired, so no sweeper touches it.
+      await stamped(driver.id, d.id, sql`now() - interval '2 hours'`, {
+        status: 'pending',
+        respondedAt: null,
+        expiresAt: new Date(Date.now() + 86_400_000),
+      });
+      const newer = await stamped(
+        driver.id,
+        d.id,
+        sql`now() - interval '1 hour'`,
+      );
+      const repo = ctx.app.get(TripsRepository);
+      const scope = { carrierId: d.id };
+      const ids = (
+        r: Awaited<ReturnType<TripsRepository['exportForCarrier']>>,
+      ) => (r === 'too_large' ? r : r.map((t) => t.id));
+
+      expect(ids(await repo.exportForCarrier(scope, 10, 2))).toEqual([
+        newer,
+        older,
+      ]);
+      // 3 offers read in two pages of 2, exactly the cap: passes. The extra
+      // row a page reads to find the next one is not counted.
+      expect(ids(await repo.exportForCarrier(scope, 3, 2))).toEqual([
+        newer,
+        older,
+      ]);
+      // 2 trips, but 3 offers read.
+      expect(await repo.exportForCarrier(scope, 2, 2)).toBe('too_large');
+    });
+
+    it('T44: answers 422 export_too_large and sends no file over the cap (failure)', async () => {
+      const spy = jest
+        .spyOn(ctx.app.get(TripsRepository), 'exportForCarrier')
+        .mockResolvedValueOnce('too_large');
+      try {
+        const res = await http
+          .get('/carrier/trips/export?lang=en')
+          .set('authorization', authA)
+          .expect(422);
+
+        expect(messageOf(res)).toBe('export_too_large');
+        expect(res.headers['content-disposition']).toBeUndefined();
+        expect(res.headers['content-type']).not.toContain('text/csv');
+        expect(spy).toHaveBeenCalledWith({ carrierId: a.id });
+      } finally {
+        spy.mockRestore();
+      }
     });
   });
 });

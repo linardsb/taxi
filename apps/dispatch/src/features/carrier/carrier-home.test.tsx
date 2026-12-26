@@ -75,7 +75,7 @@ describe('CarrierHome', () => {
     expect(String(vi.mocked(fetch).mock.calls[0]![0])).toContain('/carrier/me');
   });
 
-  it("renders the carrier's legal name and the empty state; sign-out clears the session (expected)", async () => {
+  it("renders the carrier's legal name and the empty state, and no sign-out of its own (expected — sign-out is CarrierNav's)", async () => {
     vi.mocked(fetch)
       .mockResolvedValueOnce(answer(200, carrier))
       .mockResolvedValueOnce(answer(200, []));
@@ -91,12 +91,9 @@ describe('CarrierHome', () => {
     // its saved message, so "loading is gone" is asserted on the loading text.
     expect(screen.queryByText(lv('console.loading'))).toBeNull();
 
-    const signOut = screen.getByRole('button', { name: lv('admin.nav.logout') });
-    expect(signOut).toHaveStyle({ minHeight: '44px' });
-    fireEvent.click(signOut);
-
-    expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
-    expect(replace).toHaveBeenCalledWith('/login');
+    // Moved to carrier-nav.test.tsx (T35): the layout's CarrierNav signs out.
+    expect(screen.queryByRole('button', { name: lv('admin.nav.logout') })).toBeNull();
+    expect(window.localStorage.getItem(SESSION_KEY)).not.toBeNull();
   });
 
   it('shows an alert on a 500 and the retry button fetches again (failure)', async () => {
