@@ -12,7 +12,7 @@ import {
   type MessageKey,
 } from '@taxi/shared';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import {
   alertStyle,
@@ -106,6 +106,8 @@ export function CarrierTrips() {
   const [invalid, setInvalid] = useState(false);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [drivers, setDrivers] = useState<CarrierDriver[]>([]);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const table = useRef<HTMLTableElement>(null);
 
   const signOut = useCallback(() => {
     clearSession();
@@ -179,14 +181,26 @@ export function CarrierTrips() {
   };
 
   const pending = loaded?.query !== query;
-  const trips =
-    loaded !== null && loaded.query.filter === query.filter ? loaded.trips : [];
-  const done = !pending && loaded !== null;
+  // The last answer for these filters; it stays on screen while the next loads.
+  const shown = loaded?.query.filter === query.filter ? loaded : null;
+  const trips = shown?.trips ?? [];
+
+  // The more/retry button leaves once nothing is left to load, and takes the
+  // focus with it. Focus goes to the table, or the heading when it is empty,
+  // without scrolling away from the new rows.
+  useEffect(() => {
+    const byButton = query.before !== null || query.nonce > 0;
+    if (pending || !byButton || document.activeElement !== document.body)
+      return;
+    (table.current ?? heading.current)?.focus({ preventScroll: true });
+  }, [pending, query]);
 
   return (
     <section style={{ display: 'grid', gap: 'var(--spacing-md)' }}>
       <h1
         id="carrier-trips-title"
+        ref={heading}
+        tabIndex={-1}
         style={{ margin: 0, fontSize: 'var(--font-size-xl)' }}
       >
         {t('carrier.trips.title')}
@@ -256,6 +270,8 @@ export function CarrierTrips() {
       {trips.length > 0 && (
         // Named by the heading above, not a caption that would repeat it.
         <table
+          ref={table}
+          tabIndex={-1}
           aria-labelledby="carrier-trips-title"
           style={{ borderCollapse: 'collapse', width: '100%' }}
         >
@@ -298,48 +314,47 @@ export function CarrierTrips() {
         </p>
       )}
 
-      {done && loaded.error !== null && (
-        <div
-          style={{
-            display: 'flex',
-            gap: 'var(--spacing-md)',
-            alignItems: 'center',
-          }}
-        >
-          <p role="alert" style={alertStyle}>
-            {t(loaded.error)}
-          </p>
-          <button
-            type="button"
-            onClick={() => setQuery({ ...query, nonce: query.nonce + 1 })}
-            style={buttonStyle}
-          >
-            {t('admin.action.retry')}
-          </button>
-        </div>
-      )}
-
-      {done && loaded.error === null && trips.length === 0 && (
+      {!pending && shown?.error === null && trips.length === 0 && (
         <p style={statusStyle}>{t('carrier.trips.empty')}</p>
       )}
 
-      {done && loaded.error === null && loaded.nextBefore !== null && (
-        <div>
-          <button
-            type="button"
-            onClick={() =>
-              setQuery({
-                filter: query.filter,
-                before: loaded.nextBefore,
-                nonce: 0,
-              })
-            }
-            style={buttonStyle}
+      {shown !== null &&
+        (shown.error !== null || shown.nextBefore !== null) && (
+          <div
+            style={{
+              display: 'flex',
+              gap: 'var(--spacing-md)',
+              alignItems: 'center',
+            }}
           >
-            {t('carrier.trips.more')}
-          </button>
-        </div>
-      )}
+            {!pending && shown.error !== null && (
+              <p role="alert" style={alertStyle}>
+                {t(shown.error)}
+              </p>
+            )}
+            {/* One button for both, mounted through its own load, so it keeps the
+              focus. Busy, not `disabled`: a disabled button loses it. */}
+            <button
+              type="button"
+              aria-busy={pending}
+              onClick={() => {
+                if (pending) return;
+                setQuery(
+                  shown.error !== null
+                    ? { ...query, nonce: query.nonce + 1 }
+                    : { ...query, before: shown.nextBefore, nonce: 0 },
+                );
+              }}
+              style={buttonStyle}
+            >
+              {t(
+                shown.error !== null
+                  ? 'admin.action.retry'
+                  : 'carrier.trips.more',
+              )}
+            </button>
+          </div>
+        )}
     </section>
   );
 }

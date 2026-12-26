@@ -317,6 +317,63 @@ describe('CarrierTrips', () => {
     ).toBeNull();
   });
 
+  it('T45: keeps the focus through [Rādīt vairāk], a failed page and its retry, then moves it to the table (edge)', async () => {
+    const answers: ((r: Response) => void)[] = [];
+    serve({ trips: () => new Promise((resolve) => answers.push(resolve)) });
+    const button = (key: 'carrier.trips.more' | 'admin.action.retry') =>
+      screen.findByRole('button', { name: lv(key) });
+
+    render(<CarrierTrips />);
+    answers[0]!(answer(200, page([trip(1)], trip(1).id)));
+    const more = await button('carrier.trips.more');
+    more.focus();
+
+    fireEvent.click(more);
+    expect(more).toHaveFocus();
+    expect(more).toHaveAttribute('aria-busy', 'true');
+    // A second press while the page loads asks for nothing.
+    fireEvent.click(more);
+    expect(tripUrls()).toHaveLength(2);
+    answers[1]!(answer(500));
+
+    const retry = await button('admin.action.retry');
+    expect(retry).toHaveFocus();
+    fireEvent.click(retry);
+    expect(retry).toHaveFocus();
+    answers[2]!(answer(200, page([trip(2)], trip(2).id)));
+
+    expect(await button('carrier.trips.more')).toHaveFocus();
+    fireEvent.click(await button('carrier.trips.more'));
+    answers[3]!(answer(200, page([trip(3)])));
+
+    // The last page: the button is gone.
+    await screen.findByText('13:00');
+    expect(rowCount()).toBe(3);
+    expect(screen.getByRole('table')).toHaveFocus();
+  });
+
+  it('T45: moves the focus to the heading when a retry finds no trips (edge)', async () => {
+    const trips = vi
+      .fn<Handler>()
+      .mockResolvedValueOnce(answer(500))
+      .mockResolvedValueOnce(answer(200, page([])));
+    serve({ trips });
+
+    render(<CarrierTrips />);
+    const retry = await screen.findByRole('button', {
+      name: lv('admin.action.retry'),
+    });
+    // The first load moved no focus: nobody pressed anything.
+    expect(document.body).toHaveFocus();
+    retry.focus();
+    fireEvent.click(retry);
+
+    await screen.findByText(lv('carrier.trips.empty'));
+    expect(
+      screen.getByRole('heading', { name: lv('carrier.trips.title') }),
+    ).toHaveFocus();
+  });
+
   describe('export', () => {
     let createObjectURL: ReturnType<typeof vi.fn>;
     let revokeObjectURL: ReturnType<typeof vi.fn>;

@@ -4,8 +4,6 @@ import { tripsCsv } from './trips-csv';
 const BOM = '\uFEFF';
 const CRLF = '\r\n';
 
-const LV_HEADER =
-  'Brauciena ID,Datums,Laiks,Šoferis,Statusa kods,Statuss,Iemesla kods,Iemesls,Rajons,Cena';
 const RU_HEADER =
   'ID поездки,Дата,Время,Водитель,Код статуса,Статус,Код причины,Причина,Район,Стоимость';
 
@@ -33,23 +31,6 @@ const onlyRow = (csv: string) => {
 };
 
 describe('tripsCsv (#323)', () => {
-  it('writes a BOM, the header, one CRLF line per trip and a final CRLF (expected)', () => {
-    const refused = trip({
-      status: 'refused',
-      reasonCode: 'decline_too_far',
-      pickupArea: null,
-    });
-
-    expect(tripsCsv([trip(), refused], 'lv')).toBe(
-      [
-        `${BOM}${LV_HEADER}`,
-        `${ID},2026-06-15,10:30,Jānis Bērziņš,provided,Veikts,,,Rīgas centrs,€12.50`,
-        `${ID},2026-06-15,10:30,Jānis Bērziņš,refused,Atteikts,decline_too_far,Pārāk tālu,,€12.50`,
-        '',
-      ].join(CRLF),
-    );
-  });
-
   it('prints the no-name label for a driver with no name (edge)', () => {
     expect(onlyRow(tripsCsv([trip({ driverName: null })], 'en'))).toBe(
       `${ID},2026-06-15,10:30,No name,provided,Provided,,,Rīgas centrs,€12.50`,

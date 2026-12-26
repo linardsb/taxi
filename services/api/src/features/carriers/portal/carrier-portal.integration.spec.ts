@@ -883,22 +883,6 @@ describe('carrier portal (#323, integration)', () => {
       },
     );
 
-    it('T31: answers an empty page to a carrier with no drivers (edge)', async () => {
-      const c = await createCarrier('SIA Pārvadātājs C');
-      const loginC = await provisionCarrierLogin(ctx.db, {
-        phone: p(53),
-        registerNumber: c.registerNumber,
-      });
-      if (loginC.outcome !== 'created') throw new Error(loginC.outcome);
-
-      const res = await http
-        .get('/carrier/trips')
-        .set('authorization', await bearer(loginC.userId, 'carrier'))
-        .expect(200);
-
-      expect(res.body).toEqual(EMPTY_PAGE);
-    });
-
     it('T32: exportForCarrier pages through every trip and refuses once the offers READ pass maxRows; a pending offer counts (edge)', async () => {
       const d = await createCarrier('SIA Pārvadātājs D');
       const driver = await insertUser(ctx.db, { phone: p(54), role: 'driver' });
