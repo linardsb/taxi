@@ -11,7 +11,7 @@ import {
   type MessageKey,
   type StatusDecision,
 } from '@taxi/shared';
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { ReasonDialog, type ReasonDialogText } from '@/features/override';
 import { APPROVAL_ACTION, DECISION_TITLE } from './approval-labels';
 import type { Outcome } from './use-drivers';
@@ -29,25 +29,26 @@ const TEXT: Omit<ReasonDialogText, 'confirm' | 'noteRequiredLabel'> = {
 };
 
 /**
- * Every approval decision about a driver goes through here (#319, K3): no
- * path records one without a reason. The title names the decision and the
- * driver; the confirm repeats the verb, because «Apstiprināt» means both
- * "approve" and "confirm". A refusal or a lost connection shows inside the
- * dialog, which stays open with what the admin typed.
- *
- * A required note is the reason itself, and a driver the decision goes against
- * is shown it (#322), so its label says the driver will read it.
+ * Every approval decision about a driver (#319, K3) or a car (#323) goes
+ * through here: no path records one without a reason. The title names the
+ * decision and its subject; the confirm repeats the verb, because
+ * «Apstiprināt» means both "approve" and "confirm". A refusal or a lost
+ * connection shows inside the dialog, which stays open with what the admin
+ * typed.
  */
-export function DecisionDialog({
+export function SubjectDecisionDialog({
   decision,
-  driverName,
+  title,
+  noteRequiredLabel,
   busy,
   onDecide,
   onDecided,
   onClose,
 }: Readonly<{
   decision: StatusDecision;
-  driverName: string;
+  title: string;
+  /** The note's label once it is required: it says who else will read it. */
+  noteRequiredLabel: MessageKey;
   busy: boolean;
   onDecide: (body: ApprovalDecisionBody) => Promise<Outcome>;
   onDecided: () => void;
@@ -64,14 +65,12 @@ export function DecisionDialog({
 
   return (
     <ReasonDialog
-      title={formatMessage(LANG, DECISION_TITLE[decision], { name: driverName })}
+      title={title}
       reasons={APPROVAL_REASONS[decision]}
       labels={APPROVAL_REASON_LABEL_KEYS}
       text={{
         ...TEXT,
-        noteRequiredLabel: canRequestReview(driverStatusAfter(decision))
-          ? 'admin.decision.note_driver_reads_label'
-          : 'admin.decision.note_required_label',
+        noteRequiredLabel,
         confirm: APPROVAL_ACTION[decision],
       }}
       confirmTone={decision === 'reject' || decision === 'suspend' ? 'danger' : 'primary'}
@@ -81,6 +80,29 @@ export function DecisionDialog({
       disabledReasonKey={null}
       onConfirm={(reason) => void confirm(reason)}
       onClose={onClose}
+    />
+  );
+}
+
+/**
+ * The dialog for a driver. A required note is the reason itself, and a driver
+ * the decision goes against is shown it (#322), so its label says the driver
+ * will read it.
+ */
+export function DecisionDialog({
+  driverName,
+  ...rest
+}: Readonly<{ driverName: string }> &
+  Omit<ComponentProps<typeof SubjectDecisionDialog>, 'title' | 'noteRequiredLabel'>) {
+  return (
+    <SubjectDecisionDialog
+      {...rest}
+      title={formatMessage(LANG, DECISION_TITLE[rest.decision], { name: driverName })}
+      noteRequiredLabel={
+        canRequestReview(driverStatusAfter(rest.decision))
+          ? 'admin.decision.note_driver_reads_label'
+          : 'admin.decision.note_required_label'
+      }
     />
   );
 }

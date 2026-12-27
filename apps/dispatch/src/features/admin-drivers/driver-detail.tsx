@@ -30,8 +30,17 @@ export function DriverDetail({
   id,
   backHref,
 }: Readonly<{ id: string; /** The list, with the filter the admin came from. */ backHref: string }>) {
-  const { detail, busy, retry, saveProfile, decide, saveVehicle, retireVehicle } =
-    useDriverDetail(id);
+  const {
+    detail,
+    carriers,
+    busy,
+    retry,
+    saveProfile,
+    decide,
+    saveVehicle,
+    decideVehicle,
+    retireVehicle,
+  } = useDriverDetail(id);
   const [decision, setDecision] = useState<StatusDecision | null>(null);
   const [saved, setSaved] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -168,8 +177,10 @@ export function DriverDetail({
           <VehicleEditor
             key={vehicle.id}
             vehicle={vehicle}
+            carriers={carriers}
             busy={busy}
             onSave={(patch) => saveVehicle(vehicle.id, patch)}
+            onDecide={(body) => decideVehicle(vehicle.id, body)}
             onDelete={async () => {
               const outcome = await retireVehicle(vehicle.id);
               if (outcome.ok) focusOnRender.current = heading.current;

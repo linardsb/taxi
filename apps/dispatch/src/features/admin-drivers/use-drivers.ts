@@ -4,8 +4,10 @@ import type {
   AdminDriverDetail,
   AdminDriverSummary,
   AdminDriverUpdate,
+  AdminVehicle,
   AdminVehicleUpdate,
   ApprovalDecisionBody,
+  Carrier,
   DriverApprovalStatus,
   MessageKey,
 } from '@taxi/shared';
@@ -18,7 +20,7 @@ import * as api from './drivers-api';
 export type Outcome = { ok: true } | { ok: false; key: MessageKey };
 
 /**
- * The driver's status changed under the admin (another tab, another admin):
+ * The driver's or car's status changed under the admin (another tab, another admin):
  * the screen refetches so it shows the real status behind the dialog.
  */
 const isStale = (outcome: Outcome) =>
@@ -149,16 +151,20 @@ type DetailResult = {
   id: string;
   nonce: number;
   detail: AdminDriverDetail | { error: MessageKey };
+  carriers: Carrier[];
 };
 
 export function useDriverDetail(id: string): {
   /** A failed load carries its message: a 404 is not a network error. */
   detail: AdminDriverDetail | 'loading' | { error: MessageKey };
+  /** Every carrier a car can be linked to (#323); empty until the driver loads. */
+  carriers: Carrier[];
   busy: boolean;
   retry: () => void;
   saveProfile: (patch: AdminDriverUpdate) => Promise<Outcome>;
   decide: (body: ApprovalDecisionBody) => Promise<Outcome>;
   saveVehicle: (vehicleId: string, patch: AdminVehicleUpdate) => Promise<Outcome>;
+  decideVehicle: (vehicleId: string, body: ApprovalDecisionBody) => Promise<Outcome>;
   retireVehicle: (vehicleId: string) => Promise<Outcome>;
 } {
   const { busy, run, onLoadError } = useRunner();
@@ -167,13 +173,19 @@ export function useDriverDetail(id: string): {
 
   useEffect(() => {
     let live = true;
-    api.getDriver(id).then(
-      (detail) => {
-        if (live) setResult({ id, nonce, detail });
+    // The driver first: an unknown one keeps its own message and asks for no
+    // carriers. One load, so the page's loading, error and retry cover both.
+    const load = async () => {
+      const detail = await api.getDriver(id);
+      return { detail, carriers: await api.listCarriers() };
+    };
+    load().then(
+      (loaded) => {
+        if (live) setResult({ id, nonce, ...loaded });
       },
       (error: unknown) => {
         if (live && !onLoadError(error)) {
-          setResult({ id, nonce, detail: { error: adminErrorKey(error) } });
+          setResult({ id, nonce, detail: { error: adminErrorKey(error) }, carriers: [] });
         }
       },
     );
@@ -192,8 +204,27 @@ export function useDriverDetail(id: string): {
     [],
   );
 
+  const replaceVehicle = useCallback(
+    (vehicle: AdminVehicle) =>
+      setResult((r) =>
+        r && !('error' in r.detail)
+          ? {
+              ...r,
+              detail: {
+                ...r.detail,
+                vehicles: r.detail.vehicles.map((v) =>
+                  v.id === vehicle.id ? vehicle : v,
+                ),
+              },
+            }
+          : r,
+      ),
+    [],
+  );
+
   return {
     detail: stale ? 'loading' : result.detail,
+    carriers: stale ? [] : result.carriers,
     busy,
     retry: () => setNonce((n) => n + 1),
     saveProfile: (patch) => run(() => api.updateDriver(id, patch), replace),
@@ -203,23 +234,15 @@ export function useDriverDetail(id: string): {
       return outcome;
     },
     saveVehicle: (vehicleId, patch) =>
-      run(
-        () => api.updateVehicle(vehicleId, patch),
-        (vehicle) =>
-          setResult((r) =>
-            r && !('error' in r.detail)
-              ? {
-                  ...r,
-                  detail: {
-                    ...r.detail,
-                    vehicles: r.detail.vehicles.map((v) =>
-                      v.id === vehicle.id ? vehicle : v,
-                    ),
-                  },
-                }
-              : r,
-          ),
-      ),
+      run(() => api.updateVehicle(vehicleId, patch), replaceVehicle),
+    decideVehicle: async (vehicleId, body) => {
+      const outcome = await run(
+        () => api.setVehicleApproval(vehicleId, body),
+        replaceVehicle,
+      );
+      if (isStale(outcome)) setNonce((n) => n + 1);
+      return outcome;
+    },
     // Refetched, not patched locally: deleting an online driver's last car
     // also takes them offline server-side, so the server's copy is the truth.
     retireVehicle: (vehicleId) =>

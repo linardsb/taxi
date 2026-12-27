@@ -41,6 +41,7 @@ export const vehicle = {
   category: 'standard',
   passengerSeats: 4,
   hasChildSeat: false,
+  decisions: [],
 };
 
 export const detail = (overrides: Record<string, unknown> = {}) => ({
@@ -73,6 +74,7 @@ type Route = {
 /**
  * `fetch` answered by route: the first unused route whose method and path
  * prefix match. Each route answers once, so a refetch needs its own route.
+ * A driver's page also loads the carriers (#323): unrouted, there are none.
  */
 export function routeFetch(routes: Route[]) {
   const pending = [...routes];
@@ -82,8 +84,10 @@ export function routeFetch(routes: Route[]) {
     const index = pending.findIndex(
       (r) => (r.method ?? 'GET') === method && url.includes(r.path),
     );
-    if (index === -1) throw new Error(`unrouted ${method} ${url}`);
-    const [route] = pending.splice(index, 1);
+    const noCarriers = method === 'GET' && url.endsWith('/admin/carriers');
+    if (index === -1 && !noCarriers) throw new Error(`unrouted ${method} ${url}`);
+    const [route] =
+      index === -1 ? [{ path: '/admin/carriers', body: [] } as Route] : pending.splice(index, 1);
     if (route!.offline) throw new TypeError('Failed to fetch');
     if (route!.gate) await route!.gate;
     const status = route!.status ?? 200;

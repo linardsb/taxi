@@ -18,13 +18,13 @@ import { vehicles } from './vehicles';
  * Who decided what about a carrier, driver or vehicle, why, and when (#319,
  * architecture K3; Platform Work Directive Art. 10(5)/11). One row per
  * decision, written in the same transaction as the status it changes, by
- * `insertApprovalDecision(tx, …)` only; a driver's `review_requested` changes
- * none (#322). UPDATE, DELETE and TRUNCATE raise (migration 0025): a protected
+ * `insertApprovalDecision(tx, …)` only; a driver's `review_requested` (#322)
+ * and a car's decision (#323) change no stored status. UPDATE, DELETE and TRUNCATE raise (migration 0025): a protected
  * record.
  *
  * Order by `seq`, never by `decided_at`. The note (`reason_text`) is never
- * logged. `approval_decisions_driver_seq_idx` serves the one reader,
- * `listDriverDecisions`.
+ * logged. The two `(subject, seq)` indexes serve the api's readers,
+ * `listDecisions` and `latestVehicleDecision`.
  */
 export const approvalDecisions = pgTable(
   'approval_decisions',
@@ -65,5 +65,6 @@ export const approvalDecisions = pgTable(
       sql`${t.reasonText} IS NULL OR char_length(${t.reasonText}) <= 280`,
     ),
     index('approval_decisions_driver_seq_idx').on(t.driverId, t.seq),
+    index('approval_decisions_vehicle_seq_idx').on(t.vehicleId, t.seq),
   ],
 );

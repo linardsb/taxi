@@ -10,7 +10,7 @@ import {
   type DriverApprovalNotice,
   type DriverApprovalStatus,
 } from '@taxi/shared';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { DbTx } from '../../common/db/db.module';
 import { violatesConstraint } from '../../common/db/pg-error';
 
@@ -35,7 +35,9 @@ export interface ApprovalDecisionInput {
  * caller writes the subject's status in the same transaction, so a status
  * never exists without its decision, nor a decision without its status. A
  * `review_requested` changes no status (#322); its caller holds the `drivers`
- * row lock instead, which is what keeps one open request per decision.
+ * row lock instead, which is what keeps one open request per decision. A
+ * vehicle's decision writes no status either (#323): the latest one IS the
+ * status, and its caller holds the `vehicles` row lock.
  * Writes no status and logs nothing: a failure fails the caller's transaction.
  * The database refuses a code that does not belong to its decision.
  */
@@ -54,15 +56,21 @@ export async function insertApprovalDecision(
   });
 }
 
+const SUBJECT_COLUMN = {
+  carrier: approvalDecisions.carrierId,
+  driver: approvalDecisions.driverId,
+  vehicle: approvalDecisions.vehicleId,
+} as const satisfies Record<ApprovalSubject['kind'], SQLWrapper>;
+
 /**
- * A driver's decisions, newest first by `seq`, never by `decided_at`. No
+ * A subject's decisions, newest first by `seq`, never by `decided_at`. No
  * limit: a cut list would hide a decision the record exists to explain, and
  * rows grow with admins' decisions, not with traffic. The note goes to admins
  * and is never logged; `driverNotice` is what a driver sees of this list.
  */
-export async function listDriverDecisions(
+export async function listDecisions(
   db: Db | DbTx,
-  driverId: string,
+  subject: ApprovalSubject,
 ): Promise<AdminDriverDecision[]> {
   const rows = await db
     .select({
@@ -75,13 +83,21 @@ export async function listDriverDecisions(
     })
     .from(approvalDecisions)
     .innerJoin(users, eq(users.id, approvalDecisions.actorId))
-    .where(eq(approvalDecisions.driverId, driverId))
+    .where(eq(SUBJECT_COLUMN[subject.kind], subject.id))
     .orderBy(desc(approvalDecisions.seq));
   return rows.map((r) => ({ ...r, actorName: readDisplayName(r.actorName) }));
 }
 
 /**
- * What the driver is told, out of `listDriverDecisions`' newest-first rows
+ * A car's latest decision inside a statement (#323): a scalar subquery, NULL
+ * when none is recorded. Newest by `seq`, as `listDecisions` orders it.
+ */
+export function latestVehicleDecision(vehicleId: SQLWrapper): SQL {
+  return sql`(select ${approvalDecisions.decision} from ${approvalDecisions} where ${approvalDecisions.vehicleId} = ${vehicleId} order by ${approvalDecisions.seq} desc limit 1)`;
+}
+
+/**
+ * What the driver is told, out of `listDecisions`' newest-first rows
  * (#322). The record holds status decisions and review requests only, so a
  * request that is the newest row is one nobody has decided since.
  *
@@ -116,7 +132,10 @@ export async function driverApprovalNotice(
   status: DriverApprovalStatus,
 ): Promise<DriverApprovalNotice | null> {
   if (!canRequestReview(status)) return null;
-  return driverNotice(status, await listDriverDecisions(db, driverId));
+  return driverNotice(
+    status,
+    await listDecisions(db, { kind: 'driver', id: driverId }),
+  );
 }
 
 /**

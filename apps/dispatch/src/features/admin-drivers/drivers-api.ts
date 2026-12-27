@@ -3,19 +3,21 @@
 import {
   adminDriverDetailSchema,
   adminDriverSummarySchema,
-  vehicleSchema,
+  adminVehicleSchema,
+  carrierSchema,
   type AdminDriverDetail,
   type AdminDriverSummary,
   type AdminDriverUpdate,
+  type AdminVehicle,
   type AdminVehicleUpdate,
   type ApprovalDecisionBody,
+  type Carrier,
   type DriverApprovalStatus,
-  type Vehicle,
 } from '@taxi/shared';
 import { z } from 'zod';
 import { AdminApiError, adminFetch } from '@/features/admin-shell';
 
-/** The six `/admin/drivers` + `/admin/vehicles` calls (#20), each parsed. */
+/** The `/admin/drivers` and `/admin/vehicles` calls (#20) and the carriers a car can be linked to (#323), each parsed. */
 
 export function listDrivers(
   approval: DriverApprovalStatus,
@@ -66,11 +68,27 @@ export function setApproval(
 export function updateVehicle(
   id: string,
   patch: AdminVehicleUpdate,
-): Promise<Vehicle> {
-  return adminFetch(`/admin/vehicles/${encodeURIComponent(id)}`, vehicleSchema, {
+): Promise<AdminVehicle> {
+  return adminFetch(`/admin/vehicles/${encodeURIComponent(id)}`, adminVehicleSchema, {
     method: 'PATCH',
     body: JSON.stringify(patch),
   });
+}
+
+/** `setApproval` for a car (#323). */
+export function setVehicleApproval(
+  id: string,
+  body: ApprovalDecisionBody,
+): Promise<AdminVehicle> {
+  return adminFetch(
+    `/admin/vehicles/${encodeURIComponent(id)}/approval`,
+    adminVehicleSchema,
+    { method: 'PUT', body: JSON.stringify(body) },
+  );
+}
+
+export function listCarriers(): Promise<Carrier[]> {
+  return adminFetch('/admin/carriers', z.array(carrierSchema));
 }
 
 /** Retire, never delete (#316): the api keeps the car on every past ride. */

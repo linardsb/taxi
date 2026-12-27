@@ -26,17 +26,24 @@ const whoOf = (d: AdminDriverDecision) =>
     : (d.actorName ?? t('admin.history.no_actor_name'));
 
 /**
- * What was decided about this driver, why, by whom and when (#319). Read-only:
- * the record is append-only. The api orders it, newest first, so it is
- * rendered as received and never sorted here.
+ * What was decided about this driver, or this car (#323), why, by whom and
+ * when (#319). Read-only: the record is append-only. The api orders it, newest
+ * first, so it is rendered as received and never sorted here. A second history
+ * on the page needs its own `headingId`.
  */
 export function DecisionHistory({
   decisions,
-}: Readonly<{ decisions: AdminDriverDecision[] }>) {
+  title = t('admin.history.title'),
+  headingId = 'decisions-heading',
+}: Readonly<{
+  decisions: AdminDriverDecision[];
+  title?: string;
+  headingId?: string;
+}>) {
   return (
     <div style={{ display: 'grid', gap: 'var(--spacing-sm)' }}>
-      <h3 id="decisions-heading" style={{ margin: 0, fontSize: 'var(--font-size-md)' }}>
-        {t('admin.history.title')}
+      <h3 id={headingId} style={{ margin: 0, fontSize: 'var(--font-size-md)' }}>
+        {title}
       </h3>
       {decisions.length === 0 ? (
         <p style={statusStyle}>{t('admin.history.empty')}</p>
@@ -44,7 +51,7 @@ export function DecisionHistory({
         <ol
           // Safari drops list semantics from an unstyled list without the role.
           role="list"
-          aria-labelledby="decisions-heading"
+          aria-labelledby={headingId}
           style={{
             display: 'grid',
             gap: 'var(--spacing-sm)',
