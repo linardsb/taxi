@@ -1,6 +1,7 @@
 import { INestApplication, type Type } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { drivers, users, vehicles, type Db } from '@taxi/db';
+import { drivers, rideOffers, rides, users, vehicles, type Db } from '@taxi/db';
+import { splitFare } from '@taxi/shared';
 import type {
   AddressPoint,
   AddressSearchOptions,
@@ -22,8 +23,8 @@ import type {
   UserRole,
   VidReportingProvider,
 } from '@taxi/shared';
-import { randomInt } from 'node:crypto';
-import { and, eq, isNull } from 'drizzle-orm';
+import { randomInt, randomUUID } from 'node:crypto';
+import { and, eq, isNull, type SQL } from 'drizzle-orm';
 import { io, type Socket } from 'socket.io-client';
 import { AppModule } from '../src/app.module';
 import { loadEnv } from '../src/common/config/env.schema';
@@ -833,6 +834,75 @@ export async function approveDriver(db: Db, userId: string): Promise<void> {
       set: { approvalStatus: 'approved' },
       setWhere: eq(drivers.approvalStatus, 'pending'),
     });
+}
+
+/** A past trip's addresses: in the seeded zone "Rīgas centrs", and in none. */
+const PAST_PICKUP = {
+  location: { lat: 56.96, lng: 24.085 },
+  address: 'Hanzas iela, Rīga',
+};
+const PAST_DESTINATION = {
+  location: { lat: 56.9712, lng: 24.18 },
+  address: 'Teika, Rīga',
+};
+
+/** A finished (`settled`) ride of `riderId`, for offers inserted after the fact. */
+export async function insertPastRide(db: Db, riderId: string): Promise<string> {
+  const [row] = await db
+    .insert(rides)
+    .values({
+      orderId: randomUUID(),
+      status: 'settled',
+      riderId,
+      request: {
+        riderId,
+        pickup: PAST_PICKUP,
+        destination: PAST_DESTINATION,
+      },
+      paymentMethod: 'card',
+      category: 'standard',
+    })
+    .returning({ id: rides.id });
+  return row!.id;
+}
+
+/**
+ * A `ride_offers` row of `driverId` sent at `sentAt`, accepted on a settled
+ * ride (a `provided` trip) unless `over` says otherwise; `over` sets any
+ * column, `carrierId` (#323) included. Inserted with its final values:
+ * migration 0018 freezes `sent_at` and limits the updates an offer may take.
+ */
+export async function insertPastTrip(
+  db: Db,
+  riderId: string,
+  driverId: string,
+  sentAt: Date | SQL,
+  over: Partial<typeof rideOffers.$inferInsert> = {},
+): Promise<string> {
+  const [row] = await db
+    .insert(rideOffers)
+    .values({
+      rideId: over.rideId ?? (await insertPastRide(db, riderId)),
+      driverId,
+      status: 'accepted',
+      source: 'auto_match',
+      sentAt,
+      expiresAt: sentAt,
+      etaSeconds: 120,
+      pickup: PAST_PICKUP,
+      destination: PAST_DESTINATION,
+      quote: {
+        model: 'upfront_fixed',
+        currency: 'EUR',
+        totalCents: 1240,
+        breakdown: { baseCents: 200, distanceCents: 840, timeCents: 200 },
+      },
+      split: splitFare(1240, { pct: 15, source: 'platform_base' }),
+      respondedAt: new Date(),
+      ...over,
+    })
+    .returning({ id: rideOffers.id });
+  return row!.id;
 }
 
 const openClients: Socket[] = [];

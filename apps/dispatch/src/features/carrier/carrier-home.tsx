@@ -25,7 +25,8 @@ const textStyle: React.CSSProperties = { margin: 0, fontSize: 'var(--font-size-m
 
 /**
  * The carrier portal's landing page (#323): the token's own carrier from
- * `GET /carrier/me`, then its drivers (cars and trips are piece 4 of #323).
+ * `GET /carrier/me`, then its drivers (cars are piece 4a of #323; trips are
+ * at `/carrier/trips`). Sign-out is in `CarrierNav`.
  * State is written only in the promise callback
  * (`react-hooks/set-state-in-effect`), so loading is derived: no result for
  * the current attempt yet.
@@ -67,12 +68,6 @@ export function CarrierHome() {
 
   return (
     <section style={{ display: 'grid', gap: 'var(--spacing-md)' }}>
-      <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-        <button type="button" onClick={signOut} style={buttonStyle}>
-          {t('admin.nav.logout')}
-        </button>
-      </div>
-
       {current === null && (
         <p role="status" style={textStyle}>
           {t('console.loading')}
