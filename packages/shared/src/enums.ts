@@ -103,12 +103,35 @@ export const LICENCE_VERIFICATIONS = [
 export type LicenceVerification = (typeof LICENCE_VERIFICATIONS)[number];
 
 /**
- * What a carrier is told of one licence today (#323): in force, expired, or
- * `none`, no licence card stored. Computed by the api with the same day rule
+ * What a carrier is told of one licence today (#323): in force, expired,
+ * `none`, no licence card stored, or `unapproved`, a card in date on a car
+ * that is waiting or rejected. Computed by the api with the same day rule
  * dispatch uses, never by the client.
  */
-export const LICENCE_STATES = ['valid', 'expired', 'none'] as const;
+export const LICENCE_STATES = [
+  'valid',
+  'expired',
+  'none',
+  'unapproved',
+] as const;
 export type LicenceState = (typeof LICENCE_STATES)[number];
+
+/**
+ * Where a car stands, as its carrier is told (#323). The first that holds:
+ * `rejected`, the latest decision is a reject; `no_card`, no licence card is
+ * stored; `approved`, the latest decision is an approve; `pending`, the
+ * carrier entered the card, so it waits for an approval; `checked`, an admin
+ * entered it, which needs none. Only `approved` and `checked` count for rides.
+ * Computed by the api's `vehicleStanding`, never by the client.
+ */
+export const CARRIER_VEHICLE_STATUSES = [
+  'pending',
+  'approved',
+  'checked',
+  'rejected',
+  'no_card',
+] as const;
+export type CarrierVehicleStatus = (typeof CARRIER_VEHICLE_STATUSES)[number];
 
 /**
  * What a driver may set for THEMSELVES. `on_ride` is deliberately absent: it is

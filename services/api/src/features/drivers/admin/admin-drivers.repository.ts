@@ -317,11 +317,17 @@ export class AdminDriversRepository {
    * The `set` object is an explicit ALLOWLIST, as `VehiclesRepository.update`
    * is: `id` and `driverId` are never in it, so no request shape can re-parent
    * a car. Do not replace this with a spread of the patch.
+   *
+   * A card that names the plate it was checked for (`expectedPlate`, #323) is
+   * written only while the car still has that plate, compared as
+   * `vehicles_plate_uix` does. The test is in the UPDATE, so a driver's plate
+   * change that commits first is seen, and nothing in the patch is saved.
    */
   async updateVehicle(
     vehicleId: string,
     patch: AdminVehicleUpdate,
   ): Promise<Vehicle | undefined> {
+    const expectedPlate = patch.licenceCard?.expectedPlate;
     const [row] = await this.db
       .update(vehicles)
       .set({
@@ -346,7 +352,15 @@ export class AdminDriversRepository {
           ? {}
           : licenceCardColumns(patch.licenceCard)),
       })
-      .where(and(eq(vehicles.id, vehicleId), isNull(vehicles.retiredAt)))
+      .where(
+        and(
+          eq(vehicles.id, vehicleId),
+          isNull(vehicles.retiredAt),
+          expectedPlate === undefined
+            ? undefined
+            : sql`upper(${vehicles.plate}) = upper(${expectedPlate})`,
+        ),
+      )
       .returning();
     return row && toVehicle(row);
   }

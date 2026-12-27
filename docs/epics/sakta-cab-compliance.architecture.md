@@ -95,7 +95,7 @@ erDiagram
 ### K4 Carrier login (MK 541 p. 7.1, 7.5)
 
 - New `carrier` value in `USER_ROLES` (pgEnum migration) and a `carrier_users` link. Same phone-OTP + JWT auth; the web login stops hardcoding role `rider`. Carriers are provisioned by admin (extend `provision-staff`), not self-signup.
-- A `/carrier` area in `apps/dispatch`: register drivers and vehicles (carrier-created drivers still need admin approval), see licence expiry, list trips. **Carrier scoping is the main risk**: every carrier route takes `carrierId` from the token, never the request, and a shared guard + repository parameter enforce it; a test proves carrier A cannot read carrier B.
+- A `/carrier` area in `apps/dispatch`: register drivers and vehicles (both still need admin approval), see licence expiry, list trips. **Carrier scoping is the main risk**: every carrier route takes `carrierId` from the token, never the request, and a shared guard + repository parameter enforce it; a test proves carrier A cannot read carrier B.
 - Trip access for **≥ 5 years** (p. 7.5): list + CSV export read from `ride_events`/`ride_snapshots`/`ride_offers` (accepted, refused, provided).
 - **Driver 3-month history (p. 7.4)**: a trip list in the driver app covering 3 calendar months (92 days, `derived`: 31 + 31 + 30), from the same read model. This reverses `earnings-screen.tsx`'s "Q1 = Option B" (Linards, decided). It also serves APL 40. (10): the driver shows the trip record to an inspector.
 

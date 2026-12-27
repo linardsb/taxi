@@ -15,10 +15,12 @@ export default function CarrierLayout({
   return (
     <>
       <style>{themeCssVars()}</style>
-      {/* Visible focus on every interactive element. */}
+      {/* Visible focus on every interactive element, and on the headings
+          focus moves to (a screen's h1, the drivers' h2). */}
       <style>{`
         .console a:focus-visible, .console button:focus-visible,
-        .console input:focus-visible, .console select:focus-visible {
+        .console input:focus-visible, .console select:focus-visible,
+        .console h1:focus-visible, .console h2:focus-visible {
           outline: 3px solid var(--color-accent);
           outline-offset: 2px;
         }

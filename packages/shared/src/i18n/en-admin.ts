@@ -76,6 +76,8 @@ export const enAdmin = {
   'admin.error.driver_on_ride': 'The driver is on a ride — try after it ends',
   'admin.error.driver_not_found': 'Driver not found',
   'admin.error.plate_taken': 'This plate is already registered',
+  'admin.error.plate_changed':
+    "The vehicle's plate has changed since this page was opened, so nothing was saved. Reload the page and check that the licence card is for the new plate.",
   'admin.error.vehicle_not_found': 'Vehicle not found',
   'admin.error.invalid_input': 'Check the values you entered',
   'admin.error.decision_not_allowed':
@@ -101,6 +103,8 @@ export const enAdmin = {
   'admin.decision.reason_required': 'Choose a reason for the decision',
   'admin.decision.note': 'Note (optional)',
   'admin.decision.note_required_label': 'Note (required)',
+  'admin.decision.note_carrier_reads_label':
+    'Note (required, the carrier will read it)',
   'admin.decision.note_driver_reads_label':
     'Note (required, the driver will read it)',
   'admin.decision.note_placeholder': 'No person code or phone number',
@@ -138,9 +142,22 @@ export const enAdmin = {
   'carrier.drivers.col_status': 'Status',
   'carrier.drivers.col_reason': 'Reason',
   'carrier.drivers.no_name': 'No name',
+  'carrier.vehicles.title': 'Vehicles',
+  'carrier.vehicles.add': 'Add vehicle',
+  'carrier.vehicles.empty': 'You have no vehicles yet.',
+  'carrier.vehicles.load_failed': 'Could not load your vehicles',
+  'carrier.vehicles.saved':
+    'Vehicle added. It is waiting for an admin to approve it.',
+  'carrier.vehicles.invalid':
+    "Check the marked fields. Every field is required; the plate has 2 to 10 characters, the car has 1 to 8 passenger seats, not counting the driver's seat, the year is 1990 or later, and the card's expiry date is not before 2000.",
+  'carrier.vehicles.pick_driver': 'Choose a driver',
+  'carrier.vehicles.no_drivers': 'Add a driver first.',
+  'carrier.vehicles.col_car': 'Vehicle',
+  'carrier.vehicles.status_checked': 'Card checked by an admin',
   'carrier.error': 'Could not load your carrier',
   'carrier.nav.label': 'Carrier portal',
   'carrier.nav.drivers': 'Drivers',
+  'carrier.nav.vehicles': 'Vehicles',
   'carrier.nav.trips': 'Trips',
   'carrier.nav.licences': 'Licences',
   'carrier.trips.title': 'Trips',
@@ -170,10 +187,13 @@ export const enAdmin = {
   'carrier.licences.col_number': 'Number',
   'carrier.licences.col_expires': 'Valid until',
   'carrier.licences.col_state': 'Status',
+  'carrier.licences.col_approval': 'Vehicle approval',
   'carrier.licences.carrier_row': 'Carrier licence',
   'carrier.licences.state_valid': 'In force',
   'carrier.licences.state_expired': 'Expired',
   'carrier.licences.state_none': 'No licence card',
+  'carrier.licences.state_unapproved':
+    'In date, but the vehicle is not approved',
   'carrier.licences.no_cars': 'No cars are linked to you yet.',
   'carrier.licences.load_failed': 'Could not load licences',
 } as const satisfies Record<keyof typeof lvAdmin, string>;

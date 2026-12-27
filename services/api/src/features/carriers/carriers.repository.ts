@@ -43,8 +43,8 @@ export function adminLicence<T extends object>(
 
 /**
  * THE one owner of how a carrier's licence entry is verified (#323): the
- * carrier attests to the driver it adds, `carrier_attestation`. Never read
- * from a request body.
+ * carrier attests to the driver or the car it adds, `carrier_attestation`.
+ * Never read from a request body.
  */
 export function carrierLicence<T extends object>(
   entry: T,

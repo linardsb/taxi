@@ -163,7 +163,7 @@ export const lv = {
   'console.assign_error_driver_not_approved':
     'Šoferis nav apstiprināts — piešķirt nevar',
   'console.assign_error_licence_invalid':
-    'Piešķirt nevar: trūkst derīgu šofera licences datu, auto licences kartītes vai pārvadātāja licences, vai pārvadātājs nav aktīvs',
+    'Piešķirt nevar: trūkst derīgu šofera licences datu, auto licences kartītes vai pārvadātāja licences, pārvadātājs nav aktīvs, vai arī šofera auto ir noraidīts vai gaida apstiprinājumu',
   'console.assign_error_ride_not_assignable':
     'Brauciens jau ir piešķirts vai atcelts — saraksts atjaunosies pats',
   'console.assign_error_ride_already_assigned':
@@ -281,7 +281,7 @@ export const lv = {
   'driver.error.driver_not_approved':
     'Jūsu profils pašlaik nav apstiprināts darbam.',
   'driver.error.licence_invalid':
-    'Jūsu licence, auto licences kartīte vai pārvadātājs nav derīgs. Sazinieties ar dispečeru.',
+    'Jūsu licence, auto licences kartīte vai pārvadātājs nav derīgs, vai arī auto ir noraidīts vai gaida apstiprinājumu. Sazinieties ar dispečeru.',
   'driver.error.plate_taken': 'Šī numura zīme jau ir reģistrēta.',
   'driver.loading': 'Ielādē…',
   'driver.error.offline': 'Nav savienojuma ar serveri.',

@@ -95,7 +95,12 @@ export function VehicleApproval({
         <SubjectDecisionDialog
           decision={decision}
           title={withPlate(VEHICLE_DECISION_TITLE[decision])}
-          noteRequiredLabel="admin.decision.note_required_label"
+          noteRequiredLabel={
+            // Only a car's carrier is shown the note, and only a reject's.
+            decision === 'reject' && vehicle.carrierId !== null
+              ? 'admin.decision.note_carrier_reads_label'
+              : 'admin.decision.note_required_label'
+          }
           busy={busy}
           onDecide={onDecide}
           onDecided={() => {

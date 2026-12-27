@@ -164,7 +164,12 @@ export class AdminDriversService {
         throw new NotFoundException('carrier_not_found');
       throw err;
     }
-    if (!updated) throw new NotFoundException('vehicle_not_found');
+    if (!updated) {
+      // The car is there, so what did not match is the card's plate.
+      if (await this.admin.vehicleOwner(vehicleId))
+        throw new ConflictException('plate_changed');
+      throw new NotFoundException('vehicle_not_found');
+    }
     return this.withDecisions(updated);
   }
 

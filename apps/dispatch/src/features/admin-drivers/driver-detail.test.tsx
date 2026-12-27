@@ -1012,10 +1012,13 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     expect(driverGets()).toHaveLength(2);
   });
 
-  it('T74: a rejection’s required note does not say the driver reads it (edge)', async () => {
-    // Rejecting the driver says «šoferis to lasīs»; a car's rejection must not.
+  it('T74: only the required note of rejecting a car with a carrier says the carrier reads it (edge)', async () => {
+    // The car's carrier is shown a rejection's required note (#323); nobody is
+    // shown an approval's, or any note on a car with no carrier.
+    const linked = { ...byCarrier, carrierId: CARRIER_A };
+    const unlinked = { ...vehicle, id: VEHICLE_B, plate: 'CD-5678', carrierId: null };
     routeFetch([
-      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [linked, unlinked] }) },
     ]);
     await loaded();
 
@@ -1024,10 +1027,25 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     chooseReason(dialog, 'reject_other');
 
     // The exact label: a string matcher does not match a longer one.
-    expect(within(dialog).getByLabelText('Piezīme (obligāta)')).toHaveAttribute(
-      'aria-required',
-      'true',
-    );
+    expect(
+      within(dialog).getByLabelText(lv('admin.decision.note_carrier_reads_label')),
+    ).toHaveAttribute('aria-required', 'true');
+    fireEvent.click(within(dialog).getByRole('button', { name: lv('admin.decision.keep') }));
+
+    const { dialog: approving } = openFor('Apstiprināt auto AB-1234');
+    chooseReason(approving, 'approve_other');
+
+    expect(
+      within(approving).getByLabelText(lv('admin.decision.note_required_label')),
+    ).toHaveAttribute('aria-required', 'true');
+    fireEvent.click(within(approving).getByRole('button', { name: lv('admin.decision.keep') }));
+
+    const { dialog: noCarrier } = openFor('Noraidīt auto CD-5678');
+    chooseReason(noCarrier, 'reject_other');
+
+    expect(
+      within(noCarrier).getByLabelText(lv('admin.decision.note_required_label')),
+    ).toHaveAttribute('aria-required', 'true');
   });
 
   it('T75: links the car to a carrier, then unlinks it with null (expected)', async () => {
@@ -1076,7 +1094,10 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     change('Licences kartītes dokumenta atsauce', card.documentRef);
     saveCar();
     await car().findByText('Saglabāts');
-    expect(patchBodies()).toEqual([{ licenceCard: card }]);
+    // The plate the card was filled in for, so the api can refuse a stale one.
+    expect(patchBodies()).toEqual([
+      { licenceCard: { ...card, expectedPlate: 'AB-1234' } },
+    ]);
 
     change('Licences kartītes numurs', '');
     change('Licences kartīte derīga līdz', '');
@@ -1103,7 +1124,119 @@ describe('DriverDetail — vehicle approval (#323)', () => {
 
     await car().findByText('Saglabāts');
     // No `verifiedBy`: the api stamps it.
-    expect(lastBody('PATCH')).toEqual({ licenceCard: renewed });
+    expect(lastBody('PATCH')).toEqual({
+      licenceCard: { ...renewed, expectedPlate: 'AB-1234' },
+    });
+  });
+
+  it('T102: a card saved after a new plate goes with that plate, and plate_changed keeps the typed card (failure)', async () => {
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
+      {
+        method: 'PATCH',
+        path: `/admin/vehicles/${VEHICLE_A}`,
+        body: { ...byCarrier, plate: 'XY9999' },
+      },
+      {
+        method: 'PATCH',
+        path: `/admin/vehicles/${VEHICLE_A}`,
+        status: 409,
+        body: { message: 'plate_changed', statusCode: 409 },
+      },
+    ]);
+    await loaded();
+    // Held, not found again: the form is named by its plate, which changes.
+    const editor = within(screen.getByRole('form', { name: 'AB-1234' }));
+    const save = () =>
+      fireEvent.click(editor.getByRole('button', { name: lv('admin.action.save') }));
+    const card = {
+      'admin.vehicle.card_number': 'LK-002',
+      'admin.vehicle.card_expires': '2028-06-30',
+      'admin.vehicle.card_document': 'DOC-2',
+    } as const;
+    const cardEntries = Object.entries(card) as [keyof typeof card, string][];
+
+    // As typed: the plate the card goes with is the stored form of it.
+    fireEvent.change(editor.getByLabelText(lv('admin.vehicle.plate')), {
+      target: { value: 'xy 9999' },
+    });
+    save();
+    await editor.findByText(lv('admin.saved'));
+    expect(patchBodies()).toEqual([{ plate: 'XY9999' }]);
+
+    for (const [label, value] of cardEntries)
+      fireEvent.change(editor.getByLabelText(lv(label)), { target: { value } });
+    save();
+
+    expect(await editor.findByRole('alert')).toHaveTextContent(
+      lv('admin.error.plate_changed'),
+    );
+    expect(patchBodies()).toHaveLength(2);
+    expect(lastBody('PATCH')).toEqual({
+      licenceCard: {
+        number: 'LK-002',
+        expiresOn: '2028-06-30',
+        documentRef: 'DOC-2',
+        expectedPlate: 'XY9999',
+      },
+    });
+    for (const [label, value] of cardEntries)
+      expect(editor.getByLabelText(lv(label))).toHaveValue(value);
+  });
+
+  it('T103: a card goes with the plate the form was filled with, not the one a refetch brought (failure)', async () => {
+    // The driver changed the plate, which cleared the card, while this page was
+    // open. Sent with the new plate, the old plate's card would be stored on it.
+    const moved = { ...vehicle, plate: 'CD-5678', licenceCard: null, decisions: [approval] };
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
+      {
+        method: 'PUT',
+        path: approvalPath,
+        status: 409,
+        body: { message: 'decision_not_allowed', statusCode: 409 },
+      },
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [moved] }) },
+      {
+        method: 'PATCH',
+        path: `/admin/vehicles/${VEHICLE_A}`,
+        status: 409,
+        body: { message: 'plate_changed', statusCode: 409 },
+      },
+    ]);
+    await loaded();
+    const form = screen.getByRole('form', { name: 'AB-1234' });
+    const editor = within(form);
+
+    const { dialog } = approveCar();
+    // The refetched car is on the page, in the same form, still filled as before.
+    expect(await carHeading('Apstiprināts', 'CD-5678')).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'CD-5678' })).toBe(form);
+    expect(editor.getByLabelText(lv('admin.vehicle.plate'))).toHaveValue('AB-1234');
+    expect(editor.getByLabelText(lv('admin.vehicle.card_number'))).toHaveValue(
+      carrierCard.number,
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: lv('admin.decision.keep') }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    fireEvent.change(editor.getByLabelText(lv('admin.vehicle.card_expires')), {
+      target: { value: '2028-06-30' },
+    });
+    fireEvent.click(editor.getByRole('button', { name: lv('admin.action.save') }));
+
+    expect(await editor.findByRole('alert')).toHaveTextContent(
+      lv('admin.error.plate_changed'),
+    );
+    expect(patchBodies()).toEqual([
+      {
+        licenceCard: {
+          number: carrierCard.number,
+          expiresOn: '2028-06-30',
+          documentRef: carrierCard.documentRef,
+          expectedPlate: 'AB-1234',
+        },
+      },
+    ]);
   });
 
   it('T77: a category save does not send the carrier’s licence card (edge)', async () => {

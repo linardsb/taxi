@@ -24,7 +24,7 @@ import { vehicles } from './vehicles';
  *
  * Order by `seq`, never by `decided_at`. The note (`reason_text`) is never
  * logged. The two `(subject, seq)` indexes serve the api's readers,
- * `listDecisions` and `latestVehicleDecision`.
+ * `listDecisions` and `vehicleStanding`.
  */
 export const approvalDecisions = pgTable(
   'approval_decisions',

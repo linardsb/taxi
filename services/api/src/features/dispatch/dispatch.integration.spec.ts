@@ -1556,7 +1556,10 @@ describe('dispatch (integration)', () => {
         .send({ licenceCard: licence(expiresOn) })
         .expect(200);
 
-    /** No route writes a carrier's card on a car yet (#323), so SQL marks it. */
+    /**
+     * `POST /carrier/vehicles` (#323) writes a carrier's card on a new car
+     * only; these drivers already have their car, so SQL marks it.
+     */
     const markCarrierEntered = async (carId: string) => {
       const marked = await ctx.db
         .update(vehicles)

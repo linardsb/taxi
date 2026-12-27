@@ -78,6 +78,8 @@ export const ruAdmin = {
     'Водитель сейчас на поездке — попробуйте после неё',
   'admin.error.driver_not_found': 'Водитель не найден',
   'admin.error.plate_taken': 'Этот номер уже зарегистрирован',
+  'admin.error.plate_changed':
+    'Номер авто изменился с тех пор, как открыта эта страница, поэтому ничего не сохранено. Обновите страницу и проверьте, что лицензионная карточка соответствует новому номеру.',
   'admin.error.vehicle_not_found': 'Авто не найдено',
   'admin.error.invalid_input': 'Проверьте введённые данные',
   'admin.error.decision_not_allowed':
@@ -102,6 +104,8 @@ export const ruAdmin = {
   'admin.decision.reason_required': 'Выберите причину решения',
   'admin.decision.note': 'Примечание (необязательно)',
   'admin.decision.note_required_label': 'Примечание (обязательно)',
+  'admin.decision.note_carrier_reads_label':
+    'Примечание (обязательно, перевозчик его прочтёт)',
   'admin.decision.note_driver_reads_label':
     'Примечание (обязательно, водитель его прочтёт)',
   'admin.decision.note_placeholder': 'Без персонального кода и номера телефона',
@@ -139,9 +143,22 @@ export const ruAdmin = {
   'carrier.drivers.col_status': 'Статус',
   'carrier.drivers.col_reason': 'Причина',
   'carrier.drivers.no_name': 'Без имени',
+  'carrier.vehicles.title': 'Автомобили',
+  'carrier.vehicles.add': 'Добавить автомобиль',
+  'carrier.vehicles.empty': 'У вас пока нет автомобилей.',
+  'carrier.vehicles.load_failed': 'Не удалось загрузить автомобили',
+  'carrier.vehicles.saved':
+    'Автомобиль добавлен. Он ждёт одобрения администратора.',
+  'carrier.vehicles.invalid':
+    'Проверьте отмеченные поля. Нужно заполнить все поля; в номере от 2 до 10 символов, мест для пассажиров — от 1 до 8, не считая места водителя, год — 1990 или позже, срок действия карточки — не раньше 2000 года.',
+  'carrier.vehicles.pick_driver': 'Выберите водителя',
+  'carrier.vehicles.no_drivers': 'Сначала добавьте водителя.',
+  'carrier.vehicles.col_car': 'Автомобиль',
+  'carrier.vehicles.status_checked': 'Карточку проверил администратор',
   'carrier.error': 'Не удалось загрузить данные перевозчика',
   'carrier.nav.label': 'Портал перевозчика',
   'carrier.nav.drivers': 'Водители',
+  'carrier.nav.vehicles': 'Автомобили',
   'carrier.nav.trips': 'Поездки',
   'carrier.nav.licences': 'Лицензии',
   'carrier.trips.title': 'Поездки',
@@ -172,10 +189,12 @@ export const ruAdmin = {
   'carrier.licences.col_number': 'Номер',
   'carrier.licences.col_expires': 'Действует до',
   'carrier.licences.col_state': 'Статус',
+  'carrier.licences.col_approval': 'Одобрение авто',
   'carrier.licences.carrier_row': 'Лицензия перевозчика',
   'carrier.licences.state_valid': 'Действует',
   'carrier.licences.state_expired': 'Истекла',
   'carrier.licences.state_none': 'Нет лицензионной карточки',
+  'carrier.licences.state_unapproved': 'Срок не истёк, но авто не одобрено',
   'carrier.licences.no_cars': 'К вам пока не привязан ни один автомобиль.',
   'carrier.licences.load_failed': 'Не удалось загрузить лицензии',
 } as const satisfies Record<keyof typeof lvAdmin, string>;

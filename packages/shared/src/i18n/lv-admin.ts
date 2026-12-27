@@ -82,6 +82,8 @@ export const lvAdmin = {
     'Šoferis pašlaik izpilda braucienu — mēģiniet pēc brauciena',
   'admin.error.driver_not_found': 'Šoferis nav atrasts',
   'admin.error.plate_taken': 'Šī numura zīme jau ir reģistrēta',
+  'admin.error.plate_changed':
+    'Auto numura zīme ir mainījusies, kopš šī lapa tika atvērta, tāpēc nekas netika saglabāts. Pārlādējiet lapu un pārbaudiet, vai licences kartīte atbilst jaunajai numura zīmei.',
   'admin.error.vehicle_not_found': 'Auto nav atrasts',
   'admin.error.invalid_input': 'Pārbaudiet ievadītos datus',
   'admin.error.decision_not_allowed':
@@ -107,6 +109,8 @@ export const lvAdmin = {
   'admin.decision.reason_required': 'Izvēlieties lēmuma iemeslu',
   'admin.decision.note': 'Piezīme (nav obligāta)',
   'admin.decision.note_required_label': 'Piezīme (obligāta)',
+  'admin.decision.note_carrier_reads_label':
+    'Piezīme (obligāta, pārvadātājs to lasīs)',
   'admin.decision.note_driver_reads_label':
     'Piezīme (obligāta, šoferis to lasīs)',
   'admin.decision.note_placeholder': 'Bez personas koda vai tālruņa numura',
@@ -147,9 +151,22 @@ export const lvAdmin = {
   'carrier.drivers.col_status': 'Statuss',
   'carrier.drivers.col_reason': 'Iemesls',
   'carrier.drivers.no_name': 'Bez vārda',
+  'carrier.vehicles.title': 'Automašīnas',
+  'carrier.vehicles.add': 'Pievienot automašīnu',
+  'carrier.vehicles.empty': 'Jums vēl nav nevienas automašīnas.',
+  'carrier.vehicles.load_failed': 'Neizdevās ielādēt automašīnas',
+  'carrier.vehicles.saved':
+    'Automašīna pievienota. Tā gaida administratora apstiprinājumu.',
+  'carrier.vehicles.invalid':
+    'Pārbaudiet atzīmētos laukus. Jāaizpilda visi lauki; numura zīmē ir no 2 līdz 10 rakstzīmēm, pasažieru vietu skaits ir no 1 līdz 8, neskaitot šofera vietu, gads ir 1990. vai vēlāks, un kartītes derīguma termiņš nedrīkst būt pirms 2000. gada.',
+  'carrier.vehicles.pick_driver': 'Izvēlieties šoferi',
+  'carrier.vehicles.no_drivers': 'Vispirms pievienojiet šoferi.',
+  'carrier.vehicles.col_car': 'Automašīna',
+  'carrier.vehicles.status_checked': 'Kartīti pārbaudījis administrators',
   'carrier.error': 'Neizdevās ielādēt pārvadātāja datus',
   'carrier.nav.label': 'Pārvadātāja portāls',
   'carrier.nav.drivers': 'Šoferi',
+  'carrier.nav.vehicles': 'Automašīnas',
   'carrier.nav.trips': 'Braucieni',
   'carrier.nav.licences': 'Licences',
   'carrier.trips.title': 'Braucieni',
@@ -180,10 +197,13 @@ export const lvAdmin = {
   'carrier.licences.col_number': 'Numurs',
   'carrier.licences.col_expires': 'Derīga līdz',
   'carrier.licences.col_state': 'Statuss',
+  'carrier.licences.col_approval': 'Auto apstiprinājums',
   'carrier.licences.carrier_row': 'Pārvadātāja licence',
   'carrier.licences.state_valid': 'Derīga',
   'carrier.licences.state_expired': 'Beigusies',
   'carrier.licences.state_none': 'Nav licences kartītes',
+  'carrier.licences.state_unapproved':
+    'Termiņš nav beidzies, bet auto nav apstiprināts',
   'carrier.licences.no_cars': 'Jums vēl nav piesaistītu automašīnu.',
   'carrier.licences.load_failed': 'Neizdevās ielādēt licences',
 } as const;

@@ -9,6 +9,7 @@ const LANG: Language = 'lv';
 
 const LINKS: readonly { href: string; label: MessageKey }[] = [
   { href: '/carrier', label: 'carrier.nav.drivers' },
+  { href: '/carrier/vehicles', label: 'carrier.nav.vehicles' },
   { href: '/carrier/trips', label: 'carrier.nav.trips' },
   { href: '/carrier/licences', label: 'carrier.nav.licences' },
 ];

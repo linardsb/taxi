@@ -19,6 +19,8 @@ const SESSION_KEY = 'taxi.console.session';
 
 const drivers = () =>
   screen.getByRole('link', { name: lv('carrier.nav.drivers') });
+const vehicles = () =>
+  screen.getByRole('link', { name: lv('carrier.nav.vehicles') });
 const trips = () => screen.getByRole('link', { name: lv('carrier.nav.trips') });
 const licences = () =>
   screen.getByRole('link', { name: lv('carrier.nav.licences') });
@@ -29,7 +31,7 @@ afterEach(() => {
 });
 
 describe('CarrierNav', () => {
-  it('T35a: is a named nav linking Drivers and Trips, Drivers current on /carrier (expected)', () => {
+  it('T35a: is a named nav linking Drivers, Vehicles, Trips and Licences, only Drivers current on /carrier (expected)', () => {
     pathname.value = '/carrier';
     render(<CarrierNav />);
 
@@ -37,9 +39,13 @@ describe('CarrierNav', () => {
       screen.getByRole('navigation', { name: lv('carrier.nav.label') }),
     ).toBeInTheDocument();
     expect(drivers()).toHaveAttribute('href', '/carrier');
+    expect(vehicles()).toHaveAttribute('href', '/carrier/vehicles');
     expect(trips()).toHaveAttribute('href', '/carrier/trips');
+    expect(licences()).toHaveAttribute('href', '/carrier/licences');
     expect(drivers()).toHaveAttribute('aria-current', 'page');
+    expect(vehicles()).not.toHaveAttribute('aria-current');
     expect(trips()).not.toHaveAttribute('aria-current');
+    expect(licences()).not.toHaveAttribute('aria-current');
   });
 
   it('T35b: marks only Trips current on /carrier/trips, not Drivers whose path it starts with (edge)', () => {
@@ -48,6 +54,7 @@ describe('CarrierNav', () => {
 
     expect(trips()).toHaveAttribute('aria-current', 'page');
     expect(drivers()).not.toHaveAttribute('aria-current');
+    expect(vehicles()).not.toHaveAttribute('aria-current');
   });
 
   it('T35c: signs out: drops the session and goes to /login (expected)', () => {
@@ -64,7 +71,7 @@ describe('CarrierNav', () => {
     expect(replace).toHaveBeenCalledWith('/login');
   });
 
-  it('T55: links Licences third and marks only it current on /carrier/licences (expected)', () => {
+  it('T55: links Licences last and marks only it current on /carrier/licences (expected)', () => {
     pathname.value = '/carrier/licences';
     render(<CarrierNav />);
 
@@ -73,12 +80,14 @@ describe('CarrierNav', () => {
     ).getAllByRole('link');
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
       '/carrier',
+      '/carrier/vehicles',
       '/carrier/trips',
       '/carrier/licences',
     ]);
-    expect(links[2]).toBe(licences());
+    expect(links[3]).toBe(licences());
     expect(licences()).toHaveAttribute('aria-current', 'page');
     expect(drivers()).not.toHaveAttribute('aria-current');
+    expect(vehicles()).not.toHaveAttribute('aria-current');
     expect(trips()).not.toHaveAttribute('aria-current');
   });
 });
