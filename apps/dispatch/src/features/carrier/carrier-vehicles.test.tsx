@@ -536,7 +536,7 @@ describe('CarrierVehicles', () => {
     expect(window.localStorage.getItem(SESSION_KEY)).not.toBeNull();
   });
 
-  it('T98: refuses no driver and an empty card document, then 9 seats, marking only what is wrong and stating the seat limit, without a request; Cancel returns focus to [Add vehicle] (failure)', async () => {
+  it('T98: refuses no driver and an empty card document, then 9 seats and a card expiry in 1999, marking only what is wrong and stating both limits, without a request; Cancel returns focus to [Add vehicle] (failure)', async () => {
     serve();
 
     await openForm();
@@ -564,17 +564,22 @@ describe('CarrierVehicles', () => {
       );
     expect(callsOf('POST')).toHaveLength(0);
 
-    // All right but the seats: the message has to state their limit.
+    // All right but these two: the message has to state their limits.
     await fillAll();
     type('admin.vehicle.seats', '9');
+    type('admin.vehicle.card_expires', '1999-12-31');
     await act(async () => {
       fireEvent.click(saveButton());
     });
 
     expect(
       Array.from(form().querySelectorAll('[aria-invalid="true"]')),
-    ).toEqual([field('admin.vehicle.seats')]);
+    ).toEqual([
+      field('admin.vehicle.seats'),
+      field('admin.vehicle.card_expires'),
+    ]);
     expect(screen.getByRole('alert')).toHaveTextContent('no 1 līdz 8');
+    expect(screen.getByRole('alert')).toHaveTextContent('2000. gada');
     expect(callsOf('POST')).toHaveLength(0);
 
     fireEvent.click(button('carrier.drivers.cancel'));
@@ -584,7 +589,7 @@ describe('CarrierVehicles', () => {
     expect(callsOf('POST')).toHaveLength(0);
   });
 
-  it('T99: keeps the submit busy, enabled and focused while the POST runs, and a second press sends nothing (edge)', async () => {
+  it('T99: keeps the submit busy, enabled and focused and Cancel disabled while the POST runs, and a second press sends nothing (edge)', async () => {
     const post = held();
     serve({
       lists: [reply(200, []), reply(200, [added])],
@@ -605,6 +610,8 @@ describe('CarrierVehicles', () => {
       // being enabled is what keeps the focus there.
       expect(save).toBeEnabled();
       expect(save).toHaveFocus();
+      // The car is being added: closing the form would hide a refusal.
+      expect(button('carrier.drivers.cancel')).toBeDisabled();
     };
     expectBusy();
 

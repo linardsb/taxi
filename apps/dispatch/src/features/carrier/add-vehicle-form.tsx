@@ -234,7 +234,13 @@ export function AddVehicleForm({
         <button type="submit" aria-busy={sending} style={buttonStyle}>
           {t(sending ? 'carrier.drivers.saving' : 'carrier.drivers.save')}
         </button>
-        <button type="button" onClick={onCancel} style={buttonStyle}>
+        {/* Closing the form would not stop the save, only hide a refusal. */}
+        <button
+          type="button"
+          disabled={sending}
+          onClick={onCancel}
+          style={buttonStyle}
+        >
           {t('carrier.drivers.cancel')}
         </button>
       </div>

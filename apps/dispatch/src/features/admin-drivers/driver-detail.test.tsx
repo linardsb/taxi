@@ -1012,11 +1012,13 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     expect(driverGets()).toHaveLength(2);
   });
 
-  it('T74: a rejection’s required note says the carrier reads it, an approval’s does not (edge)', async () => {
-    // The car's carrier is shown a rejection's required note (#323), nobody an
-    // approval's; neither label says the driver reads it.
+  it('T74: only the required note of rejecting a car with a carrier says the carrier reads it (edge)', async () => {
+    // The car's carrier is shown a rejection's required note (#323); nobody is
+    // shown an approval's, or any note on a car with no carrier.
+    const linked = { ...byCarrier, carrierId: CARRIER_A };
+    const unlinked = { ...vehicle, id: VEHICLE_B, plate: 'CD-5678', carrierId: null };
     routeFetch([
-      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [linked, unlinked] }) },
     ]);
     await loaded();
 
@@ -1035,6 +1037,14 @@ describe('DriverDetail — vehicle approval (#323)', () => {
 
     expect(
       within(approving).getByLabelText(lv('admin.decision.note_required_label')),
+    ).toHaveAttribute('aria-required', 'true');
+    fireEvent.click(within(approving).getByRole('button', { name: lv('admin.decision.keep') }));
+
+    const { dialog: noCarrier } = openFor('Noraidīt auto CD-5678');
+    chooseReason(noCarrier, 'reject_other');
+
+    expect(
+      within(noCarrier).getByLabelText(lv('admin.decision.note_required_label')),
     ).toHaveAttribute('aria-required', 'true');
   });
 

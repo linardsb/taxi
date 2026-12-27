@@ -96,8 +96,8 @@ export function VehicleApproval({
           decision={decision}
           title={withPlate(VEHICLE_DECISION_TITLE[decision])}
           noteRequiredLabel={
-            // The car's carrier is shown a required reject note, nobody an approve's.
-            decision === 'reject'
+            // Only a car's carrier is shown the note, and only a reject's.
+            decision === 'reject' && vehicle.carrierId !== null
               ? 'admin.decision.note_carrier_reads_label'
               : 'admin.decision.note_required_label'
           }

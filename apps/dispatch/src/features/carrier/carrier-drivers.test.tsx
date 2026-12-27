@@ -441,7 +441,7 @@ describe('CarrierDrivers', () => {
     expect(addButton()).toHaveFocus();
   });
 
-  it('T58: keeps the submit busy, enabled and focused while the POST runs, sends one POST, then says «Saglabāt» again after phone_taken (failure)', async () => {
+  it('T58: keeps the submit busy, enabled and focused and Cancel disabled while the POST runs, sends one POST, then says «Saglabāt» and allows Cancel again after phone_taken (failure)', async () => {
     let release: (r: Response) => void = () => undefined;
     serve(
       [[]],
@@ -473,6 +473,11 @@ describe('CarrierDrivers', () => {
     // being enabled is what keeps the focus there.
     expect(save).toBeEnabled();
     expect(save).toHaveFocus();
+    const cancel = screen.getByRole('button', {
+      name: lv('carrier.drivers.cancel'),
+    });
+    // The driver is being added: closing the form would hide a refusal.
+    expect(cancel).toBeDisabled();
     // A second submit while the POST runs sends nothing.
     fireEvent.click(save);
     await vi.waitFor(() => expect(save).toHaveFocus());
@@ -485,6 +490,7 @@ describe('CarrierDrivers', () => {
     );
     expect(save).toHaveAccessibleName(lv('carrier.drivers.save'));
     expect(save).toHaveAttribute('aria-busy', 'false');
+    expect(cancel).toBeEnabled();
     expect(callsOf('POST')).toHaveLength(1);
     expectTyped(typed);
   });
