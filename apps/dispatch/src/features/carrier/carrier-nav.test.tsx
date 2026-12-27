@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 describe('CarrierNav', () => {
-  it('T35: is a named nav linking Drivers and Trips, Drivers current on /carrier (expected)', () => {
+  it('T35a: is a named nav linking Drivers and Trips, Drivers current on /carrier (expected)', () => {
     pathname.value = '/carrier';
     render(<CarrierNav />);
 
@@ -42,12 +42,26 @@ describe('CarrierNav', () => {
     expect(trips()).not.toHaveAttribute('aria-current');
   });
 
-  it('T35: marks only Trips current on /carrier/trips, not Drivers whose path it starts with (edge)', () => {
+  it('T35b: marks only Trips current on /carrier/trips, not Drivers whose path it starts with (edge)', () => {
     pathname.value = '/carrier/trips';
     render(<CarrierNav />);
 
     expect(trips()).toHaveAttribute('aria-current', 'page');
     expect(drivers()).not.toHaveAttribute('aria-current');
+  });
+
+  it('T35c: signs out: drops the session and goes to /login (expected)', () => {
+    window.localStorage.setItem(SESSION_KEY, '{}');
+    render(<CarrierNav />);
+
+    const signOut = screen.getByRole('button', {
+      name: lv('admin.nav.logout'),
+    });
+    expect(signOut).toHaveStyle({ minHeight: '44px' });
+    fireEvent.click(signOut);
+
+    expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(replace).toHaveBeenCalledWith('/login');
   });
 
   it('T55: links Licences third and marks only it current on /carrier/licences (expected)', () => {
@@ -66,19 +80,5 @@ describe('CarrierNav', () => {
     expect(licences()).toHaveAttribute('aria-current', 'page');
     expect(drivers()).not.toHaveAttribute('aria-current');
     expect(trips()).not.toHaveAttribute('aria-current');
-  });
-
-  it('T35: signs out: drops the session and goes to /login (expected)', () => {
-    window.localStorage.setItem(SESSION_KEY, '{}');
-    render(<CarrierNav />);
-
-    const signOut = screen.getByRole('button', {
-      name: lv('admin.nav.logout'),
-    });
-    expect(signOut).toHaveStyle({ minHeight: '44px' });
-    fireEvent.click(signOut);
-
-    expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
-    expect(replace).toHaveBeenCalledWith('/login');
   });
 });

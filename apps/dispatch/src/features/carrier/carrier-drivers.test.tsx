@@ -374,7 +374,7 @@ describe('CarrierDrivers', () => {
     expect(callsOf('POST')).toHaveLength(0);
   });
 
-  it('T57: keeps the focus on a busy retry, one request per press, and leaves a focus moved elsewhere alone when the reload succeeds (failure)', async () => {
+  it('T57a: keeps the focus on a busy retry through a second 500, one request per press, then moves it to the heading (failure)', async () => {
     const answers: ((r: Response) => void)[] = [];
     vi.mocked(fetch).mockImplementation(
       () => new Promise<Response>((resolve) => answers.push(resolve)),
@@ -406,8 +406,6 @@ describe('CarrierDrivers', () => {
     );
     expect(await findRetry()).toBe(retry);
     expect(retry).toHaveFocus();
-
-    addButton().focus();
     fireEvent.click(retry);
     await vi.waitFor(() => expect(answers).toHaveLength(3));
     answers[2]!(answer(200, [pending]));
@@ -416,6 +414,30 @@ describe('CarrierDrivers', () => {
       await screen.findByRole('rowheader', { name: pending.displayName! }),
     ).toBeInTheDocument();
     expect(callsOf('GET')).toHaveLength(3);
+    // The focus moves in an effect, which may run after the row is found.
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole('heading', { name: lv('carrier.drivers.title') }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it('T57b: leaves a focus moved elsewhere alone when the retry succeeds (edge)', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(answer(500))
+      .mockResolvedValueOnce(answer(200, [pending]));
+
+    const { rerender } = render(<CarrierDrivers onSignOut={onSignOut} />);
+    const retry = await screen.findByRole('button', {
+      name: lv('admin.action.retry'),
+    });
+    addButton().focus();
+    fireEvent.click(retry);
+
+    await screen.findByRole('rowheader', { name: pending.displayName! });
+    // React runs a waiting effect before a new render, so a focus move that
+    // is still to come happens here, before the assertion.
+    rerender(<CarrierDrivers onSignOut={onSignOut} />);
     expect(addButton()).toHaveFocus();
   });
 

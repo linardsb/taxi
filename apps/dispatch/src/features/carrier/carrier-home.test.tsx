@@ -91,7 +91,7 @@ describe('CarrierHome', () => {
     // its saved message, so "loading is gone" is asserted on the loading text.
     expect(screen.queryByText(lv('console.loading'))).toBeNull();
 
-    // Moved to carrier-nav.test.tsx (T35): the layout's CarrierNav signs out.
+    // Moved to carrier-nav.test.tsx (T35c): the layout's CarrierNav signs out.
     expect(screen.queryByRole('button', { name: lv('admin.nav.logout') })).toBeNull();
     expect(window.localStorage.getItem(SESSION_KEY)).not.toBeNull();
   });

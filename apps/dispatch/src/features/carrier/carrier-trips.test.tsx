@@ -354,7 +354,8 @@ describe('CarrierTrips', () => {
     // The last page: the button is gone.
     await screen.findByText('13:00');
     expect(rowCount()).toBe(3);
-    expect(screen.getByRole('table')).toHaveFocus();
+    // The focus moves in an effect, which may run after the rows are found.
+    await vi.waitFor(() => expect(screen.getByRole('table')).toHaveFocus());
   });
 
   it('T46: leaves the focus alone while [Rādīt vairāk] is still there (edge)', async () => {
@@ -364,7 +365,7 @@ describe('CarrierTrips', () => {
       .mockResolvedValueOnce(answer(200, page([trip(2)], trip(2).id)));
     serve({ trips });
 
-    render(<CarrierTrips />);
+    const { rerender } = render(<CarrierTrips />);
     // Clicked without focus, as a mouse click is in a browser that does not
     // focus a button.
     fireEvent.click(
@@ -375,6 +376,9 @@ describe('CarrierTrips', () => {
     expect(
       screen.getByRole('button', { name: lv('carrier.trips.more') }),
     ).toHaveAttribute('aria-busy', 'false');
+    // React runs a waiting effect before a new render, so a focus move that
+    // is still to come happens here, before the assertion.
+    rerender(<CarrierTrips />);
     expect(screen.getByRole('table')).not.toHaveFocus();
   });
 
@@ -395,9 +399,11 @@ describe('CarrierTrips', () => {
     fireEvent.click(retry);
 
     await screen.findByText(lv('carrier.trips.empty'));
-    expect(
-      screen.getByRole('heading', { name: lv('carrier.trips.title') }),
-    ).toHaveFocus();
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole('heading', { name: lv('carrier.trips.title') }),
+      ).toHaveFocus(),
+    );
   });
 
   describe('export', () => {
