@@ -5,12 +5,16 @@ import { DriverDetail } from './driver-detail';
 import {
   adminSession,
   calls,
+  carrier,
+  CARRIER_A,
+  carrierCard,
   detail,
   DRIVER_A,
   routeFetch,
   SESSION_KEY,
   vehicle,
   VEHICLE_A,
+  VEHICLE_B,
 } from './test/fixtures';
 
 // One router object, as Next's is (see driver-list.test.tsx).
@@ -40,6 +44,10 @@ const loaded = async () => {
 const lastBody = (method: string) =>
   calls().filter(([m]) => m === method).at(-1)?.[2];
 
+/** The driver's own loads: each also reads the carriers, which these leave out (#323). */
+const driverGets = () =>
+  calls().filter(([m, url]) => m === 'GET' && String(url).includes('/admin/drivers'));
+
 const dialogOf = (title: MessageKey) =>
   screen.getByRole('dialog', { name: formatMessage('lv', title, { name: 'Jānis Ozols' }) });
 /** Focus first (jsdom's click does not move focus), so the dialog captures its opener. */
@@ -57,6 +65,17 @@ const approveWithReason = () => {
   fireEvent.click(within(dialog).getByRole('button', { name: lv('admin.action.approve') }));
   return dialog;
 };
+
+/** One recorded decision, about the driver or a car. */
+const entry = (n: number, overrides: Record<string, unknown> = {}) => ({
+  id: `f0000000-0000-4000-8000-00000000000${n}`,
+  decision: 'approve',
+  reasonCode: 'approve_checks_passed',
+  reasonText: null,
+  actorName: 'Dina Ozola',
+  decidedAt: '2026-12-20T10:05:00.000Z',
+  ...overrides,
+});
 
 describe('DriverDetail — profile', () => {
   it('clears the commission override with «platform base» (edge)', async () => {
@@ -351,7 +370,7 @@ describe('DriverDetail — approval', () => {
     );
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     await vi.waitFor(() =>
-      expect(calls().filter(([m]) => m === 'GET')).toHaveLength(2),
+      expect(driverGets()).toHaveLength(2),
     );
     expect(await screen.findByRole('heading', {
       level: 2,
@@ -416,7 +435,7 @@ describe('DriverDetail — approval', () => {
     expect(alert).toHaveTextContent(lv('admin.error.carrier_licence_expired'));
     expect(screen.getAllByRole('alert')).toHaveLength(1);
     // Nothing changed on the page: still pending, no refetch.
-    expect(calls().filter(([m]) => m === 'GET')).toHaveLength(1);
+    expect(driverGets()).toHaveLength(1);
     const confirm = within(dialog).getByRole('button', { name: lv('admin.action.approve') });
     expect(confirm).toBeEnabled();
 
@@ -433,15 +452,6 @@ describe('DriverDetail — approval', () => {
 });
 
 describe('DriverDetail — decision history', () => {
-  const entry = (n: number, overrides: Record<string, unknown> = {}) => ({
-    id: `f0000000-0000-4000-8000-00000000000${n}`,
-    decision: 'approve',
-    reasonCode: 'approve_checks_passed',
-    reasonText: null,
-    actorName: 'Dina Ozola',
-    decidedAt: '2026-12-20T10:05:00.000Z',
-    ...overrides,
-  });
   const byName = { name: lv('admin.history.title') };
   const historyList = () => screen.getByRole('list', byName);
   const items = () => within(historyList()).getAllByRole('listitem');
@@ -496,7 +506,7 @@ describe('DriverDetail — decision history', () => {
     expect(items()).toHaveLength(2);
     expect(items()[0]).toHaveTextContent(lv('admin.history.decision_approve'));
     expect(items()[1]).toHaveTextContent(lv('admin.history.decision_reject'));
-    expect(calls().filter(([m]) => m === 'GET')).toHaveLength(1);
+    expect(driverGets()).toHaveLength(1);
     for (const verb of ['admin.action.suspend', 'admin.action.reject'] as const) {
       const button = screen.getByRole('button', { name: lv(verb) });
       expect(
@@ -852,6 +862,336 @@ describe('DriverDetail — vehicles', () => {
     );
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('form', { name: 'AB-1234' })).toBeInTheDocument();
+  });
+});
+
+describe('DriverDetail — vehicle approval (#323)', () => {
+  const approvalPath = `/admin/vehicles/${VEHICLE_A}/approval`;
+  const rejection = entry(1, { decision: 'reject', reasonCode: 'reject_documents_missing' });
+  const approval = entry(2);
+  const byCarrier = { ...vehicle, licenceCard: carrierCard };
+
+  const car = (plate = 'AB-1234') => within(screen.getByRole('form', { name: plate }));
+  const carHeading = (status: string, plate = 'AB-1234') =>
+    screen.findByRole('heading', { level: 3, name: `Auto ${plate} apstiprinājums: ${status}` });
+  const decisionButtons = (plate = 'AB-1234') =>
+    car(plate)
+      .queryAllByRole('button', { name: new RegExp(`auto ${plate}$`) })
+      .map((b) => b.textContent);
+  /** Focus first, as `open` does, so the dialog captures its opener. */
+  const openFor = (name: string) => {
+    const button = screen.getByRole('button', { name });
+    button.focus();
+    fireEvent.click(button);
+    return { button, dialog: screen.getByRole('dialog', { name }) };
+  };
+  const chooseReason = (dialog: HTMLElement, code: string) =>
+    fireEvent.change(within(dialog).getByLabelText('Iemesls'), { target: { value: code } });
+  const approveCar = () => {
+    const opened = openFor('Apstiprināt auto AB-1234');
+    chooseReason(opened.dialog, 'approve_checks_passed');
+    fireEvent.click(within(opened.dialog).getByRole('button', { name: 'Apstiprināt' }));
+    return opened;
+  };
+  const change = (label: string, value: string) =>
+    fireEvent.change(car().getByLabelText(label), { target: { value } });
+  const saveCar = () => fireEvent.click(car().getByRole('button', { name: 'Saglabāt' }));
+  const patchBodies = () =>
+    calls().filter(([m]) => m === 'PATCH').map(([, , body]) => body);
+
+  // Texts are literal Latvian, not `lv(key)`: a wrong text under the right key must fail.
+  it('T70: a carrier-entered card with no decision waits for one, and both are offered (expected)', async () => {
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
+    ]);
+    await loaded();
+
+    expect(await carHeading('Gaida apstiprinājumu')).toBeInTheDocument();
+    expect(decisionButtons()).toEqual(['Apstiprināt auto AB-1234', 'Noraidīt auto AB-1234']);
+    expect(
+      car().getByText(
+        'Licences kartīti ievadīja pārvadātājs: auto piedāvā braucieniem tikai pēc apstiprināšanas. Ja kartīti mainīsiet, tā skaitīsies administratora ievadīta.',
+      ),
+    ).toBeInTheDocument();
+    expect(car().queryByRole('heading', { name: /vēsture/ })).toBeNull();
+    expect(car().queryByRole('list')).toBeNull();
+  });
+
+  it('T71: says when a decision does not affect rides, and when there is no card (edge)', async () => {
+    const byAdmin = {
+      ...vehicle,
+      licenceCard: { ...carrierCard, verifiedBy: 'admin_document_check' },
+      decisions: [approval],
+    };
+    const noCard = { ...vehicle, id: VEHICLE_B, plate: 'CD-5678', licenceCard: null };
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byAdmin, noCard] }) },
+    ]);
+    await loaded();
+
+    expect(
+      car().getByText(
+        'Licences kartīti neievadīja pārvadātājs: lēmums neietekmē braucienu piedāvāšanu.',
+      ),
+    ).toBeInTheDocument();
+    expect(decisionButtons()).toEqual(['Noraidīt auto AB-1234']);
+    expect(
+      car('CD-5678').getByText('Licences kartītes nav: auto braucieniem nepiedāvā.'),
+    ).toBeInTheDocument();
+  });
+
+  it('offers a rejected car only the approval (edge)', async () => {
+    routeFetch([
+      {
+        path: `/admin/drivers/${DRIVER_A}`,
+        body: detail({ vehicles: [{ ...byCarrier, decisions: [rejection] }] }),
+      },
+    ]);
+    await loaded();
+
+    expect(await carHeading('Noraidīts')).toBeInTheDocument();
+    expect(decisionButtons()).toEqual(['Apstiprināt auto AB-1234']);
+  });
+
+  it('T72: approving a car changes that car alone, focuses its status and tops its history (expected)', async () => {
+    const other = { ...byCarrier, id: VEHICLE_B, plate: 'CD-5678' };
+    routeFetch([
+      {
+        path: `/admin/drivers/${DRIVER_A}`,
+        body: detail({ vehicles: [{ ...byCarrier, decisions: [rejection] }, other] }),
+      },
+      {
+        method: 'PUT',
+        path: approvalPath,
+        body: { ...byCarrier, decisions: [approval, rejection] },
+      },
+    ]);
+    await loaded();
+
+    const { button } = approveCar();
+
+    const heading = await carHeading('Apstiprināts');
+    // The button that opened the dialog is no longer offered; focus must not
+    // fall to <body> or the page's top.
+    await vi.waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(button.isConnected).toBe(false);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    const puts = calls().filter(([m]) => m === 'PUT');
+    expect(puts).toHaveLength(1);
+    expect(puts[0]?.[1]).toMatch(new RegExp(`${approvalPath}$`));
+    expect(puts[0]?.[2]).toEqual({
+      decision: 'approve',
+      reasonCode: 'approve_checks_passed',
+      reasonText: null,
+    });
+    const history = car().getByRole('list', { name: 'Auto AB-1234 lēmumu vēsture' });
+    expect(
+      within(history)
+        .getAllByRole('listitem')
+        .map((item) => item.querySelector('strong')?.textContent),
+    ).toEqual(['Apstiprināts', 'Noraidīts']);
+    // The other car and the driver keep their own status.
+    expect(await carHeading('Gaida apstiprinājumu', 'CD-5678')).toBeInTheDocument();
+    expect(decisionButtons('CD-5678')).toEqual([
+      'Apstiprināt auto CD-5678',
+      'Noraidīt auto CD-5678',
+    ]);
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Apstiprinājums: Gaida apstiprinājumu' }),
+    ).toBeInTheDocument();
+    expect(driverGets()).toHaveLength(1);
+  });
+
+  it('T73: on decision_not_allowed alerts inside the dialog and shows the refetched car (failure)', async () => {
+    // Another admin approved the car while this page was open.
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
+      {
+        method: 'PUT',
+        path: approvalPath,
+        status: 409,
+        body: { message: 'decision_not_allowed', statusCode: 409 },
+      },
+      {
+        path: `/admin/drivers/${DRIVER_A}`,
+        body: detail({ vehicles: [{ ...byCarrier, decisions: [approval] }] }),
+      },
+    ]);
+    await loaded();
+
+    const { dialog } = approveCar();
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'Šo lēmumu vairs nevar pieņemt: statuss ir mainījies',
+    );
+    expect(await carHeading('Apstiprināts')).toBeInTheDocument();
+    expect(decisionButtons()).toEqual(['Noraidīt auto AB-1234']);
+    expect(dialog.isConnected).toBe(true);
+    expect(driverGets()).toHaveLength(2);
+  });
+
+  it('T74: a rejection’s required note does not say the driver reads it (edge)', async () => {
+    // Rejecting the driver says «šoferis to lasīs»; a car's rejection must not.
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
+    ]);
+    await loaded();
+
+    // Finds the dialog by its title, «Noraidīt auto AB-1234».
+    const { dialog } = openFor('Noraidīt auto AB-1234');
+    chooseReason(dialog, 'reject_other');
+
+    // The exact label: a string matcher does not match a longer one.
+    expect(within(dialog).getByLabelText('Piezīme (obligāta)')).toHaveAttribute(
+      'aria-required',
+      'true',
+    );
+  });
+
+  it('T75: links the car to a carrier, then unlinks it with null (expected)', async () => {
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail() },
+      { path: '/admin/carriers', body: [carrier] },
+      {
+        method: 'PATCH',
+        path: `/admin/vehicles/${VEHICLE_A}`,
+        body: { ...vehicle, carrierId: CARRIER_A },
+      },
+      { method: 'PATCH', path: `/admin/vehicles/${VEHICLE_A}`, body: vehicle },
+    ]);
+    await loaded();
+    const select = car().getByLabelText('Pārvadātājs');
+    expect(
+      within(select).getAllByRole('option').map((option) => option.textContent),
+    ).toEqual(['Nav piesaistīts', 'SIA Testa Taksi (40000000001)']);
+
+    change('Pārvadātājs', CARRIER_A);
+    saveCar();
+    await car().findByText('Saglabāts');
+    expect(patchBodies()).toEqual([{ carrierId: CARRIER_A }]);
+
+    change('Pārvadātājs', '');
+    saveCar();
+    await vi.waitFor(() => expect(patchBodies()).toHaveLength(2));
+    expect(lastBody('PATCH')).toEqual({ carrierId: null });
+  });
+
+  it('T76: sets the licence card, then clears it with null (expected)', async () => {
+    const card = { number: 'LK-002', expiresOn: '2028-06-30', documentRef: 'DOC-2' };
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail() },
+      {
+        method: 'PATCH',
+        path: `/admin/vehicles/${VEHICLE_A}`,
+        body: { ...vehicle, licenceCard: { ...card, verifiedBy: 'admin_document_check' } },
+      },
+      { method: 'PATCH', path: `/admin/vehicles/${VEHICLE_A}`, body: vehicle },
+    ]);
+    await loaded();
+
+    change('Licences kartītes numurs', card.number);
+    change('Licences kartīte derīga līdz', card.expiresOn);
+    change('Licences kartītes dokumenta atsauce', card.documentRef);
+    saveCar();
+    await car().findByText('Saglabāts');
+    expect(patchBodies()).toEqual([{ licenceCard: card }]);
+
+    change('Licences kartītes numurs', '');
+    change('Licences kartīte derīga līdz', '');
+    change('Licences kartītes dokumenta atsauce', '');
+    saveCar();
+    await vi.waitFor(() => expect(patchBodies()).toHaveLength(2));
+    expect(lastBody('PATCH')).toEqual({ licenceCard: null });
+  });
+
+  it('sends the whole licence card when one part of it changes (edge)', async () => {
+    const renewed = { number: 'LK-001', expiresOn: '2028-06-30', documentRef: 'DOC-1' };
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
+      {
+        method: 'PATCH',
+        path: `/admin/vehicles/${VEHICLE_A}`,
+        body: { ...vehicle, licenceCard: { ...renewed, verifiedBy: 'admin_document_check' } },
+      },
+    ]);
+    await loaded();
+
+    change('Licences kartīte derīga līdz', '2028-06-30');
+    saveCar();
+
+    await car().findByText('Saglabāts');
+    // No `verifiedBy`: the api stamps it.
+    expect(lastBody('PATCH')).toEqual({ licenceCard: renewed });
+  });
+
+  it('T77: a category save does not send the carrier’s licence card (edge)', async () => {
+    // Sent, the api would stamp the carrier's card as checked by an admin.
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
+      {
+        method: 'PATCH',
+        path: `/admin/vehicles/${VEHICLE_A}`,
+        body: { ...byCarrier, category: 'limo' },
+      },
+    ]);
+    await loaded();
+
+    change('Kategorija', 'limo');
+    saveCar();
+
+    await car().findByText('Saglabāts');
+    expect(lastBody('PATCH')).toEqual({ category: 'limo' });
+  });
+
+  it('T78: refuses a card with only its number, without calling the api (failure)', async () => {
+    routeFetch([{ path: `/admin/drivers/${DRIVER_A}`, body: detail() }]);
+    await loaded();
+
+    change('Licences kartītes numurs', 'LK-002');
+    saveCar();
+
+    expect(await car().findByRole('alert')).toHaveTextContent('Pārbaudiet ievadītos datus');
+    expect(patchBodies()).toHaveLength(0);
+  });
+
+  it('refuses a stored card with its number emptied, without calling the api (failure)', async () => {
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
+    ]);
+    await loaded();
+
+    change('Licences kartītes numurs', '');
+    saveCar();
+
+    expect(await car().findByRole('alert')).toHaveTextContent('Pārbaudiet ievadītos datus');
+    expect(patchBodies()).toHaveLength(0);
+  });
+
+  it('T79: a carriers list that fails offline is an error with a retry, not an empty list (failure)', async () => {
+    // Shown as empty, this linked car would read «Nav piesaistīts».
+    const body = detail({ vehicles: [{ ...vehicle, carrierId: CARRIER_A }] });
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body },
+      { path: '/admin/carriers', offline: true },
+      { path: `/admin/drivers/${DRIVER_A}`, body },
+      { path: '/admin/carriers', body: [carrier] },
+    ]);
+    render(<DriverDetail id={DRIVER_A} backHref="/admin/drivers?approval=pending" />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Nav interneta savienojuma. Mēģiniet vēlreiz.',
+    );
+    expect(screen.queryByRole('form', { name: 'AB-1234' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mēģināt vēlreiz' }));
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Jānis Ozols' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(car().getByLabelText('Pārvadātājs')).toHaveDisplayValue(
+      'SIA Testa Taksi (40000000001)',
+    );
   });
 });
 
