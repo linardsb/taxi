@@ -1,5 +1,5 @@
-# Which document each factory stage follows. land_gate is left unset on purpose: every merge
-# waits for Linards's answer.
+# Which document each factory stage follows. land_gate is shadow on purpose: every merge
+# waits for Linards's answer, and the gate only records what land.md would have done.
 settings:
   triage_policy: .archon/factory/policy/direction.md
   product_policy: .archon/factory/policy/direction.md
@@ -7,7 +7,8 @@ settings:
   build_policy: .archon/factory/policy/engineering.md
   review_policy: .archon/factory/policy/engineering.md
   test_policy: .archon/factory/policy/engineering.md
-  land_policy: .archon/factory/policy/engineering.md
+  land_policy: .archon/factory/policy/land.md
+  land_gate: shadow
   discoveries_policy: .archon/factory/policy/engineering.md
   host_policy: .archon/factory/policy/host.md
   # Added to an ordered issue while its item is in work; the label must exist in the repo.
