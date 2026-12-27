@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer, Reflector } from '@nestjs/core';
 import {
+  approvalDecisions,
   carrierUsers,
   drivers,
   rideOffers,
@@ -26,9 +27,10 @@ import {
   type CarrierDriver,
   type CarrierLicenceList,
   type CarrierTripPage,
+  type CarrierVehicle,
   type UserRole,
 } from '@taxi/shared';
-import { eq, inArray, sql, type SQL } from 'drizzle-orm';
+import { asc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import {
@@ -198,6 +200,56 @@ const licencesOf = async (
       .set('authorization', auth)
       .expect(200)
   ).body as CarrierLicenceList;
+
+/** A valid `POST /carrier/vehicles` body for a car of `driverId`. */
+const carBody = (driverId: string, plate = plateOf('C')) => ({
+  driverId,
+  plate,
+  make: 'Skoda',
+  model: 'Octavia',
+  year: 2019,
+  passengerSeats: 4,
+  hasChildSeat: false,
+  licenceCard: {
+    number: `LK-${plate}`,
+    expiresOn: '2099-12-31',
+    documentRef: 'scan-card.pdf',
+  },
+});
+
+const postCar = (
+  http: ReturnType<typeof request>,
+  auth: string,
+  body: object,
+) => http.post('/carrier/vehicles').set('authorization', auth).send(body);
+
+/** `POST /carrier/vehicles` as `auth`, expecting 201; the raw answer. */
+const addCar = async (
+  http: ReturnType<typeof request>,
+  auth: string,
+  body: object,
+): Promise<CarrierVehicle> =>
+  (await postCar(http, auth, body).expect(201)).body as CarrierVehicle;
+
+/** The raw `GET /carrier/vehicles` body, never a schema parse: zod would strip a leaked key. */
+const carsOf = async (
+  http: ReturnType<typeof request>,
+  auth: string,
+  query = '',
+): Promise<CarrierVehicle[]> =>
+  (
+    await http
+      .get(`/carrier/vehicles${query}`)
+      .set('authorization', auth)
+      .expect(200)
+  ).body as CarrierVehicle[];
+
+/** Every `vehicles` row with `plate`, in any case, retired ones included. */
+const carRowsOf = (db: Db, plate: string) =>
+  db
+    .select()
+    .from(vehicles)
+    .where(eq(sql`upper(${vehicles.plate})`, plate.toUpperCase()));
 
 type Route = {
   key: string;
@@ -459,7 +511,117 @@ const CASES: Record<string, (c: ProbeCtx) => Promise<void>> = {
       number: `LK-${aPlate}`,
       expiresOn: '2099-12-31',
       state: 'valid',
+      status: 'checked',
     });
+  },
+
+  // T83a: B's driver is not found, and no car is stored. T83b: B's id, a
+  // category and a provenance in the body are stripped; A's carrier and the
+  // carrier's attestation are what is written.
+  'POST /carrier/vehicles': async ({ http, authA, authB, a, b, db }) => {
+    const bDriver = await addDriver(http, authB, p(64));
+    const aDriver = await addDriver(http, authA, p(65));
+
+    const foreign = carBody(bDriver.userId);
+    const refused = await postCar(http, authA, foreign).expect(404);
+    expect(messageOf(refused)).toBe('driver_not_found');
+    expect(await carRowsOf(db, foreign.plate)).toEqual([]);
+
+    const sent = carBody(aDriver.userId);
+    const added = await addCar(http, authA, {
+      ...sent,
+      carrierId: b.id,
+      category: 'limo',
+      licenceCard: { ...sent.licenceCard, verifiedBy: 'admin_document_check' },
+    });
+    expect(added).toEqual({
+      vehicleId: added.vehicleId,
+      plate: sent.plate,
+      make: 'Skoda',
+      model: 'Octavia',
+      year: 2019,
+      driverName: 'Jānis Bērziņš',
+      status: 'pending',
+      reason: null,
+    });
+
+    const rows = await carRowsOf(db, sent.plate);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      id: added.vehicleId,
+      driverId: aDriver.userId,
+      carrierId: a.id,
+      category: 'standard',
+      licenceCardNumber: sent.licenceCard.number,
+      licenceCardExpiresOn: sent.licenceCard.expiresOn,
+      licenceCardDocumentRef: sent.licenceCard.documentRef,
+      licenceCardVerifiedBy: 'carrier_attestation',
+    });
+  },
+
+  // T84: B's id in the query is ignored; only A's cars in service are listed,
+  // and a driver of B on a car of A is not named.
+  'GET /carrier/vehicles': async ({ http, authA, authB, a, b, db }) => {
+    const aDriver = await addDriver(http, authA, p(66));
+    const bDriver = await addDriver(http, authB, p(67));
+    const card = '2099-12-31';
+    const own = plateOf('VA');
+    const ofA = await insertCar(db, {
+      driverId: aDriver.userId,
+      carrierId: a.id,
+      plate: own,
+      card,
+    });
+    const withBDriver = await insertCar(db, {
+      driverId: bDriver.userId,
+      carrierId: a.id,
+      plate: plateOf('VX'),
+      card,
+    });
+    const retired = await insertCar(db, {
+      driverId: aDriver.userId,
+      carrierId: a.id,
+      plate: plateOf('VR'),
+      card,
+      retiredAt: new Date(),
+    });
+    const ofB = await insertCar(db, {
+      driverId: bDriver.userId,
+      carrierId: b.id,
+      plate: plateOf('VB'),
+      card,
+    });
+
+    const list = await carsOf(http, authA, `?carrierId=${b.id}`);
+
+    const ids = list.map((v) => v.vehicleId);
+    expect(ids).toEqual(expect.arrayContaining([ofA, withBDriver]));
+    expect(ids).not.toContain(retired);
+    expect(ids).not.toContain(ofB);
+    const rows = await db
+      .select({
+        id: vehicles.id,
+        carrierId: vehicles.carrierId,
+        retiredAt: vehicles.retiredAt,
+      })
+      .from(vehicles)
+      .where(inArray(vehicles.id, ids));
+    for (const row of rows)
+      expect(row).toEqual({ id: row.id, carrierId: a.id, retiredAt: null });
+
+    expect(list.find((v) => v.vehicleId === ofA)).toEqual({
+      vehicleId: ofA,
+      plate: own,
+      make: 'Skoda',
+      model: 'Octavia',
+      year: 2019,
+      driverName: 'Jānis Bērziņš',
+      status: 'checked',
+      reason: null,
+    });
+    expect(
+      list.find((v) => v.vehicleId === withBDriver)?.driverName,
+    ).toBeNull();
   },
 };
 
@@ -1104,6 +1266,275 @@ describe('carrier portal (#323, integration)', () => {
         ],
       );
       expect(body.vehicles[0]!.number).toBeNull();
+    });
+  });
+
+  describe('carrier vehicles', () => {
+    /** A carrier of its own with a login, so no other test's cars are listed. */
+    const carrierWithLogin = async (legalName: string, n: number) => {
+      const carrier = await createCarrier(legalName);
+      const login = await provisionCarrierLogin(ctx.db, {
+        phone: p(n),
+        registerNumber: carrier.registerNumber,
+      });
+      if (login.outcome !== 'created') throw new Error(login.outcome);
+      return { id: carrier.id, auth: await bearer(login.userId, 'carrier') };
+    };
+
+    const APPROVE = {
+      decision: 'approve',
+      reasonCode: 'approve_checks_passed',
+    };
+    const REJECT = {
+      decision: 'reject',
+      reasonCode: 'reject_requirements_not_met',
+    };
+    const decide = (
+      kind: 'carriers' | 'drivers' | 'vehicles',
+      id: string,
+      body: object,
+      auth = adminAuth,
+    ) =>
+      http
+        .put(`/admin/${kind}/${id}/approval`)
+        .set('authorization', auth)
+        .send(body);
+
+    const carDecisionsOf = (carId: string) =>
+      ctx.db
+        .select()
+        .from(approvalDecisions)
+        .where(eq(approvalDecisions.vehicleId, carId))
+        .orderBy(asc(approvalDecisions.seq));
+
+    it('T85: refuses a plate in service in any case, its own or another carrier’s, with 409 plate_taken and leaves that car alone (failure)', async () => {
+      const holder = await addDriver(http, authA, p(68));
+      const sender = await addDriver(http, authA, p(69));
+      const bDriver = await addDriver(http, authB, p(70));
+      const ownCar = await addCar(http, authA, carBody(holder.userId));
+      await decide('vehicles', ownCar.vehicleId, APPROVE).expect(200);
+      const bCar = await addCar(http, authB, carBody(bDriver.userId));
+
+      for (const held of [ownCar, bCar]) {
+        const before = await carRowsOf(ctx.db, held.plate);
+        const decisions = await carDecisionsOf(held.vehicleId);
+        expect(before).toHaveLength(1);
+        expect(decisions).toHaveLength(held === ownCar ? 1 : 0);
+
+        // Another driver and another card, so an overwrite would show.
+        const sent = carBody(sender.userId, held.plate.toLowerCase());
+        expect(sent.plate).not.toBe(held.plate);
+        const res = await postCar(http, authA, {
+          ...sent,
+          licenceCard: { ...sent.licenceCard, number: 'LK-OTHER' },
+        });
+
+        expect([res.status, messageOf(res)]).toEqual([409, 'plate_taken']);
+        expect(await carRowsOf(ctx.db, held.plate)).toEqual(before);
+        expect(await carDecisionsOf(held.vehicleId)).toEqual(decisions);
+      }
+      expect(
+        await ctx.db
+          .select()
+          .from(vehicles)
+          .where(eq(vehicles.driverId, sender.userId)),
+      ).toEqual([]);
+    });
+
+    describe('where a car stands', () => {
+      let auth: string;
+      let driverId: string;
+      let carrierId: string;
+      /** T86a's cars, every card in date. */
+      let cars: { id: string; name: string }[];
+
+      const stored = (card?: string) =>
+        insertCar(ctx.db, { driverId, carrierId, plate: plateOf('S'), card });
+      const added = async () =>
+        (await addCar(http, auth, carBody(driverId))).vehicleId;
+
+      beforeAll(async () => {
+        const own = await carrierWithLogin('SIA Pārvadātājs Statusi', 71);
+        auth = own.auth;
+        carrierId = own.id;
+        driverId = (await addDriver(http, auth, p(72))).userId;
+
+        const inDate = '2099-12-31';
+        cars = [
+          { name: 'card by carrier, undecided', id: await added() },
+          { name: 'card by admin, undecided', id: await stored(inDate) },
+          // The carrier's card: an admin's would count without the approval.
+          { name: 'approved', id: await added() },
+          // An admin's card: it would count without the rejection.
+          { name: 'rejected', id: await stored(inDate) },
+          { name: 'no card, undecided', id: await stored() },
+          { name: 'no card, approved', id: await stored() },
+          { name: 'no card, rejected', id: await stored() },
+        ];
+        for (const { id, name } of cars) {
+          if (name.endsWith('approved'))
+            await decide('vehicles', id, APPROVE).expect(200);
+          if (name.endsWith('rejected'))
+            await decide('vehicles', id, REJECT).expect(200);
+        }
+      });
+
+      it('T86a: tells the carrier where each car stands (expected)', async () => {
+        const byId = new Map(
+          (await carsOf(http, auth)).map((v) => [v.vehicleId, v.status]),
+        );
+
+        expect(cars.map((c) => [c.name, byId.get(c.id)])).toEqual([
+          ['card by carrier, undecided', 'pending'],
+          ['card by admin, undecided', 'checked'],
+          ['approved', 'approved'],
+          ['rejected', 'rejected'],
+          ['no card, undecided', 'no_card'],
+          ['no card, approved', 'no_card'],
+          ['no card, rejected', 'rejected'],
+        ]);
+      });
+
+      it('T86b: tells the reason of a rejection, its note only beside reject_other, and never the admin (edge)', async () => {
+        const adminName = 'Zigfrīda Administratore';
+        const admin = await insertUser(ctx.db, { phone: p(73), role: 'admin' });
+        await ctx.db
+          .update(users)
+          .set({ displayName: adminName })
+          .where(eq(users.id, admin.id));
+        const namedAuth = await bearer(admin.id, 'admin');
+        const hidden = 'Iekšēja piezīme 323-T86b';
+        const shown = 'Bojāts numurs';
+        const named = await added();
+        const other = await added();
+
+        await decide(
+          'vehicles',
+          named,
+          { ...REJECT, reasonText: hidden },
+          namedAuth,
+        ).expect(200);
+        await decide(
+          'vehicles',
+          other,
+          {
+            decision: 'reject',
+            reasonCode: 'reject_other',
+            reasonText: shown,
+          },
+          namedAuth,
+        ).expect(200);
+        // The note and the admin are on record, so their absence below is the
+        // route's doing.
+        expect(await carDecisionsOf(named)).toMatchObject([
+          { actorId: admin.id, reasonText: hidden },
+        ]);
+
+        const res = await http
+          .get('/carrier/vehicles')
+          .set('authorization', auth)
+          .expect(200);
+
+        const reasonOf = (id: string) =>
+          (res.body as CarrierVehicle[]).find((v) => v.vehicleId === id)
+            ?.reason;
+        expect(reasonOf(named)).toEqual({
+          code: 'reject_requirements_not_met',
+          text: null,
+        });
+        expect(reasonOf(other)).toEqual({ code: 'reject_other', text: shown });
+        expect(res.text).not.toContain(adminName);
+        expect(res.text).not.toContain(hidden);
+      });
+
+      it('T86c: the licence list says the same, and a card in date is valid only on a car that counts (edge)', async () => {
+        const expired = await stored('2001-01-01');
+        await decide('vehicles', expired, REJECT).expect(200);
+
+        const byId = new Map(
+          (await licencesOf(http, auth)).vehicles.map((v) => [v.vehicleId, v]),
+        );
+
+        expect(
+          [...cars, { id: expired, name: 'rejected, card expired' }].map(
+            (c) => [c.name, byId.get(c.id)?.status, byId.get(c.id)?.state],
+          ),
+        ).toEqual([
+          ['card by carrier, undecided', 'pending', 'unapproved'],
+          ['card by admin, undecided', 'checked', 'valid'],
+          ['approved', 'approved', 'valid'],
+          ['rejected', 'rejected', 'unapproved'],
+          ['no card, undecided', 'no_card', 'none'],
+          ['no card, approved', 'no_card', 'none'],
+          ['no card, rejected', 'rejected', 'none'],
+          ['rejected, card expired', 'rejected', 'expired'],
+        ]);
+      });
+    });
+
+    it('T87: a driver whose only car the carrier added is approved only once that car is (failure → expected)', async () => {
+      const own = await carrierWithLogin('SIA Pārvadātājs Aktīvs', 74);
+      await decide('carriers', own.id, APPROVE).expect(200);
+      const driver = await addDriver(http, own.auth, p(75));
+      await http
+        .patch(`/admin/drivers/${driver.userId}`)
+        .set('authorization', adminAuth)
+        .send({
+          licence: {
+            registerNumber: driver.registerNumber,
+            personCode: '010190-12345',
+            documentRef: 'scan-driver.pdf',
+          },
+        })
+        .expect(200);
+      const car = await addCar(http, own.auth, carBody(driver.userId));
+
+      const refused = await decide('drivers', driver.userId, APPROVE);
+      expect([refused.status, messageOf(refused)]).toEqual([
+        409,
+        'no_licensed_vehicle',
+      ]);
+      await decide('vehicles', car.vehicleId, APPROVE).expect(200);
+      await decide('drivers', driver.userId, APPROVE).expect(200);
+
+      expect(
+        (await carsOf(http, own.auth)).map((v) => [v.vehicleId, v.status]),
+      ).toEqual([[car.vehicleId, 'approved']]);
+    });
+
+    describe('a body it refuses', () => {
+      let driverId: string;
+
+      beforeAll(async () => {
+        driverId = (await addDriver(http, authA, p(76))).userId;
+      });
+
+      type Body = ReturnType<typeof carBody>;
+      const cardWith =
+        (over: Partial<Body['licenceCard']>) =>
+        (body: Body): object => ({
+          ...body,
+          licenceCard: { ...body.licenceCard, ...over },
+        });
+
+      it.each<[string, (body: Body) => object]>([
+        ['no driverId', ({ driverId: _omit, ...rest }) => rest],
+        ['no licenceCard', ({ licenceCard: _omit, ...rest }) => rest],
+        ['a blank card number', cardWith({ number: '   ' })],
+        [
+          'a card expiry that does not exist',
+          cardWith({ expiresOn: '2027-02-30' }),
+        ],
+      ])(
+        'T88: refuses a body with %s with 400 and stores no car (failure)',
+        async (_case, broken) => {
+          const valid = carBody(driverId);
+
+          await postCar(http, authA, broken(valid)).expect(400);
+
+          expect(await carRowsOf(ctx.db, valid.plate)).toEqual([]);
+        },
+      );
     });
   });
 });

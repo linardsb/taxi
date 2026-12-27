@@ -1047,7 +1047,10 @@ describe('admin drivers (#20, integration)', () => {
         .where(eq(approvalDecisions.vehicleId, carId))
         .orderBy(asc(approvalDecisions.seq));
 
-    /** No route writes a carrier's card on a car yet, so SQL marks it. */
+    /**
+     * `POST /carrier/vehicles` writes a carrier's card on a new car only; these
+     * drivers already have their car, so SQL marks it.
+     */
     const markCarrierEntered = async (carId: string) => {
       const marked = await ctx.db
         .update(vehicles)
@@ -1386,6 +1389,88 @@ describe('admin drivers (#20, integration)', () => {
       } finally {
         for (const s of spies) s.mockRestore();
       }
+    });
+
+    it('T89 (#323): refuses a card filled in for a plate the driver has since changed with 409 plate_changed and saves nothing; with the new plate it is stored (failure → expected)', async () => {
+      const d = await pendingDriver(69);
+      const card = licence(rigaToday());
+      await patchCar(d.car.id, { licenceCard: card });
+      const newPlate = nextPlate();
+      const changed = await http
+        .patch(`/drivers/me/vehicles/${d.car.id}`)
+        .set('authorization', d.auth)
+        .send({ plate: newPlate })
+        .expect(200);
+      expect(vehicleSchema.parse(changed.body)).toMatchObject({
+        plate: newPlate,
+        licenceCard: null,
+      });
+
+      const save = (expectedPlate: string) =>
+        http
+          .patch(`/admin/vehicles/${d.car.id}`)
+          .set('authorization', adminAuth)
+          .send({ category: 'limo', licenceCard: { ...card, expectedPlate } });
+      const carRow = async () =>
+        (
+          await ctx.db
+            .select({
+              plate: vehicles.plate,
+              category: vehicles.category,
+              cardNumber: vehicles.licenceCardNumber,
+              cardVerifiedBy: vehicles.licenceCardVerifiedBy,
+            })
+            .from(vehicles)
+            .where(eq(vehicles.id, d.car.id))
+        )[0];
+
+      const refused = await save(d.car.plate);
+      expect([refused.status, messageOf(refused)]).toEqual([
+        409,
+        'plate_changed',
+      ]);
+      expect(await carRow()).toEqual({
+        plate: newPlate,
+        category: 'standard',
+        cardNumber: null,
+        cardVerifiedBy: null,
+      });
+
+      await save(newPlate).expect(200);
+      expect(await carRow()).toEqual({
+        plate: newPlate,
+        category: 'limo',
+        cardNumber: card.number,
+        cardVerifiedBy: 'admin_document_check',
+      });
+    });
+
+    it('T90 (#323): saves a new plate and its card at once when expectedPlate is the old plate in any case; an unknown car is still a 404 (expected → failure)', async () => {
+      const d = await pendingDriver(70);
+      const card = licence(rigaToday());
+      const newPlate = nextPlate();
+      const expectedPlate = d.car.plate.toLowerCase();
+      expect(expectedPlate).not.toBe(d.car.plate);
+
+      const saved = await patchCar(d.car.id, {
+        plate: newPlate,
+        licenceCard: { ...card, expectedPlate },
+      });
+      // The raw body: a parse would strip an `expectedPlate` that came back.
+      expect(saved.body).toMatchObject({ id: d.car.id, plate: newPlate });
+      expect((saved.body as { licenceCard: unknown }).licenceCard).toEqual({
+        ...card,
+        verifiedBy: 'admin_document_check',
+      });
+
+      const unknown = await http
+        .patch(`/admin/vehicles/${UNKNOWN_ID}`)
+        .set('authorization', adminAuth)
+        .send({ licenceCard: { ...card, expectedPlate } });
+      expect([unknown.status, messageOf(unknown)]).toEqual([
+        404,
+        'vehicle_not_found',
+      ]);
     });
   });
 });
