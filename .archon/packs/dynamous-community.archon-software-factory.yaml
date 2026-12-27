@@ -2,7 +2,7 @@
 # waits for Linards's answer, and the gate only records what land.md would have done.
 settings:
   triage_policy: .archon/factory/policy/direction.md
-  product_policy: .archon/factory/policy/direction.md
+  product_policy: .archon/factory/policy/product.md
   plan_policy: .archon/factory/policy/engineering.md
   build_policy: .archon/factory/policy/engineering.md
   review_policy: .archon/factory/policy/engineering.md
