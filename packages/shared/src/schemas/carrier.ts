@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   CARRIER_STATUSES,
   DRIVER_APPROVAL_STATUSES,
+  LICENCE_STATES,
   VAT_STATUSES,
 } from '../enums';
 import { driverApprovalNoticeSchema } from './driver';
@@ -14,8 +15,8 @@ import { displayNameSchema, phoneSchema } from './user';
 
 // The licensed carrier a trip is provided by (#319, architecture K3). Every
 // route that serves or accepts these is `@Roles('admin')` only, except the
-// carrier portal's (#323), which serves a carrier its own: `GET /carrier/me`
-// and its drivers below.
+// carrier portal's (#323), which serves a carrier its own: `GET /carrier/me`,
+// its drivers and its licences (`GET /carrier/licences`) below.
 
 /** A carrier, as the admin reads it. The payout account reference is not on the wire. */
 export const carrierSchema = z.object({
@@ -73,3 +74,26 @@ export const carrierDriverSchema = z.object({
   notice: driverApprovalNoticeSchema.nullable(),
 });
 export type CarrierDriver = z.infer<typeof carrierDriverSchema>;
+
+/** One licence on the carrier's expiry list, with its state today. */
+const licenceExpiryRowSchema = z.object({
+  number: z.string().nullable(),
+  expiresOn: z.string().nullable(),
+  state: z.enum(LICENCE_STATES),
+});
+
+/**
+ * `GET /carrier/licences` (#323): the carrier's own ATD licence and the
+ * licence card of each car linked to it, most urgent first (no card, then the
+ * earliest expiry).
+ */
+export const carrierLicenceListSchema = z.object({
+  carrier: licenceExpiryRowSchema,
+  vehicles: z.array(
+    licenceExpiryRowSchema.extend({
+      vehicleId: z.string().uuid(),
+      plate: z.string(),
+    }),
+  ),
+});
+export type CarrierLicenceList = z.infer<typeof carrierLicenceListSchema>;

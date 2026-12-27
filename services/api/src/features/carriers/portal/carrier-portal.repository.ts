@@ -1,29 +1,43 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { carriers, carrierUsers, drivers, users, type Db } from '@taxi/db';
+import {
+  carriers,
+  carrierUsers,
+  drivers,
+  users,
+  vehicles,
+  type Db,
+} from '@taxi/db';
 import {
   readDisplayName,
   type Carrier,
   type CarrierDriver,
   type CarrierDriverCreate,
+  type CarrierLicenceList,
+  type LicenceState,
   type UserRole,
 } from '@taxi/shared';
-import { desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql, type SQLWrapper } from 'drizzle-orm';
+import { licenceInForce } from '../../../common/business-day';
 import { DRIZZLE } from '../../../common/db/db.module';
 import { driverApprovalNotice } from '../../approval-decisions';
 import { carrierLicence, toCarrier } from '../carriers.repository';
 import type { CarrierScope } from './carrier-scope';
 
 /**
- * The caller's ceiling, not a page, as `AdminDriversRepository`'s. `expected`:
- * a pilot carrier has a handful of drivers; no cursor, so a list over 500
- * loses its oldest rows.
+ * The caller's ceiling for the driver and car lists, not a page, as
+ * `AdminDriversRepository`'s. `expected`: a pilot carrier has a handful of
+ * drivers and cars; no cursor, so a list over 500 loses its last rows.
  */
-const DRIVER_LIST_LIMIT = 500;
+const LIST_LIMIT = 500;
+
+/** What the carrier is told of one expiry today, by `licenceInForce` only. */
+const licenceState = (expiresOn: SQLWrapper) =>
+  sql<LicenceState>`case when ${expiresOn} is null then 'none' when ${licenceInForce(expiresOn)} then 'valid' else 'expired' end`;
 
 /**
  * The carrier portal's reads and its one write, adding a driver (#323, K4).
  * Every method but `carrierIdFor` takes a `CarrierScope` first and uses it:
- * a carrier's drivers and cars (cars are piece 4a of #323) are read here, and
+ * a carrier's drivers and its licences are read here, and
  * a driver is added here, never by an id from the request. Its trips are read
  * through `TripsRepository` (`features/trips`), the one read of past trips.
  * `carrierIdFor` is the scope guard's lookup and nothing else's.
@@ -116,7 +130,7 @@ export class CarrierPortalRepository {
       .innerJoin(users, eq(users.id, drivers.userId))
       .where(eq(drivers.carrierId, scope.carrierId))
       .orderBy(desc(users.createdAt))
-      .limit(DRIVER_LIST_LIMIT);
+      .limit(LIST_LIMIT);
     return Promise.all(
       rows.map(async (r) => ({
         ...r,
@@ -124,6 +138,45 @@ export class CarrierPortalRepository {
         notice: await driverApprovalNotice(this.db, r.userId, r.approvalStatus),
       })),
     );
+  }
+
+  /**
+   * The carrier's ATD licence and the licence card of each car an admin has
+   * linked to it (`vehicles.carrier_id`, in service), no card first, then the
+   * earliest expiry. A car of one of its drivers that is not linked to it is
+   * not listed.
+   */
+  async licences(scope: CarrierScope): Promise<CarrierLicenceList> {
+    const [carrier] = await this.db
+      .select({
+        number: carriers.licenceNumber,
+        expiresOn: carriers.licenceExpiresOn,
+        state: licenceState(carriers.licenceExpiresOn),
+      })
+      .from(carriers)
+      .where(eq(carriers.id, scope.carrierId))
+      .limit(1);
+    const cars = await this.db
+      .select({
+        vehicleId: vehicles.id,
+        plate: vehicles.plate,
+        number: vehicles.licenceCardNumber,
+        expiresOn: vehicles.licenceCardExpiresOn,
+        state: licenceState(vehicles.licenceCardExpiresOn),
+      })
+      .from(vehicles)
+      .where(
+        and(
+          eq(vehicles.carrierId, scope.carrierId),
+          isNull(vehicles.retiredAt),
+        ),
+      )
+      .orderBy(
+        sql`${vehicles.licenceCardExpiresOn} asc nulls first`,
+        asc(vehicles.plate),
+      )
+      .limit(LIST_LIMIT);
+    return { carrier: carrier!, vehicles: cars };
   }
 }
 

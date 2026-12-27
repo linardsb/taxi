@@ -9,26 +9,14 @@ import {
 } from '@taxi/shared';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
-import {
-  APPROVAL_LABEL,
-  alertStyle,
-  statusStyle,
-} from '@/features/admin-drivers';
-import {
-  AdminApiError,
-  AdminAuthExpiredError,
-  adminFetch,
-} from '@/features/admin-shell';
+import { APPROVAL_LABEL, statusStyle } from '@/features/admin-drivers';
 import { AddDriverForm } from './add-driver-form';
+import { LoadFailure, useCarrierLoad } from './carrier-load';
 import { buttonStyle } from './styles';
 
 const t = (key: MessageKey) => formatMessage('lv', key);
 
 const driverListSchema = z.array(carrierDriverSchema);
-
-type Result =
-  | { nonce: number; drivers: CarrierDriver[] }
-  | { nonce: number; error: MessageKey };
 
 const cellStyle: React.CSSProperties = {
   padding: 'var(--spacing-sm)',
@@ -48,16 +36,13 @@ function reasonOf({ notice }: CarrierDriver): string {
 
 /**
  * The carrier's drivers (#323): `GET /carrier/drivers` with each one's status
- * and the admin's reason, and the Add driver form. State is written only in
- * the promise callback, as in `CarrierHome`, so loading is derived. After a
- * save, focus goes to the heading above the refreshed list; after a cancel,
+ * and the admin's reason, and the Add driver form, loaded through
+ * `useCarrierLoad`. After a save, focus goes to the heading above the refreshed list; after a cancel,
  * back to [Add driver].
  */
 export function CarrierDrivers({
   onSignOut,
 }: Readonly<{ onSignOut: () => void }>) {
-  const [nonce, setNonce] = useState(0);
-  const [result, setResult] = useState<Result | null>(null);
   const [adding, setAdding] = useState(false);
   const [saved, setSaved] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -66,32 +51,18 @@ export function CarrierDrivers({
   // place is rendered again and [Add driver] exists to take focus.
   const focusAfterClose = useRef<'heading' | 'add' | null>(null);
 
-  useEffect(() => {
-    let live = true;
-    adminFetch('/carrier/drivers', driverListSchema).then(
-      (drivers) => {
-        if (live) setResult({ nonce, drivers });
-      },
-      (error: unknown) => {
-        if (!live) return;
-        if (error instanceof AdminAuthExpiredError) {
-          onSignOut();
-          return;
-        }
-        const offline =
-          error instanceof AdminApiError && error.code === 'offline';
-        setResult({
-          nonce,
-          error: offline
-            ? 'admin.error.offline'
-            : 'carrier.drivers.load_failed',
-        });
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [nonce, onSignOut]);
+  const {
+    data: drivers,
+    error,
+    pending,
+    reload,
+  } = useCarrierLoad(
+    '/carrier/drivers',
+    driverListSchema,
+    'carrier.drivers.load_failed',
+    onSignOut,
+    heading,
+  );
 
   useEffect(() => {
     if (adding || focusAfterClose.current === null) return;
@@ -104,8 +75,6 @@ export function CarrierDrivers({
     focusAfterClose.current = after;
     setAdding(false);
   };
-
-  const current = result?.nonce === nonce ? result : null;
 
   return (
     <section style={{ display: 'grid', gap: 'var(--spacing-md)' }}>
@@ -126,7 +95,7 @@ export function CarrierDrivers({
         <AddDriverForm
           onSaved={() => {
             setSaved(true);
-            setNonce((n) => n + 1);
+            reload();
             close('heading');
           }}
           onCancel={() => close('add')}
@@ -148,83 +117,58 @@ export function CarrierDrivers({
         </div>
       )}
 
-      {current === null && (
+      {pending && (
         <p role="status" style={statusStyle}>
           {t('console.loading')}
         </p>
       )}
 
-      {current !== null && 'error' in current && (
-        <div
-          style={{
-            display: 'flex',
-            gap: 'var(--spacing-md)',
-            alignItems: 'center',
-          }}
-        >
-          <p role="alert" style={alertStyle}>
-            {t(current.error)}
-          </p>
-          <button
-            type="button"
-            onClick={() => setNonce((n) => n + 1)}
-            style={buttonStyle}
-          >
-            {t('admin.action.retry')}
-          </button>
-        </div>
+      <LoadFailure error={error} pending={pending} onRetry={reload} />
+
+      {drivers !== null && drivers.length === 0 && (
+        <p style={statusStyle}>{t('carrier.drivers.empty')}</p>
       )}
 
-      {current !== null &&
-        'drivers' in current &&
-        current.drivers.length === 0 && (
-          <p style={statusStyle}>{t('carrier.drivers.empty')}</p>
-        )}
-
-      {current !== null &&
-        'drivers' in current &&
-        current.drivers.length > 0 && (
-          // Named by the heading above, not a caption that would repeat it.
-          <table
-            aria-labelledby="carrier-drivers-title"
-            style={{ borderCollapse: 'collapse', width: '100%' }}
-          >
-            <thead>
-              <tr>
-                <th scope="col" style={cellStyle}>
-                  {t('carrier.drivers.col_name')}
+      {drivers !== null && drivers.length > 0 && (
+        // Named by the heading above, not a caption that would repeat it.
+        <table
+          aria-labelledby="carrier-drivers-title"
+          style={{ borderCollapse: 'collapse', width: '100%' }}
+        >
+          <thead>
+            <tr>
+              <th scope="col" style={cellStyle}>
+                {t('carrier.drivers.col_name')}
+              </th>
+              <th scope="col" style={cellStyle}>
+                {t('carrier.drivers.col_phone')}
+              </th>
+              <th scope="col" style={cellStyle}>
+                {t('carrier.drivers.col_register')}
+              </th>
+              <th scope="col" style={cellStyle}>
+                {t('carrier.drivers.col_status')}
+              </th>
+              <th scope="col" style={cellStyle}>
+                {t('carrier.drivers.col_reason')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {drivers.map((d) => (
+              <tr key={d.userId}>
+                <th scope="row" style={cellStyle}>
+                  {d.displayName ?? t('carrier.drivers.no_name')}
                 </th>
-                <th scope="col" style={cellStyle}>
-                  {t('carrier.drivers.col_phone')}
-                </th>
-                <th scope="col" style={cellStyle}>
-                  {t('carrier.drivers.col_register')}
-                </th>
-                <th scope="col" style={cellStyle}>
-                  {t('carrier.drivers.col_status')}
-                </th>
-                <th scope="col" style={cellStyle}>
-                  {t('carrier.drivers.col_reason')}
-                </th>
+                <td style={cellStyle}>{d.phone}</td>
+                <td style={cellStyle}>{d.registerNumber ?? '—'}</td>
+                <td style={cellStyle}>{t(APPROVAL_LABEL[d.approvalStatus])}</td>
+                <td style={cellStyle}>{reasonOf(d)}</td>
               </tr>
-            </thead>
-            <tbody>
-              {current.drivers.map((d) => (
-                <tr key={d.userId}>
-                  <th scope="row" style={cellStyle}>
-                    {d.displayName ?? t('carrier.drivers.no_name')}
-                  </th>
-                  <td style={cellStyle}>{d.phone}</td>
-                  <td style={cellStyle}>{d.registerNumber ?? '—'}</td>
-                  <td style={cellStyle}>
-                    {t(APPROVAL_LABEL[d.approvalStatus])}
-                  </td>
-                  <td style={cellStyle}>{reasonOf(d)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+            ))}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }

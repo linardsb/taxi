@@ -103,6 +103,14 @@ export const LICENCE_VERIFICATIONS = [
 export type LicenceVerification = (typeof LICENCE_VERIFICATIONS)[number];
 
 /**
+ * What a carrier is told of one licence today (#323): in force, expired, or
+ * `none`, no licence card stored. Computed by the api with the same day rule
+ * dispatch uses, never by the client.
+ */
+export const LICENCE_STATES = ['valid', 'expired', 'none'] as const;
+export type LicenceState = (typeof LICENCE_STATES)[number];
+
+/**
  * What a driver may set for THEMSELVES. `on_ride` is deliberately absent: it is
  * written only by the ride lifecycle (#11) when a ride is accepted, and a driver
  * who could set it by hand could hide from dispatch while idle — or clear it

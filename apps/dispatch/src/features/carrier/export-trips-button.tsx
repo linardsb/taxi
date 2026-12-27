@@ -70,7 +70,7 @@ export function ExportTripsButton({
         aria-busy={busy}
         style={buttonStyle}
       >
-        {t('carrier.trips.export')}
+        {t(busy ? 'carrier.trips.exporting' : 'carrier.trips.export')}
       </button>
       {error !== null && (
         <p role="alert" style={alertStyle}>

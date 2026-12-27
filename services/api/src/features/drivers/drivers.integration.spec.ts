@@ -19,7 +19,7 @@ import {
 } from '../../../test/harness';
 import { APP_ENV, type Env } from '../../common/config/env.schema';
 import { AuthTokenService } from '../auth';
-import { businessDay } from './driver-eligibility';
+import { businessDay } from '../../common/business-day';
 import { DriversRepository } from './drivers.repository';
 import { DriversService } from './drivers.service';
 import { VehiclesRepository } from './vehicles.repository';

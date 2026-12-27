@@ -1,6 +1,6 @@
 import { carriers, drivers, vehicles, type Db } from '@taxi/db';
 import { and, eq, isNull, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
-import { BUSINESS_DAY_TIMEZONE } from '../../common/business-day';
+import { licenceInForce } from '../../common/business-day';
 import type { DbTx } from '../../common/db/db.module';
 
 /**
@@ -17,7 +17,8 @@ import type { DbTx } from '../../common/db/db.module';
  * roster WHERE and `assignDriver`'s car pick need the rule inside one
  * statement (L8); the per-item columns are what the 409 reasons read. A NULL
  * expiry or column compares NULL, so missing data is ineligible with no extra
- * branch. An expiry is the last valid day in `BUSINESS_DAY_TIMEZONE`.
+ * branch. An expiry is compared only through `licenceInForce`
+ * (`common/business-day.ts`): the last valid day in `BUSINESS_DAY_TIMEZONE`.
  *
  * Nothing here writes: an expiry changes no status and no decision, and
  * correcting the date makes the driver eligible again.
@@ -31,11 +32,6 @@ export const ELIGIBILITY_ITEMS = [
 ] as const;
 export type EligibilityItem = (typeof ELIGIBILITY_ITEMS)[number];
 
-/** Today's date in `BUSINESS_DAY_TIMEZONE`, computed by Postgres. */
-export function businessDay(at: SQL = sql`now()`): SQL<string> {
-  return sql<string>`(${at} at time zone ${BUSINESS_DAY_TIMEZONE})::date`;
-}
-
 /**
  * A WHERE predicate over `vehicles` (unaliased): the car belongs to the
  * driver, is in service and its licence card has not expired. The only
@@ -45,7 +41,7 @@ export function licensedVehicle(driverId: SQLWrapper | string): SQL {
   return and(
     eq(vehicles.driverId, driverId),
     isNull(vehicles.retiredAt),
-    sql`${vehicles.licenceCardExpiresOn} >= ${businessDay()}`,
+    licenceInForce(vehicles.licenceCardExpiresOn),
   )!;
 }
 
@@ -57,7 +53,7 @@ export function eligibilityColumns(): Record<EligibilityItem, SQL<boolean>> {
   return {
     approved: sql<boolean>`(${drivers.approvalStatus} = 'approved')`,
     carrier: sql<boolean>`exists (select 1 from ${carriers} where ${carriers.id} = ${drivers.carrierId} and ${carriers.status} = 'active')`,
-    carrier_licence: sql<boolean>`exists (select 1 from ${carriers} where ${carriers.id} = ${drivers.carrierId} and ${carriers.licenceExpiresOn} >= ${businessDay()})`,
+    carrier_licence: sql<boolean>`exists (select 1 from ${carriers} where ${carriers.id} = ${drivers.carrierId} and ${licenceInForce(carriers.licenceExpiresOn)})`,
     driver_licence: sql<boolean>`(${drivers.taxiRegisterNumber} is not null and ${drivers.personCodeEncrypted} is not null)`,
     vehicle_licence: sql<boolean>`exists (select 1 from ${vehicles} where ${licensedVehicle(drivers.userId)})`,
   };
