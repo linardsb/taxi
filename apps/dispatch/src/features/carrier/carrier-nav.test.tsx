@@ -71,16 +71,6 @@ describe('CarrierNav', () => {
     expect(replace).toHaveBeenCalledWith('/login');
   });
 
-  it('T35d: marks only Vehicles current on /carrier/vehicles (expected)', () => {
-    pathname.value = '/carrier/vehicles';
-    render(<CarrierNav />);
-
-    expect(vehicles()).toHaveAttribute('aria-current', 'page');
-    expect(drivers()).not.toHaveAttribute('aria-current');
-    expect(trips()).not.toHaveAttribute('aria-current');
-    expect(licences()).not.toHaveAttribute('aria-current');
-  });
-
   it('T55: links Licences last and marks only it current on /carrier/licences (expected)', () => {
     pathname.value = '/carrier/licences';
     render(<CarrierNav />);

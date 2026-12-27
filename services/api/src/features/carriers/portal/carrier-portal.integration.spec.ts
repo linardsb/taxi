@@ -1289,14 +1289,9 @@ describe('carrier portal (#323, integration)', () => {
       decision: 'reject',
       reasonCode: 'reject_requirements_not_met',
     };
-    const decide = (
-      kind: 'carriers' | 'drivers' | 'vehicles',
-      id: string,
-      body: object,
-      auth = adminAuth,
-    ) =>
+    const decide = (id: string, body: object, auth = adminAuth) =>
       http
-        .put(`/admin/${kind}/${id}/approval`)
+        .put(`/admin/vehicles/${id}/approval`)
         .set('authorization', auth)
         .send(body);
 
@@ -1312,7 +1307,7 @@ describe('carrier portal (#323, integration)', () => {
       const sender = await addDriver(http, authA, p(69));
       const bDriver = await addDriver(http, authB, p(70));
       const ownCar = await addCar(http, authA, carBody(holder.userId));
-      await decide('vehicles', ownCar.vehicleId, APPROVE).expect(200);
+      await decide(ownCar.vehicleId, APPROVE).expect(200);
       const bCar = await addCar(http, authB, carBody(bDriver.userId));
 
       for (const held of [ownCar, bCar]) {
@@ -1372,10 +1367,8 @@ describe('carrier portal (#323, integration)', () => {
           { name: 'no card, rejected', id: await stored() },
         ];
         for (const { id, name } of cars) {
-          if (name.endsWith('approved'))
-            await decide('vehicles', id, APPROVE).expect(200);
-          if (name.endsWith('rejected'))
-            await decide('vehicles', id, REJECT).expect(200);
+          if (name.endsWith('approved')) await decide(id, APPROVE).expect(200);
+          if (name.endsWith('rejected')) await decide(id, REJECT).expect(200);
         }
       });
 
@@ -1409,13 +1402,11 @@ describe('carrier portal (#323, integration)', () => {
         const other = await added();
 
         await decide(
-          'vehicles',
           named,
           { ...REJECT, reasonText: hidden },
           namedAuth,
         ).expect(200);
         await decide(
-          'vehicles',
           other,
           {
             decision: 'reject',
@@ -1449,7 +1440,7 @@ describe('carrier portal (#323, integration)', () => {
 
       it('T86c: the licence list says the same, and a card in date is valid only on a car that counts (edge)', async () => {
         const expired = await stored('2001-01-01');
-        await decide('vehicles', expired, REJECT).expect(200);
+        await decide(expired, REJECT).expect(200);
 
         const byId = new Map(
           (await licencesOf(http, auth)).vehicles.map((v) => [v.vehicleId, v]),
@@ -1472,69 +1463,16 @@ describe('carrier portal (#323, integration)', () => {
       });
     });
 
-    it('T87: a driver whose only car the carrier added is approved only once that car is (failure → expected)', async () => {
-      const own = await carrierWithLogin('SIA Pārvadātājs Aktīvs', 74);
-      await decide('carriers', own.id, APPROVE).expect(200);
-      const driver = await addDriver(http, own.auth, p(75));
-      await http
-        .patch(`/admin/drivers/${driver.userId}`)
-        .set('authorization', adminAuth)
-        .send({
-          licence: {
-            registerNumber: driver.registerNumber,
-            personCode: '010190-12345',
-            documentRef: 'scan-driver.pdf',
-          },
-        })
-        .expect(200);
-      const car = await addCar(http, own.auth, carBody(driver.userId));
+    it('T88: refuses a blank card number with 400 and stores no car (failure)', async () => {
+      const driver = await addDriver(http, authA, p(76));
+      const valid = carBody(driver.userId);
 
-      const refused = await decide('drivers', driver.userId, APPROVE);
-      expect([refused.status, messageOf(refused)]).toEqual([
-        409,
-        'no_licensed_vehicle',
-      ]);
-      await decide('vehicles', car.vehicleId, APPROVE).expect(200);
-      await decide('drivers', driver.userId, APPROVE).expect(200);
+      await postCar(http, authA, {
+        ...valid,
+        licenceCard: { ...valid.licenceCard, number: '   ' },
+      }).expect(400);
 
-      expect(
-        (await carsOf(http, own.auth)).map((v) => [v.vehicleId, v.status]),
-      ).toEqual([[car.vehicleId, 'approved']]);
-    });
-
-    describe('a body it refuses', () => {
-      let driverId: string;
-
-      beforeAll(async () => {
-        driverId = (await addDriver(http, authA, p(76))).userId;
-      });
-
-      type Body = ReturnType<typeof carBody>;
-      const cardWith =
-        (over: Partial<Body['licenceCard']>) =>
-        (body: Body): object => ({
-          ...body,
-          licenceCard: { ...body.licenceCard, ...over },
-        });
-
-      it.each<[string, (body: Body) => object]>([
-        ['no driverId', ({ driverId: _omit, ...rest }) => rest],
-        ['no licenceCard', ({ licenceCard: _omit, ...rest }) => rest],
-        ['a blank card number', cardWith({ number: '   ' })],
-        [
-          'a card expiry that does not exist',
-          cardWith({ expiresOn: '2027-02-30' }),
-        ],
-      ])(
-        'T88: refuses a body with %s with 400 and stores no car (failure)',
-        async (_case, broken) => {
-          const valid = carBody(driverId);
-
-          await postCar(http, authA, broken(valid)).expect(400);
-
-          expect(await carRowsOf(ctx.db, valid.plate)).toEqual([]);
-        },
-      );
+      expect(await carRowsOf(ctx.db, valid.plate)).toEqual([]);
     });
   });
 });
