@@ -30,14 +30,15 @@ import { useDriverList } from './use-drivers';
 const LANG: Language = 'lv';
 const t = (key: Parameters<typeof formatMessage>[1]) => formatMessage(LANG, key);
 
-const cellStyle: React.CSSProperties = {
+export const cellStyle: React.CSSProperties = {
   padding: 'var(--spacing-sm)',
   borderBottom: '1px solid var(--color-border)',
   textAlign: 'left',
   verticalAlign: 'middle',
 };
 
-const registeredOf = (date: Date) =>
+/** A day as the admin lists print it, in Rīga. */
+export const dayOf = (date: Date) =>
   date.toLocaleDateString('lv-LV', { timeZone: 'Europe/Riga' });
 
 /**
@@ -158,7 +159,7 @@ export function DriverList({
                           .map((v) => `${v.plate} · ${t(CATEGORY_LABEL[v.category])}`)
                           .join(', ')}
                   </td>
-                  <td style={cellStyle}>{registeredOf(driver.createdAt)}</td>
+                  <td style={cellStyle}>{dayOf(driver.createdAt)}</td>
                   <td style={cellStyle}>
                     <div style={{ display: 'flex', gap: 'var(--spacing-sm)', flexWrap: 'wrap' }}>
                       {driverDecisionsFrom(driver.approvalStatus).map((decision) => (

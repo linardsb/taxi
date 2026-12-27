@@ -267,6 +267,13 @@
       "when": 1798386798639,
       "tag": "0037_chubby_lady_ursula",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798413640901,
+      "tag": "0038_volatile_sandman",
+      "breakpoints": true
     }
   ]
 }

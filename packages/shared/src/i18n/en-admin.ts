@@ -4,6 +4,7 @@ import type { lvAdmin } from './lv-admin';
 export const enAdmin = {
   'admin.nav.label': 'Administration',
   'admin.nav.drivers': 'Drivers',
+  'admin.nav.vehicles': 'Vehicle approval',
   'admin.nav.config': 'Settings',
   'admin.nav.trips': 'Trips',
   'admin.nav.logout': 'Sign out',
@@ -33,6 +34,10 @@ export const enAdmin = {
   'admin.drivers.empty_suspended': 'No suspended drivers',
   'admin.drivers.empty_rejected': 'No rejected drivers',
   'admin.drivers.load_failed': 'Could not load drivers',
+  'admin.vehicles.title': 'Vehicles awaiting approval',
+  'admin.vehicles.empty': 'No vehicle is awaiting approval',
+  'admin.vehicles.col_added': 'Added',
+  'admin.vehicles.added_unknown': 'Unknown',
   'admin.driver.display_name': 'Name',
   'admin.driver.languages': 'Languages',
   'admin.driver.is_female': 'Female driver',

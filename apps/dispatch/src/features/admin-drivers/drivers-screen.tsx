@@ -11,8 +11,10 @@ const filterSchema = z.enum(DRIVER_APPROVAL_STATUSES).catch('pending');
 /**
  * `/admin/drivers` — the list, or one driver when `?id=` is set. Both the
  * driver and the list filter live in the URL, so both the page's Back link and
- * the browser's return to the queue the admin came from. `useSearchParams` makes the page's server
- * component wrap this in `<Suspense>` (Next 16 fails the build without it).
+ * the browser's return to the queue the admin came from: this list, or the
+ * waiting cars (#391) when `from=vehicles`. `useSearchParams` makes the page's
+ * server component wrap this in `<Suspense>` (Next 16 fails the build without
+ * it).
  */
 export function DriversScreen() {
   const params = useSearchParams();
@@ -21,9 +23,11 @@ export function DriversScreen() {
   const filter = filterSchema.parse(params.get('approval'));
 
   if (id !== null) {
-    return (
-      <DriverDetail key={id} id={id} backHref={`/admin/drivers?approval=${filter}`} />
-    );
+    const backHref =
+      params.get('from') === 'vehicles'
+        ? '/admin/vehicles'
+        : `/admin/drivers?approval=${filter}`;
+    return <DriverDetail key={id} id={id} backHref={backHref} />;
   }
   return (
     <DriverList

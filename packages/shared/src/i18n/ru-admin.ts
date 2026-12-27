@@ -4,6 +4,7 @@ import type { lvAdmin } from './lv-admin';
 export const ruAdmin = {
   'admin.nav.label': 'Администрирование',
   'admin.nav.drivers': 'Водители',
+  'admin.nav.vehicles': 'Одобрение авто',
   'admin.nav.config': 'Настройки',
   'admin.nav.trips': 'Поездки',
   'admin.nav.logout': 'Выйти',
@@ -33,6 +34,10 @@ export const ruAdmin = {
   'admin.drivers.empty_suspended': 'Нет приостановленных водителей',
   'admin.drivers.empty_rejected': 'Нет отклонённых водителей',
   'admin.drivers.load_failed': 'Не удалось загрузить водителей',
+  'admin.vehicles.title': 'Авто, ожидающие одобрения',
+  'admin.vehicles.empty': 'Ни одно авто не ждёт одобрения',
+  'admin.vehicles.col_added': 'Добавлено',
+  'admin.vehicles.added_unknown': 'Неизвестно',
   'admin.driver.display_name': 'Имя',
   'admin.driver.languages': 'Языки',
   'admin.driver.is_female': 'Водитель — женщина',

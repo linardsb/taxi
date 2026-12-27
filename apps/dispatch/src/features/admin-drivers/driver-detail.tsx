@@ -29,7 +29,7 @@ const sectionHeading: React.CSSProperties = {
 export function DriverDetail({
   id,
   backHref,
-}: Readonly<{ id: string; /** The list, with the filter the admin came from. */ backHref: string }>) {
+}: Readonly<{ id: string; /** The list the admin came from. */ backHref: string }>) {
   const {
     detail,
     carriers,
