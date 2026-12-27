@@ -536,7 +536,7 @@ describe('CarrierVehicles', () => {
     expect(window.localStorage.getItem(SESSION_KEY)).not.toBeNull();
   });
 
-  it('T98: refuses no driver and an empty card document, marking only those two, without a request; Cancel returns focus to [Add vehicle] (failure)', async () => {
+  it('T98: refuses no driver and an empty card document, then 9 seats, marking only what is wrong and stating the seat limit, without a request; Cancel returns focus to [Add vehicle] (failure)', async () => {
     serve();
 
     await openForm();
@@ -562,6 +562,19 @@ describe('CarrierVehicles', () => {
       expect(control.style.border).toBe(
         refused.includes(control) ? DANGER_BORDER : PLAIN_BORDER,
       );
+    expect(callsOf('POST')).toHaveLength(0);
+
+    // All right but the seats: the message has to state their limit.
+    await fillAll();
+    type('admin.vehicle.seats', '9');
+    await act(async () => {
+      fireEvent.click(saveButton());
+    });
+
+    expect(
+      Array.from(form().querySelectorAll('[aria-invalid="true"]')),
+    ).toEqual([field('admin.vehicle.seats')]);
+    expect(screen.getByRole('alert')).toHaveTextContent('no 1 līdz 8');
     expect(callsOf('POST')).toHaveLength(0);
 
     fireEvent.click(button('carrier.drivers.cancel'));

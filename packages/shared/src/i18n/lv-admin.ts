@@ -158,7 +158,7 @@ export const lvAdmin = {
   'carrier.vehicles.saved':
     'Automašīna pievienota. Tā gaida administratora apstiprinājumu.',
   'carrier.vehicles.invalid':
-    'Pārbaudiet atzīmētos laukus. Jāaizpilda visi lauki; numura zīmē ir no 2 līdz 10 rakstzīmēm, un gads ir 1990. vai vēlāks.',
+    'Pārbaudiet atzīmētos laukus. Jāaizpilda visi lauki; numura zīmē ir no 2 līdz 10 rakstzīmēm, pasažieru vietu skaits ir no 1 līdz 8, neskaitot šofera vietu, un gads ir 1990. vai vēlāks.',
   'carrier.vehicles.pick_driver': 'Izvēlieties šoferi',
   'carrier.vehicles.no_drivers': 'Vispirms pievienojiet šoferi.',
   'carrier.vehicles.col_car': 'Automašīna',

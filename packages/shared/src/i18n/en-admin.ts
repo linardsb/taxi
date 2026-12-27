@@ -149,7 +149,7 @@ export const enAdmin = {
   'carrier.vehicles.saved':
     'Vehicle added. It is waiting for an admin to approve it.',
   'carrier.vehicles.invalid':
-    'Check the marked fields. Every field is required; the plate has 2 to 10 characters and the year is 1990 or later.',
+    "Check the marked fields. Every field is required; the plate has 2 to 10 characters, the car has 1 to 8 passenger seats, not counting the driver's seat, and the year is 1990 or later.",
   'carrier.vehicles.pick_driver': 'Choose a driver',
   'carrier.vehicles.no_drivers': 'Add a driver first.',
   'carrier.vehicles.col_car': 'Vehicle',
