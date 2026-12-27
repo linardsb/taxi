@@ -10,6 +10,8 @@ settings:
   land_policy: .archon/factory/policy/engineering.md
   discoveries_policy: .archon/factory/policy/engineering.md
   host_policy: .archon/factory/policy/host.md
+  # Added to an ordered issue while its item is in work; the label must exist in the repo.
+  in_work_label: in-work
   # Quoted: a bare `off` is read as false.
   shadows: "off"
   drain: "off"
