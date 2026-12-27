@@ -396,6 +396,9 @@ describe('CarrierDrivers', () => {
     expect(callsOf('GET')).toHaveLength(2);
     expect(retry).toHaveFocus();
     expect(retry).toHaveAttribute('aria-busy', 'true');
+    // A browser drops the focus from a disabled button; jsdom does not, so
+    // being enabled is what keeps the focus there.
+    expect(retry).toBeEnabled();
     answers[1]!(answer(500));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(

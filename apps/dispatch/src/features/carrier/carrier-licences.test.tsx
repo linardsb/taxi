@@ -34,8 +34,8 @@ const carrierSession: AuthSession = {
 
 const carrierRow = {
   number: 'ATD-0001',
-  expiresOn: '2027-03-31',
-  state: 'valid',
+  expiresOn: '2001-01-01',
+  state: 'expired',
 } as const;
 
 // In the api's order, which is neither alphabetical nor by state here: the
@@ -135,7 +135,7 @@ describe('CarrierLicences', () => {
     expect(own.getByText(carrierRow.number)).toBeInTheDocument();
     expect(own.getByText(carrierRow.expiresOn)).toBeInTheDocument();
     expect(
-      own.getByText(lv('carrier.licences.state_valid')),
+      own.getByText(lv('carrier.licences.state_expired')),
     ).toBeInTheDocument();
 
     const withCard = rowOf(carded.plate);
@@ -191,6 +191,9 @@ describe('CarrierLicences', () => {
     );
     expect(retry).toHaveFocus();
     expect(retry).toHaveAttribute('aria-busy', 'true');
+    // A browser drops the focus from a disabled button; jsdom does not, so
+    // being enabled is what keeps the focus there.
+    expect(retry).toBeEnabled();
     expect(screen.queryByRole('alert')).toBeNull();
     answers[1]!(answer(500));
 
@@ -204,7 +207,7 @@ describe('CarrierLicences', () => {
     answers[2]!(answer(200, list()));
 
     await screen.findByRole('table');
-    expect(heading()).toHaveFocus();
+    await vi.waitFor(() => expect(heading()).toHaveFocus());
     expect(screen.queryByRole('alert')).toBeNull();
     expect(
       screen.queryByRole('button', { name: lv('admin.action.retry') }),
