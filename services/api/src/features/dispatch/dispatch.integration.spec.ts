@@ -5,6 +5,7 @@ import {
   drivers,
   rideOffers,
   rides,
+  vehicles,
 } from '@taxi/db';
 import {
   authSessionSchema,
@@ -1555,6 +1556,16 @@ describe('dispatch (integration)', () => {
         .send({ licenceCard: licence(expiresOn) })
         .expect(200);
 
+    /** No route writes a carrier's card on a car yet (#323), so SQL marks it. */
+    const markCarrierEntered = async (carId: string) => {
+      const marked = await ctx.db
+        .update(vehicles)
+        .set({ licenceCardVerifiedBy: 'carrier_attestation' })
+        .where(eq(vehicles.id, carId))
+        .returning({ id: vehicles.id });
+      expect(marked).toHaveLength(1);
+    };
+
     interface CarSpec {
       category?: RideCategory;
       hasChildSeat?: boolean;
@@ -1816,6 +1827,18 @@ describe('dispatch (integration)', () => {
       expect(row.vehicleId).toBe(standardCar);
     });
 
+    it('licence gate T69 (#323): force-assigning onto a vip ride records the standard car when the vip car’s card is the carrier’s and undecided (edge)', async () => {
+      const d = await licensedDriver(350, [{}, { category: 'vip' }]);
+      const [standardCar, vipCar] = d.cars as [string, string];
+      const ride = await bookWith(351, { category: 'vip' });
+      await markCarrierEntered(vipCar);
+
+      await assign(ride.id, d.id).expect(201);
+      const row = await rideRow(ride.id);
+      expect(row.driverId).toBe(d.id);
+      expect(row.vehicleId).toBe(standardCar);
+    });
+
     it('licence gate T10 (#319): offered a standard ride, then the standard car expires — accept is a 409 licence_invalid even with a valid vip car (failure)', async () => {
       const d = await licensedDriver(327, [{}, { category: 'vip' }]);
       const [standardCar] = d.cars as [string, string];
@@ -1938,6 +1961,7 @@ describe('dispatch (integration)', () => {
             sql`UPDATE vehicles SET licence_card_expires_on = ${rigaYesterday()} WHERE id = ${d.carId}`,
           );
         },
+        undefined,
       ],
       [
         'a carrier suspension',
@@ -1954,11 +1978,40 @@ describe('dispatch (integration)', () => {
             sql`UPDATE carriers SET status = 'suspended' WHERE id = ${d.carrierId}`,
           );
         },
+        undefined,
+      ],
+      [
+        // T80 (#323): as `setVehicleApproval` does it — the row lock, then the record.
+        'a rejection of a car whose card the carrier entered (T80, #323)',
+        352,
+        'vehicles',
+        async (
+          tx: { execute: typeof ctx.db.execute },
+          d: { carId: string; carrierId: string },
+        ) => {
+          await tx.execute(
+            sql`SELECT id FROM vehicles WHERE id = ${d.carId} FOR UPDATE`,
+          );
+          await tx.execute(
+            sql`INSERT INTO approval_decisions (vehicle_id, decision, reason_code, actor_id)
+                SELECT vehicle_id, 'reject', 'reject_safety_concern', actor_id
+                FROM approval_decisions WHERE vehicle_id = ${d.carId}`,
+          );
+        },
+        async (carId: string) => {
+          await markCarrierEntered(carId);
+          await http
+            .put(`/admin/vehicles/${carId}/approval`)
+            .set('authorization', adminAuth)
+            .send({ decision: 'approve', reasonCode: 'approve_checks_passed' })
+            .expect(200);
+        },
       ],
     ] as const)(
       'licence gate T16 (#319): an accept racing %s waits for it, then is a 409 licence_invalid (edge — the share locks)',
-      async (_label, n, table, write) => {
+      async (_label, n, table, write, prepare) => {
         const d = await licensedDriver(n);
+        await prepare?.(d.cars[0]!);
         await onlineAt(d, NEAR);
         const [row] = await ctx.db
           .select({ carrierId: drivers.carrierId })

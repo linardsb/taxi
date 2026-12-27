@@ -8,6 +8,8 @@ import {
   driverApprovalMove,
   driverDecisionsFrom,
   STATUS_DECISIONS,
+  vehicleApprovalStatus,
+  vehicleDecisionsFrom,
 } from '../src/approval';
 import type { CarrierStatus, DriverApprovalStatus } from '../src/enums';
 import { approvalDecisionBodySchema } from '../src/schemas/reasons';
@@ -119,6 +121,25 @@ describe('driverDecisionsFrom (#319, T1b)', () => {
   ] as const)('T1b: %s offers %j', (from, decisions) => {
     expect(driverDecisionsFrom(from)).toEqual(decisions);
   });
+});
+
+/** Written out by hand: a car's status and its next moves, per latest decision. */
+describe('a vehicle’s status and next decisions (#323, T60)', () => {
+  it.each([
+    [null, 'pending', ['approve', 'reject']],
+    ['approve', 'approved', ['reject']],
+    ['reject', 'rejected', ['approve']],
+    // Not a vehicle's decisions: the car stays pending, never approved.
+    ['suspend', 'pending', ['approve', 'reject']],
+    ['reinstate', 'pending', ['approve', 'reject']],
+    ['review_requested', 'pending', ['approve', 'reject']],
+  ] as const)(
+    'T60 (#323): latest %s → %s, offers %j',
+    (latest, status, decisions) => {
+      expect(vehicleApprovalStatus(latest)).toBe(status);
+      expect(vehicleDecisionsFrom(latest)).toEqual(decisions);
+    },
+  );
 });
 
 describe('canRequestReview (#322, T1)', () => {
