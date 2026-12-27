@@ -5,6 +5,7 @@ import {
   drivers,
   rideOffers,
   rides,
+  vehicles,
 } from '@taxi/db';
 import {
   authSessionSchema,
@@ -1555,6 +1556,16 @@ describe('dispatch (integration)', () => {
         .send({ licenceCard: licence(expiresOn) })
         .expect(200);
 
+    /** No route writes a carrier's card on a car yet (#323), so SQL marks it. */
+    const markCarrierEntered = async (carId: string) => {
+      const marked = await ctx.db
+        .update(vehicles)
+        .set({ licenceCardVerifiedBy: 'carrier_attestation' })
+        .where(eq(vehicles.id, carId))
+        .returning({ id: vehicles.id });
+      expect(marked).toHaveLength(1);
+    };
+
     interface CarSpec {
       category?: RideCategory;
       hasChildSeat?: boolean;
@@ -1809,6 +1820,18 @@ describe('dispatch (integration)', () => {
       const [standardCar, vipCar] = d.cars as [string, string];
       await setCard(vipCar, rigaYesterday());
       const ride = await bookWith(326, { category: 'vip' });
+
+      await assign(ride.id, d.id).expect(201);
+      const row = await rideRow(ride.id);
+      expect(row.driverId).toBe(d.id);
+      expect(row.vehicleId).toBe(standardCar);
+    });
+
+    it('licence gate T69 (#323): force-assigning onto a vip ride records the standard car when the vip car’s card is the carrier’s and undecided (edge)', async () => {
+      const d = await licensedDriver(350, [{}, { category: 'vip' }]);
+      const [standardCar, vipCar] = d.cars as [string, string];
+      const ride = await bookWith(351, { category: 'vip' });
+      await markCarrierEntered(vipCar);
 
       await assign(ride.id, d.id).expect(201);
       const row = await rideRow(ride.id);

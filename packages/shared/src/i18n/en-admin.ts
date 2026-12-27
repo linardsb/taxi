@@ -48,6 +48,22 @@ export const enAdmin = {
   'admin.vehicle.category': 'Category',
   'admin.vehicle.seats': 'Passenger seats',
   'admin.vehicle.child_seat': 'Child seat',
+  'admin.vehicle.carrier': 'Carrier',
+  'admin.vehicle.no_carrier': 'Not linked',
+  'admin.vehicle.card_number': 'Licence card number',
+  'admin.vehicle.card_expires': 'Licence card valid until',
+  'admin.vehicle.card_document': 'Licence card document reference',
+  'admin.vehicle.approval': 'Vehicle {plate} approval',
+  'admin.vehicle.title_approve': 'Approve vehicle {plate}',
+  'admin.vehicle.title_reject': 'Reject vehicle {plate}',
+  'admin.vehicle.history': 'Vehicle {plate} decision history',
+  'admin.vehicle.card_by_carrier':
+    'The carrier entered the licence card: the car gets rides only once approved. If you change the card, it counts as entered by an admin and needs no approval, unless the car is rejected.',
+  'admin.vehicle.card_not_by_carrier':
+    'The licence card was not entered by a carrier: the car gets rides without approval, but a rejected car gets none until it is approved.',
+  'admin.vehicle.card_none': 'No licence card: the car gets no rides.',
+  'admin.vehicle.card_incomplete':
+    'A licence card needs all three fields: number, expiry date and document reference. If there is no card, leave all three empty.',
   'admin.vehicle.delete': 'Retire vehicle',
   'admin.vehicle.delete_confirm':
     'Retire vehicle {plate}? It stays in the history of past rides.',
@@ -70,7 +86,7 @@ export const enAdmin = {
   'admin.error.driver_licence_incomplete':
     "The driver's register number or person code is missing",
   'admin.error.no_licensed_vehicle':
-    'The driver has no car in service with a valid licence card',
+    'The driver has no car in service with a valid licence card. A rejected car does not count, and a card entered by a carrier needs an approved car.',
   'admin.error.offline': 'No internet connection. Please try again.',
   'admin.error.phone_taken':
     'This phone number is already registered. To link an existing driver, contact the administrator.',

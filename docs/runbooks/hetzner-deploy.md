@@ -687,7 +687,8 @@ Enter the data with an admin token, in this order:
 1. `POST /admin/carriers`, once per carrier.
 2. `PUT /admin/carriers/:id/approval`, once per carrier.
 3. `PATCH /admin/drivers/:id`: the driver's carrier and licence data.
-4. `PATCH /admin/vehicles/:id`: the car's licence card.
+4. `PATCH /admin/vehicles/:id`: the car's licence card, or the car's form at
+   `/admin/drivers`.
 
 The request bodies are in `driver-device-day.md` step 1. The values there are
 made up; here they are the real ones, so keep the person code out of notes,

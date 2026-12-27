@@ -1,7 +1,18 @@
 import { carriers, drivers, vehicles, type Db } from '@taxi/db';
-import { and, eq, isNull, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
+import { APPROVAL_GATED_VERIFICATION } from '@taxi/shared';
+import {
+  and,
+  eq,
+  isNull,
+  ne,
+  or,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from 'drizzle-orm';
 import { licenceInForce } from '../../common/business-day';
 import type { DbTx } from '../../common/db/db.module';
+import { latestVehicleDecision } from '../approval-decisions';
 
 /**
  * THE rule for whether a driver may work (#319, architecture K3), and the one
@@ -11,7 +22,9 @@ import type { DbTx } from '../../common/db/db.module';
  * - `carrier`: their carrier exists and is `active`;
  * - `carrier_licence`: that carrier's ATD licence has not expired;
  * - `driver_licence`: their register number and person code are both stored;
- * - `vehicle_licence`: they have a car in service whose licence card has not expired.
+ * - `vehicle_licence`: they have a car in service whose licence card has not
+ *   expired and that is not rejected; when their carrier entered that card,
+ *   the car must be approved (#323).
  *
  * SQL fragments rather than a JS predicate, because the go-online UPDATE, the
  * roster WHERE and `assignDriver`'s car pick need the rule inside one
@@ -34,14 +47,25 @@ export type EligibilityItem = (typeof ELIGIBILITY_ITEMS)[number];
 
 /**
  * A WHERE predicate over `vehicles` (unaliased): the car belongs to the
- * driver, is in service and its licence card has not expired. The only
- * definition of a car that counts, for matching and for the ride's car.
+ * driver, is in service and its licence card has not expired. The car's latest
+ * decision counts too (#323): a rejected car never does, whoever entered its
+ * card, and a card the carrier entered (`APPROVAL_GATED_VERIFICATION`) needs
+ * an `approve`; any other card needs no decision. The only definition of a car
+ * that counts, for matching and for the ride's car.
  */
 export function licensedVehicle(driverId: SQLWrapper | string): SQL {
+  const latest = latestVehicleDecision(vehicles.id);
   return and(
     eq(vehicles.driverId, driverId),
     isNull(vehicles.retiredAt),
     licenceInForce(vehicles.licenceCardExpiresOn),
+    or(
+      eq(latest, 'approve'),
+      and(
+        ne(vehicles.licenceCardVerifiedBy, APPROVAL_GATED_VERIFICATION),
+        sql`${latest} is distinct from 'reject'`,
+      ),
+    ),
   )!;
 }
 

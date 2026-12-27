@@ -6,14 +6,16 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import type {
-  AdminDriverDetail,
-  AdminDriverSummary,
-  AdminDriverUpdate,
-  AdminVehicleUpdate,
-  ApprovalDecisionBody,
-  DriverApprovalStatus,
-  Vehicle,
+import {
+  vehicleApprovalStatus,
+  type AdminDriverDetail,
+  type AdminDriverSummary,
+  type AdminDriverUpdate,
+  type AdminVehicle,
+  type AdminVehicleUpdate,
+  type ApprovalDecisionBody,
+  type DriverApprovalStatus,
+  type Vehicle,
 } from '@taxi/shared';
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
 import { isUnknownActor } from '../../approval-decisions';
@@ -54,7 +56,7 @@ export class AdminDriversService {
       this.drivers.find(userId),
       this.admin.detailFields(userId),
       this.vehicles.listForDriver(userId),
-      this.admin.decisions(userId),
+      this.admin.decisions({ kind: 'driver', id: userId }),
     ]);
     if (!profile || !fields) throw new NotFoundException('driver_not_found');
     return {
@@ -63,9 +65,14 @@ export class AdminDriversService {
       approvalStatus: profile.approvalStatus,
       status: profile.status,
       profile,
-      vehicles,
+      vehicles: await Promise.all(vehicles.map((v) => this.withDecisions(v))),
       decisions,
     };
+  }
+
+  private async withDecisions(vehicle: Vehicle): Promise<AdminVehicle> {
+    const subject = { kind: 'vehicle', id: vehicle.id } as const;
+    return { ...vehicle, decisions: await this.admin.decisions(subject) };
   }
 
   async update(
@@ -147,7 +154,7 @@ export class AdminDriversService {
   async updateVehicle(
     vehicleId: string,
     patch: AdminVehicleUpdate,
-  ): Promise<Vehicle> {
+  ): Promise<AdminVehicle> {
     let updated: Vehicle | undefined;
     try {
       updated = await this.admin.updateVehicle(vehicleId, patch);
@@ -158,7 +165,45 @@ export class AdminDriversService {
       throw err;
     }
     if (!updated) throw new NotFoundException('vehicle_not_found');
-    return updated;
+    return this.withDecisions(updated);
+  }
+
+  /**
+   * Approves or rejects a car (#323). A move `vehicleDecisionsFrom` does not
+   * list, a repeat, suspend and reinstate included, is a 409 and records
+   * nothing. The driver's status and presence are left alone:
+   * `licensedVehicle` reads the decision wherever a car has to count.
+   */
+  async setVehicleApproval(
+    actorId: string,
+    vehicleId: string,
+    body: ApprovalDecisionBody,
+  ): Promise<AdminVehicle> {
+    const result = await this.admin
+      .setVehicleApproval(vehicleId, actorId, body)
+      .catch((err: unknown) => {
+        // A signed token naming no user: a 401, as in `setApproval`.
+        if (isUnknownActor(err))
+          throw new UnauthorizedException('invalid_token');
+        throw err;
+      });
+    if (result.outcome === 'not_found')
+      throw new NotFoundException('vehicle_not_found');
+    if (result.outcome === 'not_allowed')
+      throw new ConflictException('decision_not_allowed');
+    // The note (`reasonText`) is never logged.
+    this.logger.log({
+      event: 'driver.vehicle.approval_changed',
+      vehicleId,
+      driverId: result.vehicle.driverId,
+      actorId,
+      decision: body.decision,
+      reasonCode: body.reasonCode,
+      from: result.from,
+      to: vehicleApprovalStatus(body.decision),
+      at: new Date().toISOString(),
+    });
+    return this.withDecisions(result.vehicle);
   }
 
   /** Delegates to the driver's own retire, so its on-ride refusal and last-car-goes-offline rule are reused. */

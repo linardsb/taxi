@@ -4,6 +4,8 @@ import {
   ACTIVE_DRIVER_RIDE_STATUSES,
   driverApprovalMove,
   readDisplayName,
+  vehicleApprovalStatus,
+  vehicleDecisionsFrom,
   type AdminDriverDecision,
   type AdminDriverLicence,
   type AdminDriverSummary,
@@ -20,7 +22,8 @@ import { DRIZZLE } from '../../../common/db/db.module';
 import { violatesConstraint } from '../../../common/db/pg-error';
 import {
   insertApprovalDecision,
-  listDriverDecisions,
+  listDecisions,
+  type ApprovalSubject,
 } from '../../approval-decisions';
 import { adminLicence } from '../../carriers';
 import { lockEligibility, type EligibilityItem } from '../driver-eligibility';
@@ -65,6 +68,11 @@ export type SetApprovalResult =
       previousApproval: DriverApprovalStatus;
       approval: DriverApprovalStatus;
     };
+
+export type SetVehicleApprovalResult =
+  | { outcome: 'not_found' }
+  | { outcome: 'not_allowed' }
+  | { outcome: 'ok'; vehicle: Vehicle; from: DriverApprovalStatus };
 
 /** What the admin detail adds to the drivers slice's profile: the `users` half and the licence data. */
 export interface DriverDetailFields {
@@ -164,9 +172,9 @@ export class AdminDriversRepository {
     };
   }
 
-  /** The driver's recorded decisions, newest first (#319). */
-  decisions(userId: string): Promise<AdminDriverDecision[]> {
-    return listDriverDecisions(this.db, userId);
+  /** The recorded decisions about a driver (#319) or a car (#323), newest first. */
+  decisions(subject: ApprovalSubject): Promise<AdminDriverDecision[]> {
+    return listDecisions(this.db, subject);
   }
 
   /**
@@ -341,5 +349,45 @@ export class AdminDriversRepository {
       .where(and(eq(vehicles.id, vehicleId), isNull(vehicles.retiredAt)))
       .returning();
     return row && toVehicle(row);
+  }
+
+  /**
+   * Records a decision about a car in service (#323). It writes nothing to
+   * `vehicles`: the latest decision is the car's status. The row lock makes
+   * two identical requests one 200 and one 409, and a ride's acceptance, which
+   * share-locks the car, either sees this decision or finishes first. The
+   * record is read in its own statement AFTER the lock: under READ COMMITTED
+   * that is a fresh snapshot, so it holds what the lock waited for.
+   */
+  async setVehicleApproval(
+    vehicleId: string,
+    actorId: string,
+    body: ApprovalDecisionBody,
+  ): Promise<SetVehicleApprovalResult> {
+    return this.db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(vehicles)
+        .where(and(eq(vehicles.id, vehicleId), isNull(vehicles.retiredAt)))
+        .for('update');
+      if (!row) return { outcome: 'not_found' };
+      const subject = { kind: 'vehicle', id: vehicleId } as const;
+      const [newest] = await listDecisions(tx, subject);
+      const latest = newest?.decision ?? null;
+      if (!vehicleDecisionsFrom(latest).some((d) => d === body.decision))
+        return { outcome: 'not_allowed' };
+      await insertApprovalDecision(tx, {
+        subject,
+        decision: body.decision,
+        reasonCode: body.reasonCode,
+        reasonText: body.reasonText,
+        actorId,
+      });
+      return {
+        outcome: 'ok',
+        vehicle: toVehicle(row),
+        from: vehicleApprovalStatus(latest),
+      };
+    });
   }
 }

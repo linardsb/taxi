@@ -1,4 +1,8 @@
-import type { CarrierStatus, DriverApprovalStatus } from './enums';
+import type {
+  CarrierStatus,
+  DriverApprovalStatus,
+  LicenceVerification,
+} from './enums';
 import type { MessageKey } from './i18n/lv';
 
 /**
@@ -102,8 +106,9 @@ export function isApprovalReasonFor(
 /**
  * THE allowed moves, keyed by the subject's current status. Any decision not
  * listed, a repeat of the current one included, is refused. Read only through
- * `approvalMove()`, or for drivers `driverApprovalMove()`/`driverDecisionsFrom()`;
- * no caller keeps a transition check of its own.
+ * `approvalMove()`, or for drivers `driverApprovalMove()`/`driverDecisionsFrom()`,
+ * or for vehicles `vehicleDecisionsFrom()`; no caller keeps a transition check
+ * of its own.
  */
 export const ALLOWED_DECISIONS: Record<
   CarrierStatus,
@@ -172,6 +177,44 @@ export function driverApprovalMove(
     ? driverStatusAfter(decision)
     : null;
 }
+
+/** The decisions an admin takes about a vehicle (#323): no suspend, no reinstate. */
+export const VEHICLE_DECISIONS = [
+  'approve',
+  'reject',
+] as const satisfies readonly StatusDecision[];
+export type VehicleDecision = (typeof VEHICLE_DECISIONS)[number];
+
+/**
+ * THE status of a vehicle, in the driver's names, from its latest decision
+ * (`null` = none recorded). No column stores it. A decision that is not a
+ * vehicle's leaves it pending.
+ */
+export function vehicleApprovalStatus(
+  latest: ApprovalDecision | null,
+): DriverApprovalStatus {
+  const decision = VEHICLE_DECISIONS.find((d) => d === latest);
+  return decision ? driverStatusAfter(decision) : 'pending';
+}
+
+/**
+ * The decisions a vehicle may get next: `ALLOWED_DECISIONS` from its status,
+ * less the two it never takes. The api's check and the admin's buttons.
+ */
+export function vehicleDecisionsFrom(
+  latest: ApprovalDecision | null,
+): readonly VehicleDecision[] {
+  const allowed = driverDecisionsFrom(vehicleApprovalStatus(latest));
+  return VEHICLE_DECISIONS.filter((d) => allowed.includes(d));
+}
+
+/**
+ * THE licence card that counts only on an approved vehicle (#323): one the
+ * carrier entered. Any other card counts unless the vehicle is rejected. Read
+ * by the api's `licensedVehicle` and the admin vehicle editor.
+ */
+export const APPROVAL_GATED_VERIFICATION =
+  'carrier_attestation' as const satisfies LicenceVerification;
 
 /**
  * THE drivers a decision went against, who see it with its reason and may ask

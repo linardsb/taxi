@@ -1,0 +1,1 @@
+CREATE INDEX "approval_decisions_vehicle_seq_idx" ON "approval_decisions" USING btree ("vehicle_id","seq");

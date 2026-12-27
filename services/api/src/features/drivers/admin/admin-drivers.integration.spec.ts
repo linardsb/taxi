@@ -1,8 +1,16 @@
 import { Logger } from '@nestjs/common';
-import { approvalDecisions, drivers, rideOffers, rides, users } from '@taxi/db';
+import {
+  approvalDecisions,
+  drivers,
+  rideOffers,
+  rides,
+  users,
+  vehicles,
+} from '@taxi/db';
 import {
   adminDriverDetailSchema,
   adminDriverSummarySchema,
+  adminVehicleSchema,
   authSessionSchema,
   dispatchRosterSchema,
   IDEMPOTENCY_KEY_HEADER,
@@ -391,6 +399,10 @@ describe('admin drivers (#20, integration)', () => {
           .send({ decision: 'approve', reasonCode: 'approve_checks_passed' }),
       () =>
         http.patch(`/admin/vehicles/${UNKNOWN_ID}`).send({ category: 'limo' }),
+      () =>
+        http
+          .put(`/admin/vehicles/${UNKNOWN_ID}/approval`)
+          .send({ decision: 'approve', reasonCode: 'approve_checks_passed' }),
       () => http.post(`/admin/vehicles/${UNKNOWN_ID}/retire`),
     ];
     for (const route of routes) {
@@ -999,5 +1011,381 @@ describe('admin drivers (#20, integration)', () => {
     const detail = adminDriverDetailSchema.parse((await getDetail(d.id)).body);
     expect(detail.approvalStatus).toBe('approved');
     expect(detail.decisions).toEqual([]);
+  });
+
+  describe('vehicle approval (#323)', () => {
+    /** `PUT /admin/vehicles/:id/approval` with any body. */
+    const putCar = (carId: string, body: object, auth = adminAuth) =>
+      http
+        .put(`/admin/vehicles/${carId}/approval`)
+        .set('authorization', auth)
+        .send(body);
+    const approveCar = (carId: string, auth = adminAuth) =>
+      putCar(
+        carId,
+        { decision: 'approve', reasonCode: 'approve_checks_passed' },
+        auth,
+      );
+    const rejectCar = (carId: string) =>
+      putCar(carId, {
+        decision: 'reject',
+        reasonCode: 'reject_requirements_not_met',
+      });
+
+    const patchCar = (carId: string, body: object) =>
+      http
+        .patch(`/admin/vehicles/${carId}`)
+        .set('authorization', adminAuth)
+        .send(body)
+        .expect(200);
+
+    /** A car's `approval_decisions` rows, oldest first. */
+    const carDecisionsOf = (carId: string) =>
+      ctx.db
+        .select()
+        .from(approvalDecisions)
+        .where(eq(approvalDecisions.vehicleId, carId))
+        .orderBy(asc(approvalDecisions.seq));
+
+    /** No route writes a carrier's card on a car yet, so SQL marks it. */
+    const markCarrierEntered = async (carId: string) => {
+      const marked = await ctx.db
+        .update(vehicles)
+        .set({ licenceCardVerifiedBy: 'carrier_attestation' })
+        .where(eq(vehicles.id, carId))
+        .returning({ id: vehicles.id });
+      expect(marked).toHaveLength(1);
+    };
+
+    /** `pendingDriver`, named to sort early so ROSTER_LIMIT cannot page them out. */
+    async function rosterDriver(n: number) {
+      const d = await pendingDriver(n);
+      await ctx.db
+        .update(users)
+        .set({ displayName: `AAA vehicle approval ${n}` })
+        .where(eq(users.id, d.id));
+      return d;
+    }
+
+    const goOffline = (auth: string) =>
+      http
+        .put('/drivers/me/status')
+        .set('authorization', auth)
+        .send({ status: 'offline' })
+        .expect(200);
+
+    /** A named admin, so a decision's `actorName` is checked against a value. */
+    async function namedAdmin(n: number, displayName: string) {
+      const u = await insertUser(ctx.db, { phone: p(n), role: 'admin' });
+      await ctx.db.update(users).set({ displayName }).where(eq(users.id, u.id));
+      const { accessToken } = await tokens.issue({ id: u.id, role: 'admin' });
+      return { id: u.id, auth: `Bearer ${accessToken}` };
+    }
+
+    it('T61 (#323): reject with a note, then approve — both recorded with reason, note and admin, on that car only (expected, AC1)', async () => {
+      const d = await pendingDriver(60);
+      const second = vehicleSchema.parse(
+        (
+          await http
+            .post('/drivers/me/vehicles')
+            .set('authorization', d.auth)
+            .send({
+              plate: nextPlate(),
+              make: 'Toyota',
+              model: 'Corolla',
+              year: 2020,
+              passengerSeats: 4,
+            })
+            .expect(201)
+        ).body,
+      );
+      const dina = await namedAdmin(61, 'Dina Ozola');
+      // The driver has a decision of their own, which no car may show.
+      await approve(d.id).expect(200);
+
+      const rejected = await putCar(
+        d.car.id,
+        {
+          decision: 'reject',
+          reasonCode: 'reject_other',
+          reasonText: 'Bojāts numurs',
+        },
+        dina.auth,
+      ).expect(200);
+      expect(
+        adminVehicleSchema
+          .parse(rejected.body)
+          .decisions.map((x) => x.decision),
+      ).toEqual(['reject']);
+      const approved = await approveCar(d.car.id, dina.auth).expect(200);
+
+      const rows = await carDecisionsOf(d.car.id);
+      expect(rows).toHaveLength(2);
+      for (const r of rows)
+        expect(r).toMatchObject({
+          vehicleId: d.car.id,
+          driverId: null,
+          carrierId: null,
+          actorId: dina.id,
+        });
+
+      const expected = [
+        {
+          id: rows[1]!.id,
+          decision: 'approve',
+          reasonCode: 'approve_checks_passed',
+          reasonText: null,
+          actorName: 'Dina Ozola',
+          decidedAt: rows[1]!.decidedAt,
+        },
+        {
+          id: rows[0]!.id,
+          decision: 'reject',
+          reasonCode: 'reject_other',
+          reasonText: 'Bojāts numurs',
+          actorName: 'Dina Ozola',
+          decidedAt: rows[0]!.decidedAt,
+        },
+      ];
+      const answer = adminVehicleSchema.parse(approved.body);
+      expect(answer.id).toBe(d.car.id);
+      expect(answer.decisions).toEqual(expected);
+
+      const detail = adminDriverDetailSchema.parse(
+        (await getDetail(d.id)).body,
+      );
+      expect(detail.vehicles).toHaveLength(2);
+      const listed = (id: string) =>
+        detail.vehicles.find((v) => v.id === id)?.decisions;
+      expect(listed(d.car.id)).toEqual(expected);
+      expect(listed(second.id)).toEqual([]);
+      // Nor does the driver's own history gain the car's decisions.
+      expect(detail.decisions.map((x) => x.reasonCode)).toEqual([
+        'approve_checks_passed',
+      ]);
+    });
+
+    it('T62 (#323): a car whose card the carrier entered counts only once approved — driver approval, go-online and the roster (failure → expected, AC2)', async () => {
+      const d = await rosterDriver(62);
+      await markCarrierEntered(d.car.id);
+
+      expect(messageOf(await approve(d.id).expect(409))).toBe(
+        'no_licensed_vehicle',
+      );
+      expect(await decisionsOf(d.id)).toHaveLength(0);
+      expect(await rosterIds()).not.toContain(d.id);
+
+      await approveCar(d.car.id).expect(200);
+
+      await approve(d.id).expect(200);
+      await goOnline(d.auth).expect(200);
+      expect((await row(d.id)).status).toBe('online');
+      expect(await rosterIds()).toContain(d.id);
+    });
+
+    it('T63 (#323): rejecting the car drops an online driver from the roster and refuses go-online; the newest decision by seq, not by time, brings them back (edge, AC2, D1)', async () => {
+      const d = await rosterDriver(63);
+      await markCarrierEntered(d.car.id);
+      await approveCar(d.car.id).expect(200);
+      await approve(d.id).expect(200);
+      await goOnline(d.auth).expect(200);
+      expect(await rosterIds()).toContain(d.id);
+
+      await rejectCar(d.car.id).expect(200);
+      expect(await rosterIds()).not.toContain(d.id);
+      await goOffline(d.auth);
+      expect(messageOf(await goOnline(d.auth).expect(409))).toBe(
+        'licence_invalid',
+      );
+
+      // Written last, so the highest `seq`, but with the oldest time.
+      await ctx.db.insert(approvalDecisions).values({
+        vehicleId: d.car.id,
+        decision: 'approve',
+        reasonCode: 'approve_checks_passed',
+        actorId: adminId,
+        decidedAt: new Date('2020-01-01T00:00:00Z'),
+      });
+      expect(await rosterIds()).toContain(d.id);
+      await goOnline(d.auth).expect(200);
+    });
+
+    it('T64 (#323): a rejected car never counts, though an admin entered its card, until an admin approves it (failure → expected, AC2)', async () => {
+      const d = await rosterDriver(64);
+      await approve(d.id).expect(200);
+      await goOnline(d.auth).expect(200);
+      expect(await rosterIds()).toContain(d.id);
+
+      await rejectCar(d.car.id).expect(200);
+      expect(await rosterIds()).not.toContain(d.id);
+      await goOffline(d.auth);
+      expect(messageOf(await goOnline(d.auth).expect(409))).toBe(
+        'licence_invalid',
+      );
+
+      // A new card from an admin does not lift the rejection.
+      const patched = adminVehicleSchema.parse(
+        (await patchCar(d.car.id, { licenceCard: licence(rigaToday()) })).body,
+      );
+      expect(patched.licenceCard?.verifiedBy).toBe('admin_document_check');
+      expect(patched.decisions.map((x) => x.decision)).toEqual(['reject']);
+      expect(await rosterIds()).not.toContain(d.id);
+
+      await approveCar(d.car.id).expect(200);
+      expect(await rosterIds()).toContain(d.id);
+      await goOnline(d.auth).expect(200);
+    });
+
+    it('T65 (#323): on an undecided car, a patch without the card leaves it the carrier’s; an admin’s new card counts without a decision (edge, AC2, D3)', async () => {
+      const d = await rosterDriver(65);
+      await approve(d.id).expect(200);
+      await markCarrierEntered(d.car.id);
+
+      const first = adminVehicleSchema.parse(
+        (await patchCar(d.car.id, { category: 'limo' })).body,
+      );
+      expect(first.category).toBe('limo');
+      expect(first.licenceCard?.verifiedBy).toBe('carrier_attestation');
+      expect(await rosterIds()).not.toContain(d.id);
+
+      const second = adminVehicleSchema.parse(
+        (await patchCar(d.car.id, { licenceCard: licence(rigaToday()) })).body,
+      );
+      expect(second.licenceCard?.verifiedBy).toBe('admin_document_check');
+      expect(second.decisions).toEqual([]);
+      expect(await rosterIds()).toContain(d.id);
+    });
+
+    it('T66 (#323): a repeat, suspend, reinstate, no reason, an unknown car and a retired car are refused and record nothing (failure, AC1)', async () => {
+      const d = await pendingDriver(66);
+      await approveCar(d.car.id).expect(200);
+
+      const notAllowed = [
+        { decision: 'approve', reasonCode: 'approve_checks_passed' },
+        // Allowed from `approved` for a driver, never for a car.
+        { decision: 'suspend', reasonCode: 'suspend_safety_concern' },
+        { decision: 'reinstate', reasonCode: 'reinstate_issue_resolved' },
+      ];
+      for (const body of notAllowed) {
+        const res = await putCar(d.car.id, body);
+        expect([body.decision, res.status, messageOf(res)]).toEqual([
+          body.decision,
+          409,
+          'decision_not_allowed',
+        ]);
+      }
+      await putCar(d.car.id, { decision: 'reject' }).expect(400);
+      expect(messageOf(await rejectCar(UNKNOWN_ID).expect(404))).toBe(
+        'vehicle_not_found',
+      );
+      expect((await carDecisionsOf(d.car.id)).map((x) => x.decision)).toEqual([
+        'approve',
+      ]);
+
+      await http
+        .post(`/admin/vehicles/${d.car.id}/retire`)
+        .set('authorization', adminAuth)
+        .expect((r) => expect(r.status).toBeLessThan(300));
+      // `reject` is the move an approved car in service may take.
+      expect(messageOf(await rejectCar(d.car.id).expect(404))).toBe(
+        'vehicle_not_found',
+      );
+      expect((await carDecisionsOf(d.car.id)).map((x) => x.decision)).toEqual([
+        'approve',
+      ]);
+    });
+
+    it('T67 (#323): two identical concurrent approvals give one 200 and one 409, and one decision (edge — the row lock, AC1)', async () => {
+      const d = await pendingDriver(67);
+      let inFlight: Promise<request.Response>[] = [];
+
+      await ctx.db.transaction(async (tx) => {
+        // Hold the car's row lock so both requests are in flight together.
+        await tx.execute(
+          sql`SELECT id FROM vehicles WHERE id = ${d.car.id} FOR UPDATE`,
+        );
+        // supertest sends on `.then`, so both are on the wire before we wait.
+        inFlight = [
+          approveCar(d.car.id).then((r) => r),
+          approveCar(d.car.id).then((r) => r),
+        ];
+
+        const deadline = Date.now() + 5_000;
+        for (;;) {
+          const { rows } = await ctx.db.execute<{ n: number }>(
+            sql`SELECT count(*)::int AS n FROM pg_stat_activity
+                WHERE datname = current_database()
+                  AND pid <> pg_backend_pid()
+                  AND wait_event_type = 'Lock'
+                  AND query ILIKE '%vehicles%'`,
+          );
+          if (rows[0]!.n >= 2) break;
+          if (Date.now() > deadline)
+            throw new Error(
+              `only ${rows[0]!.n} of 2 requests waited on the vehicle lock within 5 s`,
+            );
+          await new Promise((r) => setTimeout(r, 25));
+        }
+        // Returning commits and releases the lock.
+      });
+      const responses = await Promise.all(inFlight);
+
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(messageOf(responses.find((r) => r.status === 409)!)).toBe(
+        'decision_not_allowed',
+      );
+      expect(await carDecisionsOf(d.car.id)).toHaveLength(1);
+    });
+
+    it('T68 (#323): a token naming no user is a 401 that records nothing; a real decision logs one event without its note (failure → expected, AC1, D8)', async () => {
+      const d = await pendingDriver(68);
+      const ghost = `Bearer ${(await tokens.issue({ id: randomUUID(), role: 'admin' })).accessToken}`;
+      const note = 'Privāta piezīme 323-c';
+      const body = {
+        decision: 'approve',
+        reasonCode: 'approve_checks_passed',
+        reasonText: note,
+      };
+      const spies = (['log', 'warn', 'error'] as const).map((level) =>
+        jest.spyOn(Logger.prototype, level).mockImplementation(),
+      );
+
+      try {
+        const res = await putCar(d.car.id, body, ghost);
+        expect(res.status).toBe(401);
+        expect(messageOf(res)).toBe('invalid_token');
+        expect(await carDecisionsOf(d.car.id)).toHaveLength(0);
+
+        await putCar(d.car.id, body).expect(200);
+        // The note was sent and stored, so its absence below is the log's doing.
+        expect(
+          (await carDecisionsOf(d.car.id)).map((x) => x.reasonText),
+        ).toEqual([note]);
+
+        const calls = spies.map((s) => s.mock.calls);
+        const events = calls
+          .flat(2)
+          .filter(
+            (x: unknown) =>
+              (x as { event?: string } | undefined)?.event ===
+              'driver.vehicle.approval_changed',
+          );
+        expect(events).toHaveLength(1);
+        expect(events[0]).toMatchObject({
+          vehicleId: d.car.id,
+          driverId: d.id,
+          actorId: adminId,
+          decision: 'approve',
+          reasonCode: 'approve_checks_passed',
+          from: 'pending',
+          to: 'approved',
+          at: expect.any(String) as string,
+        });
+        // `inspect`, not `JSON.stringify`: an Error argument stringifies to `{}`.
+        expect(inspect(calls, { depth: 10 })).not.toContain(note);
+      } finally {
+        for (const s of spies) s.mockRestore();
+      }
+    });
   });
 });

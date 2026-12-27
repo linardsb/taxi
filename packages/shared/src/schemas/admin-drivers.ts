@@ -42,7 +42,7 @@ export const adminDriverSummarySchema = z.object({
 });
 export type AdminDriverSummary = z.infer<typeof adminDriverSummarySchema>;
 
-/** One recorded decision about a driver (#319), as an admin reads it back. */
+/** One recorded decision about a driver or car (#319, #323), as an admin reads it back. */
 export const adminDriverDecisionSchema = z.object({
   id: z.string().uuid(),
   decision: z.enum(APPROVAL_DECISIONS),
@@ -58,10 +58,20 @@ export const adminDriverDecisionSchema = z.object({
 });
 export type AdminDriverDecision = z.infer<typeof adminDriverDecisionSchema>;
 
+/**
+ * A car as an admin reads it (#323): the car plus the decisions about it,
+ * newest first by `seq`. `vehicleApprovalStatus` derives its status from the
+ * first. No default, for the reason given on the driver's `decisions` below.
+ */
+export const adminVehicleSchema = vehicleSchema.extend({
+  decisions: z.array(adminDriverDecisionSchema),
+});
+export type AdminVehicle = z.infer<typeof adminVehicleSchema>;
+
 /** `GET /admin/drivers/:id` — the summary plus the profile, licence data, full vehicles and decisions. */
 export const adminDriverDetailSchema = adminDriverSummarySchema.extend({
   profile: driverProfileSchema,
-  vehicles: z.array(vehicleSchema),
+  vehicles: z.array(adminVehicleSchema),
   /** Says whether a person code is stored, never the code (#319). */
   licence: adminDriverLicenceSchema.nullable().default(null),
   /**

@@ -5,6 +5,7 @@ import type {
   MessageKey,
   RideCategory,
   StatusDecision,
+  VehicleDecision,
 } from '@taxi/shared';
 
 /**
@@ -36,6 +37,12 @@ export const DECISION_TITLE: Record<StatusDecision, MessageKey> = {
   reject: 'admin.decision.title_reject',
   suspend: 'admin.decision.title_suspend',
   reinstate: 'admin.decision.title_reinstate',
+};
+
+/** A car's decision, on its button and as its dialog's title; each takes the `{plate}` (#323). */
+export const VEHICLE_DECISION_TITLE: Record<VehicleDecision, MessageKey> = {
+  approve: 'admin.vehicle.title_approve',
+  reject: 'admin.vehicle.title_reject',
 };
 
 /**

@@ -51,6 +51,23 @@ export const lvAdmin = {
   'admin.vehicle.category': 'Kategorija',
   'admin.vehicle.seats': 'Pasažieru vietas',
   'admin.vehicle.child_seat': 'Bērnu sēdeklis',
+  'admin.vehicle.carrier': 'Pārvadātājs',
+  'admin.vehicle.no_carrier': 'Nav piesaistīts',
+  'admin.vehicle.card_number': 'Licences kartītes numurs',
+  'admin.vehicle.card_expires': 'Licences kartīte derīga līdz',
+  'admin.vehicle.card_document': 'Licences kartītes dokumenta atsauce',
+  'admin.vehicle.approval': 'Auto {plate} apstiprinājums',
+  'admin.vehicle.title_approve': 'Apstiprināt auto {plate}',
+  'admin.vehicle.title_reject': 'Noraidīt auto {plate}',
+  'admin.vehicle.history': 'Auto {plate} lēmumu vēsture',
+  'admin.vehicle.card_by_carrier':
+    'Licences kartīti ievadīja pārvadātājs: auto piedāvā braucieniem tikai pēc apstiprināšanas. Ja kartīti mainīsiet, tā skaitīsies administratora ievadīta un apstiprinājumu nevajadzēs, ja vien auto nav noraidīts.',
+  'admin.vehicle.card_not_by_carrier':
+    'Licences kartīti neievadīja pārvadātājs: auto piedāvā braucieniem bez apstiprināšanas, bet noraidītu auto nepiedāvā, līdz to apstiprina.',
+  'admin.vehicle.card_none':
+    'Licences kartītes nav: auto braucieniem nepiedāvā.',
+  'admin.vehicle.card_incomplete':
+    'Licences kartītei vajag visus trīs laukus: numuru, derīguma termiņu un dokumenta atsauci. Ja kartītes nav, atstājiet visus trīs tukšus.',
   // Keys keep `delete`; the action is retire since #316 — the car stays on past rides.
   'admin.vehicle.delete': 'Noņemt no lietošanas',
   'admin.vehicle.delete_confirm':
@@ -75,7 +92,7 @@ export const lvAdmin = {
   'admin.error.driver_licence_incomplete':
     'Trūkst šofera reģistra numura vai personas koda',
   'admin.error.no_licensed_vehicle':
-    'Šoferim nav lietošanā esoša auto ar derīgu licences kartīti',
+    'Šoferim nav lietošanā esoša auto ar derīgu licences kartīti. Noraidīts auto neder, un pārvadātāja ievadītai kartītei vajag apstiprinātu auto.',
   'admin.error.offline': 'Nav interneta savienojuma. Mēģiniet vēlreiz.',
   'admin.error.phone_taken':
     'Šis tālruņa numurs jau ir reģistrēts. Lai piesaistītu esošu šoferi, sazinieties ar administratoru.',

@@ -6,7 +6,7 @@ import { DRIZZLE } from '../../../common/db/db.module';
 import {
   driverNotice,
   insertApprovalDecision,
-  listDriverDecisions,
+  listDecisions,
 } from '../../approval-decisions';
 
 /** A driver asks people to look again at a rejection or suspension (#322, K3). */
@@ -39,7 +39,7 @@ export class DriverReviewService {
 
         const { reviewRequested } = driverNotice(
           row.approvalStatus,
-          await listDriverDecisions(tx, userId),
+          await listDecisions(tx, { kind: 'driver', id: userId }),
         );
         if (reviewRequested) return null;
 

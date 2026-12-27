@@ -1,12 +1,23 @@
-import { Body, Controller, HttpCode, Param, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+} from '@nestjs/common';
 import {
   adminVehicleUpdateSchema,
+  approvalDecisionBodySchema,
+  type AdminVehicle,
   type AdminVehicleUpdate,
-  type Vehicle,
+  type ApprovalDecisionBody,
+  type JwtClaims,
 } from '@taxi/shared';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe';
-import { Roles } from '../../auth';
+import { CurrentUser, Roles } from '../../auth';
 import { AdminDriversService } from './admin-drivers.service';
 
 const vehicleIdSchema = z.string().uuid();
@@ -22,8 +33,20 @@ export class AdminVehiclesController {
     @Param('id', new ZodValidationPipe(vehicleIdSchema)) id: string,
     @Body(new ZodValidationPipe(adminVehicleUpdateSchema))
     body: AdminVehicleUpdate,
-  ): Promise<Vehicle> {
+  ): Promise<AdminVehicle> {
     return this.admin.updateVehicle(id, body);
+  }
+
+  /** Approve or reject, with a reason (#323). */
+  @Put(':id/approval')
+  @Roles('admin')
+  setApproval(
+    @CurrentUser() user: JwtClaims,
+    @Param('id', new ZodValidationPipe(vehicleIdSchema)) id: string,
+    @Body(new ZodValidationPipe(approvalDecisionBodySchema))
+    body: ApprovalDecisionBody,
+  ): Promise<AdminVehicle> {
+    return this.admin.setVehicleApproval(user.sub, id, body);
   }
 
   /** Retire, never delete (#316). */
