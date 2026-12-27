@@ -7,15 +7,20 @@ import { TRIP_STATUSES } from '../trip-status';
 
 /**
  * A calendar day, `YYYY-MM-DD`, in the business day's timezone. The round trip
- * through `Date` refuses a day that does not exist (`2026-02-31`), which
- * Postgres's `::date` would otherwise turn into a 500.
+ * through `Date` refuses a day that does not exist (`2026-02-31`), and the
+ * lower limit refuses year 0000, which `Date` accepts and Postgres has not:
+ * Postgres's `::date` would otherwise turn either into a 500.
  */
 export const tripDaySchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((day) => {
     const date = new Date(`${day}T00:00:00Z`);
-    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(day);
+    return (
+      day >= '0001-01-01' &&
+      !Number.isNaN(date.getTime()) &&
+      date.toISOString().startsWith(day)
+    );
   }, 'invalid_day');
 
 /**

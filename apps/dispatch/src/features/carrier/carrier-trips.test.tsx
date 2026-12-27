@@ -354,7 +354,7 @@ describe('CarrierTrips', () => {
     expect(screen.getByRole('table')).toHaveFocus();
   });
 
-  it('T45: moves the focus to the heading when a retry finds no trips (edge)', async () => {
+  it('T47: moves the focus to the heading when a retry finds no trips (edge)', async () => {
     const trips = vi
       .fn<Handler>()
       .mockResolvedValueOnce(answer(500))

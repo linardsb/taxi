@@ -819,6 +819,8 @@ describe('carrier portal (#323, integration)', () => {
       ['from after to', '?from=2026-03-02&to=2026-03-01'],
       ['a from day that does not exist', '?from=2026-02-31'],
       ['a to day that does not exist', '?to=2026-02-31'],
+      ['a from day in year 0000', '?from=0000-01-01'],
+      ['a to day in year 0000', '?to=0000-12-31'],
     ])(
       'T29: refuses %s with 400 on the list and the export, never a 500 (failure)',
       async (_case, query) => {
