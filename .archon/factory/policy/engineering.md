@@ -28,7 +28,7 @@ The repo's own rules apply in full: `CLAUDE.md` with its hard rules and its defi
 
 - Done is the validation gate in `CLAUDE.md`, green, run as it says: Node 20, Docker running, `.env` created from `.env.example` in a new checkout, and `COMPOSE_PROJECT_NAME=taxi` in a worktree.
 - The gate's database is the one the repo's docker compose starts (the api's `pretest`). This replaces the pack's rule to start your own server on a socket. Connect to no other database.
-- One gate at a time. When a gate fails because another run holds the shared test database, say so; do not change the code for it.
+- Gates of different runs may overlap, and they all share the one compose test database. When a gate fails because another run holds or resets that database, say so; do not change the code for it.
 
 ## The PIV rules
 
