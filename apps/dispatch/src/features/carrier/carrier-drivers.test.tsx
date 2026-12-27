@@ -373,4 +373,119 @@ describe('CarrierDrivers', () => {
     expect(screen.queryByRole('form')).toBeNull();
     expect(callsOf('POST')).toHaveLength(0);
   });
+
+  it('T57a: keeps the focus on a busy retry through a second 500, one request per press, then moves it to the heading (failure)', async () => {
+    const answers: ((r: Response) => void)[] = [];
+    vi.mocked(fetch).mockImplementation(
+      () => new Promise<Response>((resolve) => answers.push(resolve)),
+    );
+    const findRetry = () =>
+      screen.findByRole('button', { name: lv('admin.action.retry') });
+
+    render(<CarrierDrivers onSignOut={onSignOut} />);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]!(answer(500));
+
+    const retry = await findRetry();
+    retry.focus();
+    fireEvent.click(retry);
+    // A second press while the reload runs asks for nothing.
+    fireEvent.click(retry);
+
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(callsOf('GET')).toHaveLength(2);
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    // A browser drops the focus from a disabled button; jsdom does not, so
+    // being enabled is what keeps the focus there.
+    expect(retry).toBeEnabled();
+    answers[1]!(answer(500));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      lv('carrier.drivers.load_failed'),
+    );
+    expect(await findRetry()).toBe(retry);
+    expect(retry).toHaveFocus();
+    fireEvent.click(retry);
+    await vi.waitFor(() => expect(answers).toHaveLength(3));
+    answers[2]!(answer(200, [pending]));
+
+    expect(
+      await screen.findByRole('rowheader', { name: pending.displayName! }),
+    ).toBeInTheDocument();
+    expect(callsOf('GET')).toHaveLength(3);
+    // The focus moves in an effect, which may run after the row is found.
+    await vi.waitFor(() =>
+      expect(
+        screen.getByRole('heading', { name: lv('carrier.drivers.title') }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it('T57b: leaves a focus moved elsewhere alone when the retry succeeds (edge)', async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(answer(500))
+      .mockResolvedValueOnce(answer(200, [pending]));
+
+    const { rerender } = render(<CarrierDrivers onSignOut={onSignOut} />);
+    const retry = await screen.findByRole('button', {
+      name: lv('admin.action.retry'),
+    });
+    addButton().focus();
+    fireEvent.click(retry);
+
+    await screen.findByRole('rowheader', { name: pending.displayName! });
+    // React runs a waiting effect before a new render, so a focus move that
+    // is still to come happens here, before the assertion.
+    rerender(<CarrierDrivers onSignOut={onSignOut} />);
+    expect(addButton()).toHaveFocus();
+  });
+
+  it('T58: keeps the submit busy, enabled and focused while the POST runs, sends one POST, then says «Saglabāt» again after phone_taken (failure)', async () => {
+    let release: (r: Response) => void = () => undefined;
+    serve(
+      [[]],
+      [
+        () =>
+          new Promise<Response>((resolve) => {
+            release = resolve;
+          }),
+      ],
+    );
+
+    render(<CarrierDrivers onSignOut={onSignOut} />);
+    await screen.findByText(lv('carrier.drivers.empty'));
+    fireEvent.click(addButton());
+    fill(typed);
+    const save = screen.getByRole('button', {
+      name: lv('carrier.drivers.save'),
+    });
+    save.focus();
+
+    fireEvent.click(save);
+
+    await vi.waitFor(() => expect(callsOf('POST')).toHaveLength(1));
+    expect(
+      screen.getByRole('button', { name: lv('carrier.drivers.saving') }),
+    ).toBe(save);
+    expect(save).toHaveAttribute('aria-busy', 'true');
+    // A browser drops the focus from a disabled button; jsdom does not, so
+    // being enabled is what keeps the focus there.
+    expect(save).toBeEnabled();
+    expect(save).toHaveFocus();
+    // A second submit while the POST runs sends nothing.
+    fireEvent.click(save);
+    await vi.waitFor(() => expect(save).toHaveFocus());
+    expect(callsOf('POST')).toHaveLength(1);
+
+    release(answer(409, { message: 'phone_taken', statusCode: 409 }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      lv('admin.error.phone_taken'),
+    );
+    expect(save).toHaveAccessibleName(lv('carrier.drivers.save'));
+    expect(save).toHaveAttribute('aria-busy', 'false');
+    expect(callsOf('POST')).toHaveLength(1);
+    expectTyped(typed);
+  });
 });

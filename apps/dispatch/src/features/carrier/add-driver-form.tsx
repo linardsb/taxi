@@ -84,6 +84,7 @@ export function AddDriverForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (sending) return;
     // Read as the console reads a caller's phone: grouped, `00`-prefixed or a
     // bare Latvian mobile becomes E.164, which is all the schema takes.
     const parsed = carrierDriverCreateSchema.safeParse({
@@ -155,8 +156,9 @@ export function AddDriverForm({
       )}
 
       <div style={{ display: 'flex', gap: 'var(--spacing-md)' }}>
-        <button type="submit" disabled={sending} style={buttonStyle}>
-          {t('carrier.drivers.save')}
+        {/* Busy, not `disabled`: a disabled button loses the keyboard focus. */}
+        <button type="submit" aria-busy={sending} style={buttonStyle}>
+          {t(sending ? 'carrier.drivers.saving' : 'carrier.drivers.save')}
         </button>
         <button type="button" onClick={onCancel} style={buttonStyle}>
           {t('carrier.drivers.cancel')}

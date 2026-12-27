@@ -1,94 +1,66 @@
 'use client';
 
-import {
-  carrierSchema,
-  formatMessage,
-  type Carrier,
-  type MessageKey,
-} from '@taxi/shared';
+import { carrierSchema, formatMessage, type MessageKey } from '@taxi/shared';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useState } from 'react';
-import {
-  AdminApiError,
-  AdminAuthExpiredError,
-  adminFetch,
-} from '@/features/admin-shell';
+import { useCallback, useRef } from 'react';
 import { clearSession } from '@/features/auth';
 import { CarrierDrivers } from './carrier-drivers';
-import { buttonStyle } from './styles';
+import { LoadFailure, useCarrierLoad } from './carrier-load';
 
 const t = (key: MessageKey) => formatMessage('lv', key);
 
-type Result = { nonce: number; carrier: Carrier } | { nonce: number; error: MessageKey };
-
-const textStyle: React.CSSProperties = { margin: 0, fontSize: 'var(--font-size-md)' };
+const textStyle: React.CSSProperties = {
+  margin: 0,
+  fontSize: 'var(--font-size-md)',
+};
 
 /**
  * The carrier portal's landing page (#323): the token's own carrier from
- * `GET /carrier/me`, then its drivers (cars are piece 4a of #323; trips are
- * at `/carrier/trips`). Sign-out is in `CarrierNav`.
- * State is written only in the promise callback
- * (`react-hooks/set-state-in-effect`), so loading is derived: no result for
- * the current attempt yet.
+ * `GET /carrier/me`, through `useCarrierLoad`, then its drivers (licences
+ * are at `/carrier/licences`, trips at `/carrier/trips`). Sign-out is in
+ * `CarrierNav`.
  */
 export function CarrierHome() {
   const router = useRouter();
-  const [nonce, setNonce] = useState(0);
-  const [result, setResult] = useState<Result | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
-  // Stable, because `CarrierDrivers`' fetch effect depends on it.
+  // Stable, because the loads' effects depend on it.
   const signOut = useCallback(() => {
     clearSession();
     router.replace('/login');
   }, [router]);
 
-  useEffect(() => {
-    let live = true;
-    adminFetch('/carrier/me', carrierSchema).then(
-      (carrier) => {
-        if (live) setResult({ nonce, carrier });
-      },
-      (error: unknown) => {
-        if (!live) return;
-        if (error instanceof AdminAuthExpiredError) {
-          clearSession();
-          router.replace('/login');
-          return;
-        }
-        const offline = error instanceof AdminApiError && error.code === 'offline';
-        setResult({ nonce, error: offline ? 'admin.error.offline' : 'carrier.error' });
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [nonce, router]);
-
-  const current = result?.nonce === nonce ? result : null;
+  const {
+    data: carrier,
+    error,
+    pending,
+    reload,
+  } = useCarrierLoad(
+    '/carrier/me',
+    carrierSchema,
+    'carrier.error',
+    signOut,
+    heading,
+  );
 
   return (
     <section style={{ display: 'grid', gap: 'var(--spacing-md)' }}>
-      {current === null && (
+      {pending && (
         <p role="status" style={textStyle}>
           {t('console.loading')}
         </p>
       )}
 
-      {current !== null && 'error' in current && (
-        <div style={{ display: 'flex', gap: 'var(--spacing-md)', alignItems: 'center' }}>
-          <p role="alert" style={{ ...textStyle, color: 'var(--color-danger)' }}>
-            {t(current.error)}
-          </p>
-          <button type="button" onClick={() => setNonce((n) => n + 1)} style={buttonStyle}>
-            {t('admin.action.retry')}
-          </button>
-        </div>
-      )}
+      <LoadFailure error={error} pending={pending} onRetry={reload} />
 
-      {current !== null && 'carrier' in current && (
+      {carrier !== null && (
         <>
-          <h1 style={{ margin: 0, fontSize: 'var(--font-size-xl)' }}>
-            {current.carrier.legalName}
+          <h1
+            ref={heading}
+            tabIndex={-1}
+            style={{ margin: 0, fontSize: 'var(--font-size-xl)' }}
+          >
+            {carrier.legalName}
           </h1>
           <CarrierDrivers onSignOut={signOut} />
         </>

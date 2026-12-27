@@ -15,6 +15,7 @@ import {
   type Carrier,
   type CarrierDriver,
   type CarrierDriverCreate,
+  type CarrierLicenceList,
   type CarrierTripExportQuery,
   type CarrierTripFilter,
   type CarrierTripListQuery,
@@ -45,8 +46,8 @@ const tripScope = (
 });
 
 /**
- * The carrier portal (#323): a carrier reads its own records and trips and
- * adds its drivers, scoped by the token's user, never by an id in the request. Every route here is
+ * The carrier portal (#323): a carrier reads its own records, licences and
+ * trips and adds its drivers, scoped by the token's user, never by an id in the request. Every route here is
  * `@CarrierScoped()` (class level) and needs a probe in
  * `carrier-portal.integration.spec.ts`'s `CASES`, or that spec fails.
  */
@@ -78,6 +79,12 @@ export class CarrierPortalController {
     const driver = await this.repo.addDriver(scope, body);
     if (driver === 'phone_taken') throw new ConflictException('phone_taken');
     return driver;
+  }
+
+  /** Its licence and its cars' licence cards, each with its state today. */
+  @Get('licences')
+  licences(@CurrentCarrier() scope: CarrierScope): Promise<CarrierLicenceList> {
+    return this.repo.licences(scope);
   }
 
   /** Trips stamped with this carrier, newest first, with no time floor. */

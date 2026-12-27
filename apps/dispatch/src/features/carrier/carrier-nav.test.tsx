@@ -1,5 +1,5 @@
 import { formatMessage } from '@taxi/shared';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CarrierNav } from './carrier-nav';
 
@@ -20,6 +20,8 @@ const SESSION_KEY = 'taxi.console.session';
 const drivers = () =>
   screen.getByRole('link', { name: lv('carrier.nav.drivers') });
 const trips = () => screen.getByRole('link', { name: lv('carrier.nav.trips') });
+const licences = () =>
+  screen.getByRole('link', { name: lv('carrier.nav.licences') });
 
 afterEach(() => {
   window.localStorage.clear();
@@ -27,7 +29,7 @@ afterEach(() => {
 });
 
 describe('CarrierNav', () => {
-  it('T35: is a named nav linking Drivers and Trips, Drivers current on /carrier (expected)', () => {
+  it('T35a: is a named nav linking Drivers and Trips, Drivers current on /carrier (expected)', () => {
     pathname.value = '/carrier';
     render(<CarrierNav />);
 
@@ -40,7 +42,7 @@ describe('CarrierNav', () => {
     expect(trips()).not.toHaveAttribute('aria-current');
   });
 
-  it('T35: marks only Trips current on /carrier/trips, not Drivers whose path it starts with (edge)', () => {
+  it('T35b: marks only Trips current on /carrier/trips, not Drivers whose path it starts with (edge)', () => {
     pathname.value = '/carrier/trips';
     render(<CarrierNav />);
 
@@ -48,7 +50,7 @@ describe('CarrierNav', () => {
     expect(drivers()).not.toHaveAttribute('aria-current');
   });
 
-  it('T35: signs out: drops the session and goes to /login (expected)', () => {
+  it('T35c: signs out: drops the session and goes to /login (expected)', () => {
     window.localStorage.setItem(SESSION_KEY, '{}');
     render(<CarrierNav />);
 
@@ -60,5 +62,23 @@ describe('CarrierNav', () => {
 
     expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
     expect(replace).toHaveBeenCalledWith('/login');
+  });
+
+  it('T55: links Licences third and marks only it current on /carrier/licences (expected)', () => {
+    pathname.value = '/carrier/licences';
+    render(<CarrierNav />);
+
+    const links = within(
+      screen.getByRole('navigation', { name: lv('carrier.nav.label') }),
+    ).getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([
+      '/carrier',
+      '/carrier/trips',
+      '/carrier/licences',
+    ]);
+    expect(links[2]).toBe(licences());
+    expect(licences()).toHaveAttribute('aria-current', 'page');
+    expect(drivers()).not.toHaveAttribute('aria-current');
+    expect(trips()).not.toHaveAttribute('aria-current');
   });
 });

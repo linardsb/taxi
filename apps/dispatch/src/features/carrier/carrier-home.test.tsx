@@ -91,7 +91,7 @@ describe('CarrierHome', () => {
     // its saved message, so "loading is gone" is asserted on the loading text.
     expect(screen.queryByText(lv('console.loading'))).toBeNull();
 
-    // Moved to carrier-nav.test.tsx (T35): the layout's CarrierNav signs out.
+    // Moved to carrier-nav.test.tsx (T35c): the layout's CarrierNav signs out.
     expect(screen.queryByRole('button', { name: lv('admin.nav.logout') })).toBeNull();
     expect(window.localStorage.getItem(SESSION_KEY)).not.toBeNull();
   });
@@ -133,5 +133,42 @@ describe('CarrierHome', () => {
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
     expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('T56: keeps the focus on a busy retry, then moves it to the legal name when the reload succeeds (failure)', async () => {
+    const answers: ((r: Response) => void)[] = [];
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      String(input).endsWith('/carrier/drivers')
+        ? answer(200, [])
+        : new Promise<Response>((resolve) => answers.push(resolve)),
+    );
+
+    render(<CarrierHome />);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]!(answer(500));
+
+    const retry = await screen.findByRole('button', {
+      name: lv('admin.action.retry'),
+    });
+    retry.focus();
+    fireEvent.click(retry);
+
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(screen.getByRole('button', { name: lv('admin.action.retry') })).toBe(
+      retry,
+    );
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    // A browser drops the focus from a disabled button; jsdom does not, so
+    // being enabled is what keeps the focus there.
+    expect(retry).toBeEnabled();
+    answers[1]!(answer(200, carrier));
+
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent(carrier.legalName);
+    await vi.waitFor(() => expect(heading).toHaveFocus());
+    expect(
+      screen.queryByRole('button', { name: lv('admin.action.retry') }),
+    ).toBeNull();
   });
 });

@@ -10,6 +10,7 @@ const LANG: Language = 'lv';
 const LINKS: readonly { href: string; label: MessageKey }[] = [
   { href: '/carrier', label: 'carrier.nav.drivers' },
   { href: '/carrier/trips', label: 'carrier.nav.trips' },
+  { href: '/carrier/licences', label: 'carrier.nav.licences' },
 ];
 
 const itemStyle: React.CSSProperties = {
