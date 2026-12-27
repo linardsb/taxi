@@ -1,55 +1,34 @@
 'use client';
 
 import {
-  APPROVAL_REASON_LABEL_KEYS,
   carrierDriverSchema,
   formatMessage,
-  type CarrierDriver,
   type MessageKey,
 } from '@taxi/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useRef } from 'react';
 import { z } from 'zod';
 import { APPROVAL_LABEL, statusStyle } from '@/features/admin-drivers';
 import { AddDriverForm } from './add-driver-form';
+import { reasonText } from './approval-text';
 import { LoadFailure, useCarrierLoad } from './carrier-load';
-import { buttonStyle } from './styles';
+import { buttonStyle, cellStyle } from './styles';
+import { useAddPanel } from './use-add-panel';
 
 const t = (key: MessageKey) => formatMessage('lv', key);
 
-const driverListSchema = z.array(carrierDriverSchema);
-
-const cellStyle: React.CSSProperties = {
-  padding: 'var(--spacing-sm)',
-  borderBottom: '1px solid var(--color-border)',
-  textAlign: 'left',
-  verticalAlign: 'middle',
-};
-
-/** The admin's reason as the driver is told it; «—» when there is none. */
-function reasonOf({ notice }: CarrierDriver): string {
-  if (notice?.reason == null) return '—';
-  const label = t(APPROVAL_REASON_LABEL_KEYS[notice.reason.code]);
-  return notice.reason.text === null
-    ? label
-    : `${label}: ${notice.reason.text}`;
-}
+/** `GET /carrier/drivers`; the Add vehicle form reads it too. */
+export const driverListSchema = z.array(carrierDriverSchema);
 
 /**
  * The carrier's drivers (#323): `GET /carrier/drivers` with each one's status
  * and the admin's reason, and the Add driver form, loaded through
- * `useCarrierLoad`. After a save, focus goes to the heading above the refreshed list; after a cancel,
- * back to [Add driver].
+ * `useCarrierLoad`. Where the focus goes after the form is `useAddPanel`'s.
  */
 export function CarrierDrivers({
   onSignOut,
 }: Readonly<{ onSignOut: () => void }>) {
-  const [adding, setAdding] = useState(false);
-  const [saved, setSaved] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
-  // Set when the form closes; an effect, so it runs once the closed form's
-  // place is rendered again and [Add driver] exists to take focus.
-  const focusAfterClose = useRef<'heading' | 'add' | null>(null);
 
   const {
     data: drivers,
@@ -64,17 +43,7 @@ export function CarrierDrivers({
     heading,
   );
 
-  useEffect(() => {
-    if (adding || focusAfterClose.current === null) return;
-    const target = focusAfterClose.current === 'heading' ? heading : addButton;
-    focusAfterClose.current = null;
-    target.current?.focus();
-  }, [adding]);
-
-  const close = (after: 'heading' | 'add') => {
-    focusAfterClose.current = after;
-    setAdding(false);
-  };
+  const panel = useAddPanel(heading, addButton, reload);
 
   return (
     <section style={{ display: 'grid', gap: 'var(--spacing-md)' }}>
@@ -88,17 +57,13 @@ export function CarrierDrivers({
       </h2>
 
       <p role="status" style={statusStyle}>
-        {saved ? t('carrier.drivers.saved') : ''}
+        {panel.saved ? t('carrier.drivers.saved') : ''}
       </p>
 
-      {adding ? (
+      {panel.adding ? (
         <AddDriverForm
-          onSaved={() => {
-            setSaved(true);
-            reload();
-            close('heading');
-          }}
-          onCancel={() => close('add')}
+          onSaved={panel.onSaved}
+          onCancel={panel.cancel}
           onSignOut={onSignOut}
         />
       ) : (
@@ -106,10 +71,7 @@ export function CarrierDrivers({
           <button
             ref={addButton}
             type="button"
-            onClick={() => {
-              setSaved(false);
-              setAdding(true);
-            }}
+            onClick={panel.open}
             style={buttonStyle}
           >
             {t('carrier.drivers.add')}
@@ -163,7 +125,7 @@ export function CarrierDrivers({
                 <td style={cellStyle}>{d.phone}</td>
                 <td style={cellStyle}>{d.registerNumber ?? '—'}</td>
                 <td style={cellStyle}>{t(APPROVAL_LABEL[d.approvalStatus])}</td>
-                <td style={cellStyle}>{reasonOf(d)}</td>
+                <td style={cellStyle}>{reasonText(d.notice?.reason ?? null)}</td>
               </tr>
             ))}
           </tbody>

@@ -9,3 +9,11 @@ export const buttonStyle: React.CSSProperties = {
   fontSize: 'var(--font-size-md)',
   cursor: 'pointer',
 };
+
+/** A cell of the portal's tables. */
+export const cellStyle: React.CSSProperties = {
+  padding: 'var(--spacing-sm)',
+  borderBottom: '1px solid var(--color-border)',
+  textAlign: 'left',
+  verticalAlign: 'middle',
+};

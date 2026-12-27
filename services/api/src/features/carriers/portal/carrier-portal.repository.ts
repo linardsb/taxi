@@ -13,13 +13,29 @@ import {
   type CarrierDriver,
   type CarrierDriverCreate,
   type CarrierLicenceList,
+  type CarrierVehicle,
+  type CarrierVehicleCreate,
   type LicenceState,
   type UserRole,
 } from '@taxi/shared';
-import { and, asc, desc, eq, isNull, sql, type SQLWrapper } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  isNull,
+  sql,
+  type SQL,
+  type SQLWrapper,
+} from 'drizzle-orm';
 import { licenceInForce } from '../../../common/business-day';
 import { DRIZZLE } from '../../../common/db/db.module';
-import { driverApprovalNotice } from '../../approval-decisions';
+import {
+  driverApprovalNotice,
+  vehicleCounts,
+  vehicleRejectionReason,
+  vehicleStanding,
+} from '../../approval-decisions';
 import { carrierLicence, toCarrier } from '../carriers.repository';
 import type { CarrierScope } from './carrier-scope';
 
@@ -30,16 +46,26 @@ import type { CarrierScope } from './carrier-scope';
  */
 const LIST_LIMIT = 500;
 
-/** What the carrier is told of one expiry today, by `licenceInForce` only. */
-const licenceState = (expiresOn: SQLWrapper) =>
-  sql<LicenceState>`case when ${expiresOn} is null then 'none' when ${licenceInForce(expiresOn)} then 'valid' else 'expired' end`;
+/**
+ * What the carrier is told of one expiry today, by `licenceInForce` only.
+ * `inForce` is what it is told while the licence is in date.
+ */
+const licenceState = (
+  expiresOn: SQLWrapper,
+  inForce: SQL<LicenceState> = sql`'valid'`,
+) =>
+  sql<LicenceState>`case when ${expiresOn} is null then 'none' when ${licenceInForce(expiresOn)} then ${inForce} else 'expired' end`;
+
+/** The cars that are the scope's: linked to its carrier and in service. */
+const ownCars = (scope: CarrierScope) =>
+  and(eq(vehicles.carrierId, scope.carrierId), isNull(vehicles.retiredAt));
 
 /**
- * The carrier portal's reads and its one write, adding a driver (#323, K4).
- * Every method but `carrierIdFor` takes a `CarrierScope` first and uses it:
- * a carrier's drivers and its licences are read here, and
- * a driver is added here, never by an id from the request. Its trips are read
- * through `TripsRepository` (`features/trips`), the one read of past trips.
+ * The carrier portal's reads and its two writes, adding a driver and adding a
+ * car (#323, K4). Every method but `carrierIdFor` takes a `CarrierScope` first
+ * and uses it: a carrier's drivers, cars and licences are read and added here,
+ * never by a carrier id from the request. Its trips are read through
+ * `TripsRepository` (`features/trips`), the one read of past trips.
  * `carrierIdFor` is the scope guard's lookup and nothing else's.
  */
 @Injectable()
@@ -141,10 +167,104 @@ export class CarrierPortalRepository {
   }
 
   /**
-   * The carrier's ATD licence and the licence card of each car an admin has
-   * linked to it (`vehicles.carrier_id`, in service), no card first, then the
-   * earliest expiry. A car of one of its drivers that is not linked to it is
-   * not listed.
+   * The scope's cars, by plate, with where each stands and, for a rejected
+   * one, the admin's reason. A driver's name is shown only while that driver
+   * is the scope's too: an admin can link a car whose driver is another
+   * carrier's.
+   */
+  async vehicles(scope: CarrierScope): Promise<CarrierVehicle[]> {
+    const rows = await this.db
+      .select({
+        vehicleId: vehicles.id,
+        plate: vehicles.plate,
+        make: vehicles.make,
+        model: vehicles.model,
+        year: vehicles.year,
+        driverName: sql<
+          string | null
+        >`case when ${eq(drivers.carrierId, scope.carrierId)} then ${users.displayName} end`,
+        status: vehicleStanding(),
+      })
+      .from(vehicles)
+      .innerJoin(drivers, eq(drivers.userId, vehicles.driverId))
+      .innerJoin(users, eq(users.id, drivers.userId))
+      .where(ownCars(scope))
+      .orderBy(asc(vehicles.plate))
+      .limit(LIST_LIMIT);
+    return Promise.all(
+      rows.map(async (r) => ({
+        ...r,
+        driverName: readDisplayName(r.driverName),
+        reason:
+          r.status === 'rejected'
+            ? await vehicleRejectionReason(this.db, r.vehicleId)
+            : null,
+      })),
+    );
+  }
+
+  /**
+   * Adds a car of one of the scope's drivers, linked to the scope's carrier,
+   * with the licence card the carrier attests to, so it waits for an admin's
+   * approval. Another carrier's driver is not found. A plate in service is
+   * refused, whoever holds it, and that car is left alone (Linards, 27 Dec):
+   * `ON CONFLICT DO NOTHING` decides it in the insert. It names no target,
+   * because `vehicles_plate_uix` is a partial index on `upper(plate)`, which
+   * drizzle's `target` cannot name.
+   */
+  async addVehicle(
+    scope: CarrierScope,
+    input: CarrierVehicleCreate,
+  ): Promise<CarrierVehicle | 'driver_not_found' | 'plate_taken'> {
+    const [driver] = await this.db
+      .select({ displayName: users.displayName })
+      .from(drivers)
+      .innerJoin(users, eq(users.id, drivers.userId))
+      .where(
+        and(
+          eq(drivers.userId, input.driverId),
+          eq(drivers.carrierId, scope.carrierId),
+        ),
+      )
+      .limit(1);
+    if (!driver) return 'driver_not_found';
+
+    const card = carrierLicence(input.licenceCard);
+    const [row] = await this.db
+      .insert(vehicles)
+      .values({
+        driverId: input.driverId,
+        carrierId: scope.carrierId,
+        plate: input.plate,
+        make: input.make,
+        model: input.model,
+        year: input.year,
+        passengerSeats: input.passengerSeats,
+        hasChildSeat: input.hasChildSeat,
+        licenceCardNumber: card.number,
+        licenceCardExpiresOn: card.expiresOn,
+        licenceCardVerifiedBy: card.verifiedBy,
+        licenceCardDocumentRef: card.documentRef,
+      })
+      .onConflictDoNothing()
+      .returning({ vehicleId: vehicles.id, status: vehicleStanding() });
+    if (!row) return 'plate_taken';
+    return {
+      ...row,
+      plate: input.plate,
+      make: input.make,
+      model: input.model,
+      year: input.year,
+      driverName: readDisplayName(driver.displayName),
+      reason: null,
+    };
+  }
+
+  /**
+   * The carrier's ATD licence and the licence card of each of its cars
+   * (`ownCars`), no card first, then the earliest expiry. A card in date is
+   * `valid` only on a car that counts for rides (`vehicleCounts`). A car of
+   * one of its drivers that is not linked to it is not listed.
    */
   async licences(scope: CarrierScope): Promise<CarrierLicenceList> {
     const [carrier] = await this.db
@@ -162,15 +282,14 @@ export class CarrierPortalRepository {
         plate: vehicles.plate,
         number: vehicles.licenceCardNumber,
         expiresOn: vehicles.licenceCardExpiresOn,
-        state: licenceState(vehicles.licenceCardExpiresOn),
+        state: licenceState(
+          vehicles.licenceCardExpiresOn,
+          sql`case when ${vehicleCounts()} then 'valid' else 'unapproved' end`,
+        ),
+        status: vehicleStanding(),
       })
       .from(vehicles)
-      .where(
-        and(
-          eq(vehicles.carrierId, scope.carrierId),
-          isNull(vehicles.retiredAt),
-        ),
-      )
+      .where(ownCars(scope))
       .orderBy(
         sql`${vehicles.licenceCardExpiresOn} asc nulls first`,
         asc(vehicles.plate),

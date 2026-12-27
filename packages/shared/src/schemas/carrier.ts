@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   CARRIER_STATUSES,
+  CARRIER_VEHICLE_STATUSES,
   DRIVER_APPROVAL_STATUSES,
   LICENCE_STATES,
   VAT_STATUSES,
@@ -12,11 +13,12 @@ import {
   licenceSchema,
 } from './licence';
 import { displayNameSchema, phoneSchema } from './user';
+import { vehicleCreateSchema } from './vehicle';
 
 // The licensed carrier a trip is provided by (#319, architecture K3). Every
 // route that serves or accepts these is `@Roles('admin')` only, except the
 // carrier portal's (#323), which serves a carrier its own: `GET /carrier/me`,
-// its drivers and its licences (`GET /carrier/licences`) below.
+// its drivers, its cars and its licences (`GET /carrier/licences`) below.
 
 /** A carrier, as the admin reads it. The payout account reference is not on the wire. */
 export const carrierSchema = z.object({
@@ -75,6 +77,35 @@ export const carrierDriverSchema = z.object({
 });
 export type CarrierDriver = z.infer<typeof carrierDriverSchema>;
 
+/**
+ * `POST /carrier/vehicles` (#323): a carrier adds a car, with its licence
+ * card, for one of its own drivers. No `carrierId` (the token's carrier is the
+ * one written), no `category` and no `verifiedBy`. Unknown keys are stripped,
+ * not refused.
+ */
+export const carrierVehicleCreateSchema = vehicleCreateSchema.extend({
+  driverId: z.string().uuid(),
+  licenceCard: licenceEntrySchema,
+});
+export type CarrierVehicleCreate = z.infer<typeof carrierVehicleCreateSchema>;
+
+/**
+ * One of the carrier's cars in service, as `GET /carrier/vehicles` serves it.
+ * `driverName` is `null` for a driver with no name and for one who is not this
+ * carrier's. `reason` is the admin's, `null` unless the car is rejected.
+ */
+export const carrierVehicleSchema = z.object({
+  vehicleId: z.string().uuid(),
+  plate: z.string(),
+  make: z.string(),
+  model: z.string(),
+  year: z.number().int(),
+  driverName: z.string().nullable(),
+  status: z.enum(CARRIER_VEHICLE_STATUSES),
+  reason: driverApprovalNoticeSchema.shape.reason,
+});
+export type CarrierVehicle = z.infer<typeof carrierVehicleSchema>;
+
 /** One licence on the carrier's expiry list, with its state today. */
 const licenceExpiryRowSchema = z.object({
   number: z.string().nullable(),
@@ -84,8 +115,8 @@ const licenceExpiryRowSchema = z.object({
 
 /**
  * `GET /carrier/licences` (#323): the carrier's own ATD licence and the
- * licence card of each car linked to it, most urgent first (no card, then the
- * earliest expiry).
+ * licence card of each car linked to it, with where the car stands, most
+ * urgent first (no card, then the earliest expiry).
  */
 export const carrierLicenceListSchema = z.object({
   carrier: licenceExpiryRowSchema,
@@ -93,6 +124,7 @@ export const carrierLicenceListSchema = z.object({
     licenceExpiryRowSchema.extend({
       vehicleId: z.string().uuid(),
       plate: z.string(),
+      status: z.enum(CARRIER_VEHICLE_STATUSES),
     }),
   ),
 });

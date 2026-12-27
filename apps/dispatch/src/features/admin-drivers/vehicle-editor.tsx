@@ -37,8 +37,8 @@ const CARD_FIELDS = ['number', 'expiresOn', 'documentRef'] as const satisfies Re
 
 /**
  * One car: its fields, then its approval (#323). `category`, the carrier link
- * and the licence card are the admin's to set, and this is the only form that
- * sets them.
+ * and the licence card are the admin's to change, and this is the only form
+ * that changes them; a carrier enters the last two when it adds a car.
  * Fields are held as strings and validated against the shared admin schema on
  * save, so the form cannot accept what the api would refuse. A save sends only
  * the fields the admin changed: the editor is filled once, so a full body would
@@ -48,6 +48,8 @@ const CARD_FIELDS = ['number', 'expiresOn', 'documentRef'] as const satisfies Re
  * only then: the api stamps whatever card it is sent as checked by an admin,
  * so re-sending a carrier's card would let an undecided car take rides. A
  * part-filled card is refused with its own message, its empty fields marked.
+ * It goes with the plate the form was filled or last saved with, so the api
+ * can refuse it when the driver has changed the plate since.
  */
 export function VehicleEditor({
   vehicle,
@@ -109,7 +111,13 @@ export function VehicleEditor({
       cardNumber !== was.cardNumber ||
       cardExpiresOn !== was.cardExpiresOn ||
       cardDocument !== was.cardDocument;
-    const card = { number: cardNumber, expiresOn: cardExpiresOn, documentRef: cardDocument };
+    const card = {
+      number: cardNumber,
+      expiresOn: cardExpiresOn,
+      documentRef: cardDocument,
+      // Not the `vehicle` prop's: a reload can move that under an old card.
+      expectedPlate: was.plate,
+    };
     const empty = CARD_FIELDS.filter((f) => card[f].trim() === '');
     // All three empty clears the card; the schema refuses a part-filled one.
     const licenceCard = empty.length === CARD_FIELDS.length ? null : card;

@@ -13,15 +13,19 @@ export const vehicleSchema = z.object({
   passengerSeats: z.number().int().min(1).max(8),
   hasChildSeat: z.boolean().default(false),
   /**
-   * #319 (K3, p. 8.8). The three admin-only fields below default so a newer
-   * app still parses an api from before them.
+   * #319 (K3, p. 8.8). The three fields below, none of them the driver's to
+   * write, default so a newer app still parses an api from before them.
    */
   wheelchairAccessible: z.boolean().default(false),
-  /** The licensed carrier that holds this car; null until an admin links one. */
+  /**
+   * The licensed carrier that holds this car, set by an admin or by the
+   * carrier that adds the car (#323); null when none holds it.
+   */
   carrierId: z.string().uuid().nullable().default(null),
   /**
-   * The car's licence card, with its provenance; null until an admin records
-   * it, and again once the driver changes the plate.
+   * The car's licence card, with its provenance: recorded by an admin, or by
+   * the carrier that adds the car. Null until then, and again once the driver
+   * changes the plate.
    */
   licenceCard: licenceSchema.nullable().default(null),
 });
@@ -41,8 +45,8 @@ export const normalizePlate = (plate: string): string =>
  * `vehicleSchema` is not driver-writable unless it is named here. The server
  * owns `id`, `driverId` comes from the JWT, `category` is admin-set (#20: it
  * picks the pricing tier, so a driver must not self-promote to `limo`), and
- * the carrier link, licence card and wheelchair flag are admin-set (#319). A
- * driver-created vehicle starts at the column defaults. Not `.strict()`: an
+ * the carrier link, licence card and wheelchair flag are never the driver's to
+ * write (#319). A driver-created vehicle starts at the column defaults. Not `.strict()`: an
  * installed app that still sends `category` has it stripped, not refused.
  */
 export const vehicleCreateSchema = vehicleSchema.pick({

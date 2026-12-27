@@ -17,8 +17,8 @@ type Result<T> =
   { nonce: number; value: T } | { nonce: number; error: MessageKey };
 
 /**
- * One GET for a carrier screen that loads once (#323): home, drivers and
- * licences. State is written only in the promise callback
+ * One GET for a carrier screen that loads once (#323): home, drivers,
+ * vehicles, the Add vehicle form's drivers, and licences. State is written only in the promise callback
  * (`react-hooks/set-state-in-effect`), so `pending` is derived: no result
  * for the current attempt yet. `data` is there only when the current attempt
  * succeeded; `error` is the last failure, kept while its retry runs so

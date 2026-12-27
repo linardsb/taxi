@@ -186,9 +186,11 @@ export const VEHICLE_DECISIONS = [
 export type VehicleDecision = (typeof VEHICLE_DECISIONS)[number];
 
 /**
- * THE status of a vehicle, in the driver's names, from its latest decision
- * (`null` = none recorded). No column stores it. A decision that is not a
- * vehicle's leaves it pending.
+ * The status of a vehicle from its decisions alone, in the driver's names, as
+ * the admin's form shows it (`null` = none recorded). No column stores it. A
+ * decision that is not a vehicle's leaves it pending. What its carrier is told
+ * and what dispatch counts also depend on who entered the licence card: that
+ * is the api's `vehicleStanding`.
  */
 export function vehicleApprovalStatus(
   latest: ApprovalDecision | null,
@@ -211,7 +213,7 @@ export function vehicleDecisionsFrom(
 /**
  * THE licence card that counts only on an approved vehicle (#323): one the
  * carrier entered. Any other card counts unless the vehicle is rejected. Read
- * by the api's `licensedVehicle` and the admin vehicle editor.
+ * by the api's `vehicleStanding` and the admin vehicle editor.
  */
 export const APPROVAL_GATED_VERIFICATION =
   'carrier_attestation' as const satisfies LicenceVerification;

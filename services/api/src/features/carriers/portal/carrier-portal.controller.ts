@@ -3,6 +3,7 @@ import {
   ConflictException,
   Controller,
   Get,
+  NotFoundException,
   Post,
   Query,
   StreamableFile,
@@ -12,6 +13,7 @@ import {
   carrierDriverCreateSchema,
   carrierTripExportQuerySchema,
   carrierTripListQuerySchema,
+  carrierVehicleCreateSchema,
   type Carrier,
   type CarrierDriver,
   type CarrierDriverCreate,
@@ -20,6 +22,8 @@ import {
   type CarrierTripFilter,
   type CarrierTripListQuery,
   type CarrierTripPage,
+  type CarrierVehicle,
+  type CarrierVehicleCreate,
 } from '@taxi/shared';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe';
 import { TripsRepository, type CarrierTripScope } from '../../trips';
@@ -47,8 +51,8 @@ const tripScope = (
 
 /**
  * The carrier portal (#323): a carrier reads its own records, licences and
- * trips and adds its drivers, scoped by the token's user, never by an id in the request. Every route here is
- * `@CarrierScoped()` (class level) and needs a probe in
+ * trips and adds its drivers and cars, scoped by the token's user, never by a
+ * carrier id in the request. Every route here is `@CarrierScoped()` (class level) and needs a probe in
  * `carrier-portal.integration.spec.ts`'s `CASES`, or that spec fails.
  */
 @Controller('carrier')
@@ -79,6 +83,26 @@ export class CarrierPortalController {
     const driver = await this.repo.addDriver(scope, body);
     if (driver === 'phone_taken') throw new ConflictException('phone_taken');
     return driver;
+  }
+
+  /** Its cars in service, with where each stands and why one was rejected. */
+  @Get('vehicles')
+  vehicles(@CurrentCarrier() scope: CarrierScope): Promise<CarrierVehicle[]> {
+    return this.repo.vehicles(scope);
+  }
+
+  /** 409 `plate_taken`, never 403, as for a driver's phone. */
+  @Post('vehicles')
+  async addVehicle(
+    @CurrentCarrier() scope: CarrierScope,
+    @Body(new ZodValidationPipe(carrierVehicleCreateSchema))
+    body: CarrierVehicleCreate,
+  ): Promise<CarrierVehicle> {
+    const car = await this.repo.addVehicle(scope, body);
+    if (car === 'driver_not_found')
+      throw new NotFoundException('driver_not_found');
+    if (car === 'plate_taken') throw new ConflictException('plate_taken');
+    return car;
   }
 
   /** Its licence and its cars' licence cards, each with its state today. */

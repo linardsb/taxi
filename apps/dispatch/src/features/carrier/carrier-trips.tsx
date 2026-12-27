@@ -27,7 +27,7 @@ import {
 } from '@/features/admin-shell';
 import { clearSession } from '@/features/auth';
 import { ExportTripsButton } from './export-trips-button';
-import { buttonStyle } from './styles';
+import { buttonStyle, cellStyle } from './styles';
 import { tripQuery, type TripFilter } from './trip-query';
 
 const t = (key: MessageKey) => formatMessage('lv', key);
@@ -67,13 +67,6 @@ interface Loaded {
   nextBefore: string | null;
   error: MessageKey | null;
 }
-
-const cellStyle: React.CSSProperties = {
-  padding: 'var(--spacing-sm)',
-  borderBottom: '1px solid var(--color-border)',
-  textAlign: 'left',
-  verticalAlign: 'middle',
-};
 
 const COLUMNS: readonly MessageKey[] = [
   'carrier.trips.col_day',

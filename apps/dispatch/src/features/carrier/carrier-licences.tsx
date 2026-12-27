@@ -10,7 +10,9 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useRef } from 'react';
 import { statusStyle } from '@/features/admin-drivers';
 import { clearSession } from '@/features/auth';
+import { VEHICLE_STATUS_LABEL } from './approval-text';
 import { LoadFailure, useCarrierLoad } from './carrier-load';
+import { cellStyle } from './styles';
 
 const t = (key: MessageKey) => formatMessage('lv', key);
 
@@ -18,20 +20,14 @@ const STATE_LABEL: Record<LicenceState, MessageKey> = {
   valid: 'carrier.licences.state_valid',
   expired: 'carrier.licences.state_expired',
   none: 'carrier.licences.state_none',
-};
-
-const cellStyle: React.CSSProperties = {
-  padding: 'var(--spacing-sm)',
-  borderBottom: '1px solid var(--color-border)',
-  textAlign: 'left',
-  verticalAlign: 'middle',
+  unapproved: 'carrier.licences.state_unapproved',
 };
 
 /**
  * The carrier's licence expiry list (#323): its own ATD licence, then the
  * licence card of each car linked to it, in the api's order (most urgent
- * first). The state is the api's, decided by the same day rule dispatch
- * uses; this screen never compares dates.
+ * first), with where the car stands. State and status are the api's, decided
+ * by the rules dispatch uses; this screen never compares dates.
  */
 export function CarrierLicences() {
   const router = useRouter();
@@ -62,11 +58,15 @@ export function CarrierLicences() {
           {
             key: 'carrier',
             item: t('carrier.licences.carrier_row'),
+            approval: '—',
             ...list.carrier,
           },
           ...list.vehicles.map((v) => ({
             key: v.vehicleId,
             item: v.plate,
+            // With no card the state column already says so.
+            approval:
+              v.status === 'no_card' ? '—' : t(VEHICLE_STATUS_LABEL[v.status]),
             ...v,
           })),
         ];
@@ -110,6 +110,9 @@ export function CarrierLicences() {
               <th scope="col" style={cellStyle}>
                 {t('carrier.licences.col_state')}
               </th>
+              <th scope="col" style={cellStyle}>
+                {t('carrier.licences.col_approval')}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -121,6 +124,7 @@ export function CarrierLicences() {
                 <td style={cellStyle}>{r.number ?? '—'}</td>
                 <td style={cellStyle}>{r.expiresOn ?? '—'}</td>
                 <td style={cellStyle}>{t(STATE_LABEL[r.state])}</td>
+                <td style={cellStyle}>{r.approval}</td>
               </tr>
             ))}
           </tbody>

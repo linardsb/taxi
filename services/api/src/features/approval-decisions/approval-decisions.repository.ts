@@ -1,5 +1,6 @@
-import { approvalDecisions, users, type Db } from '@taxi/db';
+import { approvalDecisions, users, vehicles, type Db } from '@taxi/db';
 import {
+  APPROVAL_GATED_VERIFICATION,
   canRequestReview,
   driverStatusAfter,
   readDisplayName,
@@ -7,6 +8,7 @@ import {
   type AdminDriverDecision,
   type ApprovalDecision,
   type ApprovalReasonCode,
+  type CarrierVehicleStatus,
   type DriverApprovalNotice,
   type DriverApprovalStatus,
 } from '@taxi/shared';
@@ -66,7 +68,7 @@ const SUBJECT_COLUMN = {
  * A subject's decisions, newest first by `seq`, never by `decided_at`. No
  * limit: a cut list would hide a decision the record exists to explain, and
  * rows grow with admins' decisions, not with traffic. The note goes to admins
- * and is never logged; `driverNotice` is what a driver sees of this list.
+ * and is never logged; `driverNotice` is what a non-admin sees of this list.
  */
 export async function listDecisions(
   db: Db | DbTx,
@@ -92,17 +94,43 @@ export async function listDecisions(
  * A car's latest decision inside a statement (#323): a scalar subquery, NULL
  * when none is recorded. Newest by `seq`, as `listDecisions` orders it.
  */
-export function latestVehicleDecision(vehicleId: SQLWrapper): SQL {
+function latestVehicleDecision(vehicleId: SQLWrapper): SQL {
   return sql`(select ${approvalDecisions.decision} from ${approvalDecisions} where ${approvalDecisions.vehicleId} = ${vehicleId} order by ${approvalDecisions.seq} desc limit 1)`;
 }
 
 /**
- * What the driver is told, out of `listDecisions`' newest-first rows
- * (#322). The record holds status decisions and review requests only, so a
+ * THE rule for where a car stands (#323), over `vehicles` (unaliased) in the
+ * caller's statement. `CARRIER_VEHICLE_STATUSES` says what each value means;
+ * the first case that holds wins, so a rejected car stays `rejected` whoever
+ * entered its card, or with none. What a carrier is told and what dispatch
+ * counts are both read from here, so the two cannot disagree.
+ *
+ * The decision must stay a nested `sql`: in a single-table select or a
+ * RETURNING, drizzle prints a selected field's own columns without their
+ * table, and inside the subquery a bare `id` would be the decision's.
+ */
+export function vehicleStanding(): SQL<CarrierVehicleStatus> {
+  const latest = latestVehicleDecision(vehicles.id);
+  return sql<CarrierVehicleStatus>`case when ${latest} = 'reject' then 'rejected' when ${vehicles.licenceCardVerifiedBy} is null then 'no_card' when ${latest} = 'approve' then 'approved' when ${eq(vehicles.licenceCardVerifiedBy, APPROVAL_GATED_VERIFICATION)} then 'pending' else 'checked' end`;
+}
+
+/**
+ * Whether the car's standing lets it count for rides. Its card's expiry is a
+ * separate question: `licenceInForce`.
+ */
+export function vehicleCounts(): SQL<boolean> {
+  return sql<boolean>`(${vehicleStanding()} in ('approved', 'checked'))`;
+}
+
+/**
+ * What a non-admin is told, out of `listDecisions`' newest-first rows: a
+ * driver of its own decision (#322), a carrier of its driver's or its car's
+ * (#323). The record holds status decisions and review requests only, so a
  * request that is the newest row is one nobody has decided since.
  *
  * The reason is the latest status decision's, and only when that decision led
- * to the status the driver has now: a status older than the record gets none.
+ * to `status`, the one the reader is shown: a status older than the record, or
+ * one a newer decision has replaced, gets none.
  * Built key by key, so neither the admin's name nor a note beside a named
  * reason can ride along.
  */
@@ -136,6 +164,18 @@ export async function driverApprovalNotice(
     status,
     await listDecisions(db, { kind: 'driver', id: driverId }),
   );
+}
+
+/**
+ * What a carrier is told of its rejected car (#323): the reason `driverNotice`
+ * allows a non-admin.
+ */
+export async function vehicleRejectionReason(
+  db: Db | DbTx,
+  vehicleId: string,
+): Promise<DriverApprovalNotice['reason']> {
+  const decisions = await listDecisions(db, { kind: 'vehicle', id: vehicleId });
+  return driverNotice('rejected', decisions).reason;
 }
 
 /**

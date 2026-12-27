@@ -124,7 +124,7 @@ export const en = {
   'console.assign_error_driver_not_approved':
     'The driver is not approved — cannot assign',
   'console.assign_error_licence_invalid':
-    'Cannot assign: the driver licence data, car licence card or carrier licence is missing or expired, or the carrier is not active',
+    "Cannot assign: the driver licence data, car licence card or carrier licence is missing or expired, the carrier is not active, or the driver's car was rejected or is waiting for approval",
   'console.assign_error_ride_not_assignable':
     'The ride is already assigned or cancelled — the board will catch up',
   'console.assign_error_ride_already_assigned':
@@ -224,7 +224,7 @@ export const en = {
   'driver.error.driver_not_approved':
     'Your profile is not approved to drive right now.',
   'driver.error.licence_invalid':
-    "Your licence, your car's licence card or your carrier is not valid. Contact the dispatcher.",
+    "Your licence, your car's licence card or your carrier is not valid, or your car was rejected or is waiting for approval. Contact the dispatcher.",
   'driver.error.plate_taken': 'This plate is already registered.',
   'driver.loading': 'Loading…',
   'driver.error.offline': 'No connection to the server.',

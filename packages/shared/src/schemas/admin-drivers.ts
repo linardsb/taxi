@@ -108,10 +108,19 @@ export type AdminDriverUpdate = z.infer<typeof adminDriverUpdateSchema>;
  * the wheelchair flag and the licence card: all the admin's to set. The card
  * is an entry replaced whole; the server stamps its provenance. `null` clears
  * the link or the card.
+ *
+ * `expectedPlate` is the plate the car had when the admin filled in the card.
+ * The api refuses the card with 409 `plate_changed` when the car's plate is
+ * another by then: a card belongs to one plate, and the driver can change the
+ * plate while the admin's page is open (#323).
  */
 export const adminVehicleUpdateSchema = vehicleSchema
   .omit({ id: true, driverId: true, licenceCard: true })
-  .extend({ licenceCard: licenceEntrySchema.nullable() })
+  .extend({
+    licenceCard: licenceEntrySchema
+      .extend({ expectedPlate: vehicleSchema.shape.plate.optional() })
+      .nullable(),
+  })
   .partial()
   .refine(nonEmpty, { message: 'empty update' });
 export type AdminVehicleUpdate = z.infer<typeof adminVehicleUpdateSchema>;
