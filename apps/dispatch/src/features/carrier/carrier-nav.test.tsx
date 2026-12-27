@@ -1,5 +1,5 @@
 import { formatMessage } from '@taxi/shared';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CarrierNav } from './carrier-nav';
 
@@ -20,6 +20,8 @@ const SESSION_KEY = 'taxi.console.session';
 const drivers = () =>
   screen.getByRole('link', { name: lv('carrier.nav.drivers') });
 const trips = () => screen.getByRole('link', { name: lv('carrier.nav.trips') });
+const licences = () =>
+  screen.getByRole('link', { name: lv('carrier.nav.licences') });
 
 afterEach(() => {
   window.localStorage.clear();
@@ -46,6 +48,24 @@ describe('CarrierNav', () => {
 
     expect(trips()).toHaveAttribute('aria-current', 'page');
     expect(drivers()).not.toHaveAttribute('aria-current');
+  });
+
+  it('T55: links Licences third and marks only it current on /carrier/licences (expected)', () => {
+    pathname.value = '/carrier/licences';
+    render(<CarrierNav />);
+
+    const links = within(
+      screen.getByRole('navigation', { name: lv('carrier.nav.label') }),
+    ).getAllByRole('link');
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([
+      '/carrier',
+      '/carrier/trips',
+      '/carrier/licences',
+    ]);
+    expect(links[2]).toBe(licences());
+    expect(licences()).toHaveAttribute('aria-current', 'page');
+    expect(drivers()).not.toHaveAttribute('aria-current');
+    expect(trips()).not.toHaveAttribute('aria-current');
   });
 
   it('T35: signs out: drops the session and goes to /login (expected)', () => {

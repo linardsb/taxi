@@ -134,4 +134,38 @@ describe('CarrierHome', () => {
     expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('T56: keeps the focus on a busy retry, then moves it to the legal name when the reload succeeds (failure)', async () => {
+    const answers: ((r: Response) => void)[] = [];
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      String(input).endsWith('/carrier/drivers')
+        ? answer(200, [])
+        : new Promise<Response>((resolve) => answers.push(resolve)),
+    );
+
+    render(<CarrierHome />);
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    answers[0]!(answer(500));
+
+    const retry = await screen.findByRole('button', {
+      name: lv('admin.action.retry'),
+    });
+    retry.focus();
+    fireEvent.click(retry);
+
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    expect(screen.getByRole('button', { name: lv('admin.action.retry') })).toBe(
+      retry,
+    );
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute('aria-busy', 'true');
+    answers[1]!(answer(200, carrier));
+
+    const heading = await screen.findByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent(carrier.legalName);
+    expect(heading).toHaveFocus();
+    expect(
+      screen.queryByRole('button', { name: lv('admin.action.retry') }),
+    ).toBeNull();
+  });
 });

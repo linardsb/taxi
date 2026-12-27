@@ -9,7 +9,14 @@ import {
   PATH_METADATA,
 } from '@nestjs/common/constants';
 import { MetadataScanner, ModulesContainer, Reflector } from '@nestjs/core';
-import { carrierUsers, drivers, rideOffers, users, type Db } from '@taxi/db';
+import {
+  carrierUsers,
+  drivers,
+  rideOffers,
+  users,
+  vehicles,
+  type Db,
+} from '@taxi/db';
 import {
   authSessionSchema,
   carrierDriverSchema,
@@ -17,6 +24,7 @@ import {
   vehicleSchema,
   type Carrier,
   type CarrierDriver,
+  type CarrierLicenceList,
   type CarrierTripPage,
   type UserRole,
 } from '@taxi/shared';
@@ -134,6 +142,62 @@ const riga = (local: string): SQL =>
   sql`${local}::timestamp at time zone 'Europe/Riga'`;
 
 const YESTERDAY = sql`now() - interval '1 day'`;
+
+/** A random active-plate-unique plate: `prefix` and 8 uppercase hex chars. */
+const plateOf = (prefix: string) =>
+  `${prefix}${randomUUID().replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+
+/**
+ * A car of `driverId` (an existing driver), linked to `carrierId`. `card` is
+ * the licence card's expiry: all four card columns set, or none
+ * (`vehicles_licence_card_ck`).
+ */
+const insertCar = async (
+  db: Db,
+  car: {
+    driverId: string;
+    carrierId: string | null;
+    plate: string;
+    card?: string;
+    retiredAt?: Date;
+  },
+): Promise<string> => {
+  const [row] = await db
+    .insert(vehicles)
+    .values({
+      driverId: car.driverId,
+      carrierId: car.carrierId,
+      plate: car.plate,
+      make: 'Skoda',
+      model: 'Octavia',
+      year: 2019,
+      passengerSeats: 4,
+      retiredAt: car.retiredAt ?? null,
+      ...(car.card === undefined
+        ? {}
+        : {
+            licenceCardNumber: `LK-${car.plate}`,
+            licenceCardExpiresOn: car.card,
+            licenceCardVerifiedBy: 'admin_document_check' as const,
+            licenceCardDocumentRef: 'scan-card.pdf',
+          }),
+    })
+    .returning({ id: vehicles.id });
+  return row!.id;
+};
+
+/** The raw `GET /carrier/licences` body, never a schema parse: zod would strip a leaked key. */
+const licencesOf = async (
+  http: ReturnType<typeof request>,
+  auth: string,
+  query = '',
+): Promise<CarrierLicenceList> =>
+  (
+    await http
+      .get(`/carrier/licences${query}`)
+      .set('authorization', auth)
+      .expect(200)
+  ).body as CarrierLicenceList;
 
 type Route = {
   key: string;
@@ -359,6 +423,43 @@ const CASES: Record<string, (c: ProbeCtx) => Promise<void>> = {
     );
     expect(res.text).toContain(ofA);
     expect(res.text).not.toContain(ofB);
+  },
+
+  // T48: B's id in the query is ignored; A's carded car is listed, B's is not.
+  'GET /carrier/licences': async ({ http, authA, authB, a, b, db }) => {
+    const aDriver = await addDriver(http, authA, p(60));
+    const bDriver = await addDriver(http, authB, p(61));
+    const aPlate = plateOf('LA');
+    const ofA = await insertCar(db, {
+      driverId: aDriver.userId,
+      carrierId: a.id,
+      plate: aPlate,
+      card: '2099-12-31',
+    });
+    const ofB = await insertCar(db, {
+      driverId: bDriver.userId,
+      carrierId: b.id,
+      plate: plateOf('LB'),
+      card: '2099-12-31',
+    });
+
+    const body = await licencesOf(http, authA, `?carrierId=${b.id}`);
+
+    expect(body.carrier).toEqual({
+      number: 'ATD-0420',
+      expiresOn: '2099-12-31',
+      state: 'valid',
+    });
+    const ids = body.vehicles.map((v) => v.vehicleId);
+    expect(ids).toContain(ofA);
+    expect(ids).not.toContain(ofB);
+    expect(body.vehicles.find((v) => v.vehicleId === ofA)).toEqual({
+      vehicleId: ofA,
+      plate: aPlate,
+      number: `LK-${aPlate}`,
+      expiresOn: '2099-12-31',
+      state: 'valid',
+    });
   },
 };
 
@@ -944,6 +1045,65 @@ describe('carrier portal (#323, integration)', () => {
       } finally {
         spy.mockRestore();
       }
+    });
+  });
+
+  describe('carrier licences', () => {
+    it('T49: lists only its in-service linked cars, no card first then the earliest expiry, each with its state today (edge)', async () => {
+      const d = await createCarrier('SIA Pārvadātājs Licences');
+      await ctx.app.get(CarriersRepository).update(d.id, {
+        licence: {
+          number: 'ATD-0420',
+          expiresOn: '2001-01-01',
+          documentRef: 'scan-0420.pdf',
+        },
+      });
+      const loginD = await provisionCarrierLogin(ctx.db, {
+        phone: p(62),
+        registerNumber: d.registerNumber,
+      });
+      if (loginD.outcome !== 'created') throw new Error(loginD.outcome);
+      const authD = await bearer(loginD.userId, 'carrier');
+
+      expect(await licencesOf(http, authD)).toEqual({
+        carrier: {
+          number: 'ATD-0420',
+          expiresOn: '2001-01-01',
+          state: 'expired',
+        },
+        vehicles: [],
+      });
+
+      const driver = await addDriver(http, authD, p(63));
+      // Reverse-alphabetical, so a plate sort cannot pass for the expiry order.
+      const [p1, p2, p3] = [plateOf('Z'), plateOf('M'), plateOf('A')];
+      const car = (
+        plate: string,
+        over: { carrierId?: string | null; card?: string; retiredAt?: Date },
+      ) =>
+        insertCar(ctx.db, {
+          driverId: driver.userId,
+          carrierId: d.id,
+          plate,
+          ...over,
+        });
+      await car(p3, { card: '2099-12-31' });
+      await car(p1, {});
+      await car(p2, { card: '2001-01-01' });
+      await car(plateOf('R'), { card: '2099-12-31', retiredAt: new Date() });
+      await car(plateOf('N'), { card: '2099-12-31', carrierId: null });
+
+      const body = await licencesOf(http, authD);
+
+      expect(body.carrier.state).toBe('expired');
+      expect(body.vehicles.map((v) => [v.plate, v.expiresOn, v.state])).toEqual(
+        [
+          [p1, null, 'none'],
+          [p2, '2001-01-01', 'expired'],
+          [p3, '2099-12-31', 'valid'],
+        ],
+      );
+      expect(body.vehicles[0]!.number).toBeNull();
     });
   });
 });

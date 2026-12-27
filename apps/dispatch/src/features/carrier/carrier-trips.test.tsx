@@ -117,6 +117,9 @@ const applyButton = () =>
   screen.getByRole('button', { name: lv('carrier.trips.apply') });
 const exportButton = () =>
   screen.getByRole('button', { name: lv('carrier.trips.export') });
+/** The same button while its export runs: its visible label says so. */
+const exportingButton = () =>
+  screen.getByRole('button', { name: lv('carrier.trips.exporting') });
 
 beforeEach(() => {
   window.localStorage.setItem(SESSION_KEY, JSON.stringify(carrierSession));
@@ -157,7 +160,7 @@ describe('CarrierTrips', () => {
     ).toBeNull();
   });
 
-  it('T38: shows an alert on a 500 and the retry button loads again (failure)', async () => {
+  it('T38a: shows an alert on a 500 and the retry button loads again (failure)', async () => {
     const trips = vi
       .fn<Handler>()
       .mockResolvedValueOnce(answer(500))
@@ -179,7 +182,7 @@ describe('CarrierTrips', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('T38: leaves only «Visi šoferi» when the drivers fail to load (failure)', async () => {
+  it('T38b: leaves only «Visi šoferi» when the drivers fail to load (failure)', async () => {
     serve({
       trips: async () => answer(200, page([])),
       drivers: async () => answer(500),
@@ -224,7 +227,7 @@ describe('CarrierTrips', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('T40: defaultRange is the Rīga date and 29 days before it (expected)', () => {
+  it('T40a: defaultRange is the Rīga date and 29 days before it (expected)', () => {
     expect(defaultRange(new Date('2026-03-30T12:00:00Z'))).toEqual({
       from: '2026-03-01',
       to: '2026-03-30',
@@ -242,7 +245,7 @@ describe('CarrierTrips', () => {
     });
   });
 
-  it('T40: loads the default range first, then sends the applied driver; no driverId for all drivers (expected)', async () => {
+  it('T40b: loads the default range first, then sends the applied driver; no driverId for all drivers (expected)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-03-30T12:00:00Z'));
     serve({ trips: async () => answer(200, page([trip(1)])) });
@@ -271,7 +274,7 @@ describe('CarrierTrips', () => {
     });
   });
 
-  it('T40: a from after to shows an alert and sends no request (failure)', async () => {
+  it('T40c: a from after to shows an alert and sends no request (failure)', async () => {
     serve({ trips: async () => answer(200, page([])) });
 
     render(<CarrierTrips />);
@@ -354,6 +357,27 @@ describe('CarrierTrips', () => {
     expect(screen.getByRole('table')).toHaveFocus();
   });
 
+  it('T46: leaves the focus alone while [Rādīt vairāk] is still there (edge)', async () => {
+    const trips = vi
+      .fn<Handler>()
+      .mockResolvedValueOnce(answer(200, page([trip(1)], trip(1).id)))
+      .mockResolvedValueOnce(answer(200, page([trip(2)], trip(2).id)));
+    serve({ trips });
+
+    render(<CarrierTrips />);
+    // Clicked without focus, as a mouse click is in a browser that does not
+    // focus a button.
+    fireEvent.click(
+      await screen.findByRole('button', { name: lv('carrier.trips.more') }),
+    );
+
+    await screen.findByText('12:00');
+    expect(
+      screen.getByRole('button', { name: lv('carrier.trips.more') }),
+    ).toHaveAttribute('aria-busy', 'false');
+    expect(screen.getByRole('table')).not.toHaveFocus();
+  });
+
   it('T47: moves the focus to the heading when a retry finds no trips (edge)', async () => {
     const trips = vi
       .fn<Handler>()
@@ -374,27 +398,6 @@ describe('CarrierTrips', () => {
     expect(
       screen.getByRole('heading', { name: lv('carrier.trips.title') }),
     ).toHaveFocus();
-  });
-
-  it('T46: leaves the focus alone while [Rādīt vairāk] is still there (edge)', async () => {
-    const trips = vi
-      .fn<Handler>()
-      .mockResolvedValueOnce(answer(200, page([trip(1)], trip(1).id)))
-      .mockResolvedValueOnce(answer(200, page([trip(2)], trip(2).id)));
-    serve({ trips });
-
-    render(<CarrierTrips />);
-    // Clicked without focus, as a mouse click is in a browser that does not
-    // focus a button.
-    fireEvent.click(
-      await screen.findByRole('button', { name: lv('carrier.trips.more') }),
-    );
-
-    await screen.findByText('12:00');
-    expect(
-      screen.getByRole('button', { name: lv('carrier.trips.more') }),
-    ).toHaveAttribute('aria-busy', 'false');
-    expect(screen.getByRole('table')).not.toHaveFocus();
   });
 
   describe('export', () => {
@@ -446,11 +449,15 @@ describe('CarrierTrips', () => {
       fireEvent.click(exportButton());
 
       await vi.waitFor(() => expect(exportUrls()).toHaveLength(1));
-      expect(exportButton()).toHaveAttribute('aria-busy', 'true');
+      // The busy label replaces «Eksportēt CSV» while the export runs.
+      expect(
+        screen.queryByRole('button', { name: lv('carrier.trips.export') }),
+      ).toBeNull();
+      expect(exportingButton()).toHaveAttribute('aria-busy', 'true');
       // As in T45: a browser drops the focus from a disabled button.
-      expect(exportButton()).toBeEnabled();
+      expect(exportingButton()).toBeEnabled();
       // A second press while the export runs asks for nothing.
-      fireEvent.click(exportButton());
+      fireEvent.click(exportingButton());
       expect(exportUrls()).toHaveLength(1);
       expect(Object.fromEntries(exportUrls()[0]!.searchParams)).toEqual({
         ...applied,
@@ -473,6 +480,9 @@ describe('CarrierTrips', () => {
       await vi.waitFor(() =>
         expect(exportButton()).toHaveAttribute('aria-busy', 'false'),
       );
+      expect(
+        screen.queryByRole('button', { name: lv('carrier.trips.exporting') }),
+      ).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
     });
 
