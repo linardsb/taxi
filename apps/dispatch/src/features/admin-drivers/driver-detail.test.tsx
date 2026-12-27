@@ -1,5 +1,5 @@
 import { APPROVAL_REASON_LABEL_KEYS, formatMessage, type MessageKey } from '@taxi/shared';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DriverDetail } from './driver-detail';
 import {
@@ -918,7 +918,7 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     expect(car().queryByRole('list')).toBeNull();
   });
 
-  it('T71: says when a decision does not affect rides, and when there is no card (edge)', async () => {
+  it('T71: says what a decision does for a card no carrier entered, and when there is no card (edge)', async () => {
     const byAdmin = {
       ...vehicle,
       licenceCard: { ...carrierCard, verifiedBy: 'admin_document_check' },
@@ -1132,7 +1132,8 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     change('Licences kartītes numurs', 'LK-002');
     saveCar();
 
-    expect(await car().findByRole('alert')).toHaveTextContent(lv('admin.vehicle.card_incomplete'));
+    // That message alone: nothing else is wrong.
+    expect((await car().findByRole('alert')).textContent).toBe(lv('admin.vehicle.card_incomplete'));
     expect(markedFields()).toEqual(['Licences kartīte derīga līdz', 'Licences kartītes dokumenta atsauce']);
     expect(patchBodies()).toHaveLength(0);
   });
@@ -1182,6 +1183,55 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     expect(car().getByLabelText('Pārvadātājs')).toHaveDisplayValue(
       'SIA Testa Taksi (40000000001)',
     );
+  });
+
+  it('T81: a part-filled card and another invalid field are both reported at once (failure)', async () => {
+    routeFetch([{ path: `/admin/drivers/${DRIVER_A}`, body: detail() }]);
+    await loaded();
+
+    change('Licences kartītes numurs', 'LK-002');
+    change(lv('admin.vehicle.year'), 'abc');
+    saveCar();
+
+    const alert = await car().findByRole('alert');
+    expect(alert).toHaveTextContent(lv('admin.vehicle.card_incomplete'));
+    expect(alert).toHaveTextContent(lv('admin.error.invalid_input'));
+    expect(patchBodies()).toHaveLength(0);
+  });
+
+  it('T82: Save keeps the keyboard focus while it runs and ignores a second press (edge)', async () => {
+    let answer = () => {};
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail() },
+      {
+        method: 'PATCH',
+        path: `/admin/vehicles/${VEHICLE_A}`,
+        body: { ...vehicle, category: 'limo' },
+        gate,
+      },
+    ]);
+    await loaded();
+    const save = car().getByRole('button', { name: 'Saglabāt' });
+    save.focus();
+
+    change('Kategorija', 'limo');
+    saveCar();
+    await vi.waitFor(() => expect(save).toHaveAttribute('aria-busy', 'true'));
+    // A disabled button loses the focus in a browser; jsdom keeps it there.
+    expect(save).toBeEnabled();
+    // Settled before the check: a refused second press would show its error now.
+    await act(async () => saveCar());
+    expect(car().queryByRole('alert')).toBeNull();
+
+    answer();
+    await car().findByText('Saglabāts');
+    expect(save).toHaveAttribute('aria-busy', 'false');
+    expect(save).toHaveFocus();
+    expect(car().queryByRole('alert')).toBeNull();
+    expect(patchBodies()).toEqual([{ category: 'limo' }]);
   });
 });
 

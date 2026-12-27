@@ -1210,25 +1210,49 @@ describe('admin drivers (#20, integration)', () => {
       await goOnline(d.auth).expect(200);
     });
 
-    it('T65 (#323): a patch without the card leaves it the carrier’s; an admin’s new card counts without a decision; both answers carry the decisions (edge, AC2, D3)', async () => {
+    it('T64 (#323): a rejected car never counts, though an admin entered its card, until an admin approves it (failure → expected, AC2)', async () => {
+      const d = await rosterDriver(64);
+      await approve(d.id).expect(200);
+      await goOnline(d.auth).expect(200);
+      expect(await rosterIds()).toContain(d.id);
+
+      await rejectCar(d.car.id).expect(200);
+      expect(await rosterIds()).not.toContain(d.id);
+      await goOffline(d.auth);
+      expect(messageOf(await goOnline(d.auth).expect(409))).toBe(
+        'licence_invalid',
+      );
+
+      // A new card from an admin does not lift the rejection.
+      const patched = adminVehicleSchema.parse(
+        (await patchCar(d.car.id, { licenceCard: licence(rigaToday()) })).body,
+      );
+      expect(patched.licenceCard?.verifiedBy).toBe('admin_document_check');
+      expect(patched.decisions.map((x) => x.decision)).toEqual(['reject']);
+      expect(await rosterIds()).not.toContain(d.id);
+
+      await approveCar(d.car.id).expect(200);
+      expect(await rosterIds()).toContain(d.id);
+      await goOnline(d.auth).expect(200);
+    });
+
+    it('T65 (#323): on an undecided car, a patch without the card leaves it the carrier’s; an admin’s new card counts without a decision (edge, AC2, D3)', async () => {
       const d = await rosterDriver(65);
       await approve(d.id).expect(200);
       await markCarrierEntered(d.car.id);
-      await rejectCar(d.car.id).expect(200);
 
       const first = adminVehicleSchema.parse(
         (await patchCar(d.car.id, { category: 'limo' })).body,
       );
       expect(first.category).toBe('limo');
       expect(first.licenceCard?.verifiedBy).toBe('carrier_attestation');
-      expect(first.decisions.map((x) => x.decision)).toEqual(['reject']);
       expect(await rosterIds()).not.toContain(d.id);
 
       const second = adminVehicleSchema.parse(
         (await patchCar(d.car.id, { licenceCard: licence(rigaToday()) })).body,
       );
       expect(second.licenceCard?.verifiedBy).toBe('admin_document_check');
-      expect(second.decisions.map((x) => x.decision)).toEqual(['reject']);
+      expect(second.decisions).toEqual([]);
       expect(await rosterIds()).toContain(d.id);
     });
 

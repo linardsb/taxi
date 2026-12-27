@@ -11,6 +11,7 @@ import {
   type Carrier,
   type Language,
   type LicenceEntry,
+  type MessageKey,
   type RideCategory,
 } from '@taxi/shared';
 import { useRef, useState } from 'react';
@@ -45,7 +46,7 @@ const CARD_FIELDS = ['number', 'expiresOn', 'documentRef'] as const satisfies Re
  *
  * The licence card is one entry, sent whole when any part of it changed and
  * only then: the api stamps whatever card it is sent as checked by an admin,
- * so re-sending a carrier's card would let an unapproved car take rides. A
+ * so re-sending a carrier's card would let an undecided car take rides. A
  * part-filled card is refused with its own message, its empty fields marked.
  */
 export function VehicleEditor({
@@ -77,7 +78,8 @@ export function VehicleEditor({
   const [cardDocument, setCardDocument] = useState(vehicle.licenceCard?.documentRef ?? '');
   /** The card fields the last save found empty beside a filled one. */
   const [missingCard, setMissingCard] = useState<ReadonlyArray<keyof LicenceEntry>>([]);
-  const [feedback, setFeedback] = useState<Outcome | null>(null);
+  /** `saved`, or everything that stopped the last save or delete. */
+  const [feedback, setFeedback] = useState<'saved' | readonly MessageKey[]>([]);
   const [confirming, setConfirming] = useState(false);
   // The form as filled, then as last saved: what "changed" is measured against.
   // Not the `vehicle` prop, which a reload can move under an unchanged field.
@@ -100,6 +102,8 @@ export function VehicleEditor({
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
+    // The Save button stays enabled in flight, so it keeps the keyboard focus.
+    if (busy) return;
     const was = saved.current;
     const cardChanged =
       cardNumber !== was.cardNumber ||
@@ -124,15 +128,19 @@ export function VehicleEditor({
     };
     // Nothing changed: nothing to send (the schema refuses an empty patch).
     if (Object.keys(patch).length === 0) {
-      setFeedback({ ok: true });
+      setFeedback('saved');
       return;
     }
     const parsed = adminVehicleUpdateSchema.safeParse(patch);
     if (!parsed.success) {
-      setFeedback({
-        ok: false,
-        key: missing.length > 0 ? 'admin.vehicle.card_incomplete' : 'admin.error.invalid_input',
-      });
+      const otherInvalid = parsed.error.issues.some(
+        ({ path: [field, part] }) =>
+          field !== 'licenceCard' || !missing.some((f) => f === part),
+      );
+      setFeedback([
+        ...(missing.length > 0 ? (['admin.vehicle.card_incomplete'] as const) : []),
+        ...(otherInvalid ? (['admin.error.invalid_input'] as const) : []),
+      ]);
       return;
     }
     const outcome = await onSave(parsed.data);
@@ -143,7 +151,7 @@ export function VehicleEditor({
       if (parsed.data.plate !== undefined) setPlate(parsed.data.plate);
       saved.current = { ...form, plate: parsed.data.plate ?? plate };
     }
-    setFeedback(outcome);
+    setFeedback(outcome.ok ? 'saved' : [outcome.key]);
   }
 
   async function confirmDelete() {
@@ -151,7 +159,7 @@ export function VehicleEditor({
     // On success this editor unmounts with the refetch; on failure the
     // dialog closes and the reason shows beside the car it concerns.
     setConfirming(false);
-    if (!outcome.ok) setFeedback(outcome);
+    if (!outcome.ok) setFeedback([outcome.key]);
   }
 
   const text = (
@@ -257,16 +265,20 @@ export function VehicleEditor({
       </label>
 
       <p role="status" style={statusStyle}>
-        {feedback?.ok === true ? t('admin.saved') : ''}
+        {feedback === 'saved' ? t('admin.saved') : ''}
       </p>
-      {feedback?.ok === false && (
-        <p role="alert" style={alertStyle}>
-          {t(feedback.key)}
-        </p>
+      {feedback !== 'saved' && feedback.length > 0 && (
+        <div role="alert">
+          {feedback.map((key) => (
+            <p key={key} style={alertStyle}>
+              {t(key)}
+            </p>
+          ))}
+        </div>
       )}
 
       <div style={{ display: 'flex', gap: 'var(--spacing-sm)', flexWrap: 'wrap' }}>
-        <button type="submit" disabled={busy} style={dialogButtonStyle('primary')}>
+        <button type="submit" aria-busy={busy} style={dialogButtonStyle('primary')}>
           {t('admin.action.save')}
         </button>
         <button

@@ -58,9 +58,9 @@ export const enAdmin = {
   'admin.vehicle.title_reject': 'Reject vehicle {plate}',
   'admin.vehicle.history': 'Vehicle {plate} decision history',
   'admin.vehicle.card_by_carrier':
-    'The carrier entered the licence card: the car gets rides only once approved. If you change the card, it counts as entered by an admin.',
+    'The carrier entered the licence card: the car gets rides only once approved. If you change the card, it counts as entered by an admin and needs no approval, unless the car is rejected.',
   'admin.vehicle.card_not_by_carrier':
-    'The licence card was not entered by a carrier: the decision does not affect rides.',
+    'The licence card was not entered by a carrier: the car gets rides without approval, but a rejected car gets none until it is approved.',
   'admin.vehicle.card_none': 'No licence card: the car gets no rides.',
   'admin.vehicle.card_incomplete':
     'A licence card needs all three fields: number, expiry date and document reference. If there is no card, leave all three empty.',
@@ -86,7 +86,7 @@ export const enAdmin = {
   'admin.error.driver_licence_incomplete':
     "The driver's register number or person code is missing",
   'admin.error.no_licensed_vehicle':
-    'The driver has no car in service with a valid licence card. A card entered by a carrier needs an approved car.',
+    'The driver has no car in service with a valid licence card. A rejected car does not count, and a card entered by a carrier needs an approved car.',
   'admin.error.offline': 'No internet connection. Please try again.',
   'admin.error.phone_taken':
     'This phone number is already registered. To link an existing driver, contact the administrator.',

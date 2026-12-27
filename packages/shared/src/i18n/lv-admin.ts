@@ -61,9 +61,9 @@ export const lvAdmin = {
   'admin.vehicle.title_reject': 'Noraidīt auto {plate}',
   'admin.vehicle.history': 'Auto {plate} lēmumu vēsture',
   'admin.vehicle.card_by_carrier':
-    'Licences kartīti ievadīja pārvadātājs: auto piedāvā braucieniem tikai pēc apstiprināšanas. Ja kartīti mainīsiet, tā skaitīsies administratora ievadīta.',
+    'Licences kartīti ievadīja pārvadātājs: auto piedāvā braucieniem tikai pēc apstiprināšanas. Ja kartīti mainīsiet, tā skaitīsies administratora ievadīta un apstiprinājumu nevajadzēs, ja vien auto nav noraidīts.',
   'admin.vehicle.card_not_by_carrier':
-    'Licences kartīti neievadīja pārvadātājs: lēmums neietekmē braucienu piedāvāšanu.',
+    'Licences kartīti neievadīja pārvadātājs: auto piedāvā braucieniem bez apstiprināšanas, bet noraidītu auto nepiedāvā, līdz to apstiprina.',
   'admin.vehicle.card_none':
     'Licences kartītes nav: auto braucieniem nepiedāvā.',
   'admin.vehicle.card_incomplete':
@@ -92,7 +92,7 @@ export const lvAdmin = {
   'admin.error.driver_licence_incomplete':
     'Trūkst šofera reģistra numura vai personas koda',
   'admin.error.no_licensed_vehicle':
-    'Šoferim nav lietošanā esoša auto ar derīgu licences kartīti. Pārvadātāja ievadītai kartītei vajag apstiprinātu auto.',
+    'Šoferim nav lietošanā esoša auto ar derīgu licences kartīti. Noraidīts auto neder, un pārvadātāja ievadītai kartītei vajag apstiprinātu auto.',
   'admin.error.offline': 'Nav interneta savienojuma. Mēģiniet vēlreiz.',
   'admin.error.phone_taken':
     'Šis tālruņa numurs jau ir reģistrēts. Lai piesaistītu esošu šoferi, sazinieties ar administratoru.',

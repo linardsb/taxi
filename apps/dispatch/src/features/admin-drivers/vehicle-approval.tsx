@@ -21,7 +21,7 @@ import type { Outcome } from './use-drivers';
 
 const LANG: Language = 'lv';
 
-/** Whether the decision affects rides: it does only for a card the carrier entered. */
+/** What the decision does to rides: only a card the carrier entered waits for an approval. */
 function cardNoteOf(card: AdminVehicle['licenceCard']): MessageKey {
   if (card === null) return 'admin.vehicle.card_none';
   return card.verifiedBy === APPROVAL_GATED_VERIFICATION

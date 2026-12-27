@@ -210,8 +210,8 @@ export function vehicleDecisionsFrom(
 
 /**
  * THE licence card that counts only on an approved vehicle (#323): one the
- * carrier entered. Every other card counts without a decision. Read by the
- * api's `licensedVehicle` and the admin vehicle editor.
+ * carrier entered. Any other card counts unless the vehicle is rejected. Read
+ * by the api's `licensedVehicle` and the admin vehicle editor.
  */
 export const APPROVAL_GATED_VERIFICATION =
   'carrier_attestation' as const satisfies LicenceVerification;
