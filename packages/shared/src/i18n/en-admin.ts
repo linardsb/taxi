@@ -62,6 +62,8 @@ export const enAdmin = {
   'admin.vehicle.card_not_by_carrier':
     'The licence card was not entered by a carrier: the decision does not affect rides.',
   'admin.vehicle.card_none': 'No licence card: the car gets no rides.',
+  'admin.vehicle.card_incomplete':
+    'A licence card needs all three fields: number, expiry date and document reference. If there is no card, leave all three empty.',
   'admin.vehicle.delete': 'Retire vehicle',
   'admin.vehicle.delete_confirm':
     'Retire vehicle {plate}? It stays in the history of past rides.',

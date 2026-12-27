@@ -10,6 +10,7 @@ import {
   type ApprovalDecisionBody,
   type Carrier,
   type Language,
+  type LicenceEntry,
   type RideCategory,
 } from '@taxi/shared';
 import { useRef, useState } from 'react';
@@ -29,6 +30,10 @@ import { VehicleApproval } from './vehicle-approval';
 const LANG: Language = 'lv';
 const t = (key: Parameters<typeof formatMessage>[1]) => formatMessage(LANG, key);
 
+const CARD_FIELDS = ['number', 'expiresOn', 'documentRef'] as const satisfies ReadonlyArray<
+  keyof LicenceEntry
+>;
+
 /**
  * One car: its fields, then its approval (#323). `category`, the carrier link
  * and the licence card are the admin's to set, and this is the only form that
@@ -40,7 +45,8 @@ const t = (key: Parameters<typeof formatMessage>[1]) => formatMessage(LANG, key)
  *
  * The licence card is one entry, sent whole when any part of it changed and
  * only then: the api stamps whatever card it is sent as checked by an admin,
- * so re-sending a carrier's card would let an unapproved car take rides.
+ * so re-sending a carrier's card would let an unapproved car take rides. A
+ * part-filled card is refused with its own message, its empty fields marked.
  */
 export function VehicleEditor({
   vehicle,
@@ -69,6 +75,8 @@ export function VehicleEditor({
   const [cardNumber, setCardNumber] = useState(vehicle.licenceCard?.number ?? '');
   const [cardExpiresOn, setCardExpiresOn] = useState(vehicle.licenceCard?.expiresOn ?? '');
   const [cardDocument, setCardDocument] = useState(vehicle.licenceCard?.documentRef ?? '');
+  /** The card fields the last save found empty beside a filled one. */
+  const [missingCard, setMissingCard] = useState<ReadonlyArray<keyof LicenceEntry>>([]);
   const [feedback, setFeedback] = useState<Outcome | null>(null);
   const [confirming, setConfirming] = useState(false);
   // The form as filled, then as last saved: what "changed" is measured against.
@@ -97,11 +105,12 @@ export function VehicleEditor({
       cardNumber !== was.cardNumber ||
       cardExpiresOn !== was.cardExpiresOn ||
       cardDocument !== was.cardDocument;
+    const card = { number: cardNumber, expiresOn: cardExpiresOn, documentRef: cardDocument };
+    const empty = CARD_FIELDS.filter((f) => card[f].trim() === '');
     // All three empty clears the card; the schema refuses a part-filled one.
-    const licenceCard =
-      `${cardNumber}${cardExpiresOn}${cardDocument}`.trim() === ''
-        ? null
-        : { number: cardNumber, expiresOn: cardExpiresOn, documentRef: cardDocument };
+    const licenceCard = empty.length === CARD_FIELDS.length ? null : card;
+    const missing = cardChanged && licenceCard !== null ? empty : [];
+    setMissingCard(missing);
     const patch = {
       ...(plate !== was.plate ? { plate: normalizePlate(plate) } : {}),
       ...(make !== was.make ? { make: make.trim() } : {}),
@@ -120,7 +129,10 @@ export function VehicleEditor({
     }
     const parsed = adminVehicleUpdateSchema.safeParse(patch);
     if (!parsed.success) {
-      setFeedback({ ok: false, key: 'admin.error.invalid_input' });
+      setFeedback({
+        ok: false,
+        key: missing.length > 0 ? 'admin.vehicle.card_incomplete' : 'admin.error.invalid_input',
+      });
       return;
     }
     const outcome = await onSave(parsed.data);
@@ -160,6 +172,16 @@ export function VehicleEditor({
       />
     </label>
   );
+
+  const markIfMissing = (
+    field: keyof LicenceEntry,
+  ): React.InputHTMLAttributes<HTMLInputElement> =>
+    missingCard.includes(field)
+      ? {
+          'aria-invalid': true,
+          style: { ...inputStyle, border: '1px solid var(--color-danger)' },
+        }
+      : {};
 
   return (
     <form onSubmit={save} style={fieldsetStyle} aria-label={vehicle.plate}>
@@ -206,11 +228,24 @@ export function VehicleEditor({
             ))}
           </select>
         </label>
-        {text('card-number', 'admin.vehicle.card_number', cardNumber, setCardNumber)}
+        {text(
+          'card-number',
+          'admin.vehicle.card_number',
+          cardNumber,
+          setCardNumber,
+          markIfMissing('number'),
+        )}
         {text('card-expires', 'admin.vehicle.card_expires', cardExpiresOn, setCardExpiresOn, {
           type: 'date',
+          ...markIfMissing('expiresOn'),
         })}
-        {text('card-document', 'admin.vehicle.card_document', cardDocument, setCardDocument)}
+        {text(
+          'card-document',
+          'admin.vehicle.card_document',
+          cardDocument,
+          setCardDocument,
+          markIfMissing('documentRef'),
+        )}
       </div>
       <label style={checkRowStyle}>
         <input

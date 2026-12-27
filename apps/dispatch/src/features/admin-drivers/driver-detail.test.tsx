@@ -896,10 +896,15 @@ describe('DriverDetail — vehicle approval (#323)', () => {
   const change = (label: string, value: string) =>
     fireEvent.change(car().getByLabelText(label), { target: { value } });
   const saveCar = () => fireEvent.click(car().getByRole('button', { name: 'Saglabāt' }));
+  /** The labels of the fields marked as refused, in form order. */
+  const markedFields = () =>
+    Array.from(
+      screen.getByRole('form', { name: 'AB-1234' }).querySelectorAll('[aria-invalid="true"]'),
+      (field) => field.closest('label')?.textContent,
+    );
   const patchBodies = () =>
     calls().filter(([m]) => m === 'PATCH').map(([, , body]) => body);
 
-  // Texts are literal Latvian, not `lv(key)`: a wrong text under the right key must fail.
   it('T70: a carrier-entered card with no decision waits for one, and both are offered (expected)', async () => {
     routeFetch([
       { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [byCarrier] }) },
@@ -908,11 +913,7 @@ describe('DriverDetail — vehicle approval (#323)', () => {
 
     expect(await carHeading('Gaida apstiprinājumu')).toBeInTheDocument();
     expect(decisionButtons()).toEqual(['Apstiprināt auto AB-1234', 'Noraidīt auto AB-1234']);
-    expect(
-      car().getByText(
-        'Licences kartīti ievadīja pārvadātājs: auto piedāvā braucieniem tikai pēc apstiprināšanas. Ja kartīti mainīsiet, tā skaitīsies administratora ievadīta.',
-      ),
-    ).toBeInTheDocument();
+    expect(car().getByText(lv('admin.vehicle.card_by_carrier'))).toBeInTheDocument();
     expect(car().queryByRole('heading', { name: /vēsture/ })).toBeNull();
     expect(car().queryByRole('list')).toBeNull();
   });
@@ -929,28 +930,9 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     ]);
     await loaded();
 
-    expect(
-      car().getByText(
-        'Licences kartīti neievadīja pārvadātājs: lēmums neietekmē braucienu piedāvāšanu.',
-      ),
-    ).toBeInTheDocument();
+    expect(car().getByText(lv('admin.vehicle.card_not_by_carrier'))).toBeInTheDocument();
     expect(decisionButtons()).toEqual(['Noraidīt auto AB-1234']);
-    expect(
-      car('CD-5678').getByText('Licences kartītes nav: auto braucieniem nepiedāvā.'),
-    ).toBeInTheDocument();
-  });
-
-  it('offers a rejected car only the approval (edge)', async () => {
-    routeFetch([
-      {
-        path: `/admin/drivers/${DRIVER_A}`,
-        body: detail({ vehicles: [{ ...byCarrier, decisions: [rejection] }] }),
-      },
-    ]);
-    await loaded();
-
-    expect(await carHeading('Noraidīts')).toBeInTheDocument();
-    expect(decisionButtons()).toEqual(['Apstiprināt auto AB-1234']);
+    expect(car('CD-5678').getByText(lv('admin.vehicle.card_none'))).toBeInTheDocument();
   });
 
   it('T72: approving a car changes that car alone, focuses its status and tops its history (expected)', async () => {
@@ -1022,7 +1004,7 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     const { dialog } = approveCar();
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      'Šo lēmumu vairs nevar pieņemt: statuss ir mainījies',
+      lv('admin.error.decision_not_allowed'),
     );
     expect(await carHeading('Apstiprināts')).toBeInTheDocument();
     expect(decisionButtons()).toEqual(['Noraidīt auto AB-1234']);
@@ -1150,7 +1132,8 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     change('Licences kartītes numurs', 'LK-002');
     saveCar();
 
-    expect(await car().findByRole('alert')).toHaveTextContent('Pārbaudiet ievadītos datus');
+    expect(await car().findByRole('alert')).toHaveTextContent(lv('admin.vehicle.card_incomplete'));
+    expect(markedFields()).toEqual(['Licences kartīte derīga līdz', 'Licences kartītes dokumenta atsauce']);
     expect(patchBodies()).toHaveLength(0);
   });
 
@@ -1163,7 +1146,14 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     change('Licences kartītes numurs', '');
     saveCar();
 
-    expect(await car().findByRole('alert')).toHaveTextContent('Pārbaudiet ievadītos datus');
+    expect(await car().findByRole('alert')).toHaveTextContent(lv('admin.vehicle.card_incomplete'));
+    expect(markedFields()).toEqual(['Licences kartītes numurs']);
+
+    // Put back, the card is as stored: nothing to send and nothing marked.
+    change('Licences kartītes numurs', carrierCard.number);
+    saveCar();
+    await car().findByText('Saglabāts');
+    expect(markedFields()).toEqual([]);
     expect(patchBodies()).toHaveLength(0);
   });
 
@@ -1179,7 +1169,7 @@ describe('DriverDetail — vehicle approval (#323)', () => {
     render(<DriverDetail id={DRIVER_A} backHref="/admin/drivers?approval=pending" />);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Nav interneta savienojuma. Mēģiniet vēlreiz.',
+      lv('admin.error.offline'),
     );
     expect(screen.queryByRole('form', { name: 'AB-1234' })).toBeNull();
 

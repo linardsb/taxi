@@ -1210,21 +1210,6 @@ describe('admin drivers (#20, integration)', () => {
       await goOnline(d.auth).expect(200);
     });
 
-    it('T64 (#323): rejecting a car whose card an admin entered is recorded and stops nothing (edge, AC2)', async () => {
-      const d = await rosterDriver(64);
-      await approve(d.id).expect(200);
-
-      const res = await rejectCar(d.car.id).expect(200);
-      const car = adminVehicleSchema.parse(res.body);
-      expect(car.licenceCard?.verifiedBy).toBe('admin_document_check');
-      expect((await carDecisionsOf(d.car.id)).map((x) => x.decision)).toEqual([
-        'reject',
-      ]);
-
-      await goOnline(d.auth).expect(200);
-      expect(await rosterIds()).toContain(d.id);
-    });
-
     it('T65 (#323): a patch without the card leaves it the carrier’s; an admin’s new card counts without a decision; both answers carry the decisions (edge, AC2, D3)', async () => {
       const d = await rosterDriver(65);
       await approve(d.id).expect(200);

@@ -66,6 +66,8 @@ export const lvAdmin = {
     'Licences kartīti neievadīja pārvadātājs: lēmums neietekmē braucienu piedāvāšanu.',
   'admin.vehicle.card_none':
     'Licences kartītes nav: auto braucieniem nepiedāvā.',
+  'admin.vehicle.card_incomplete':
+    'Licences kartītei vajag visus trīs laukus: numuru, derīguma termiņu un dokumenta atsauci. Ja kartītes nav, atstājiet visus trīs tukšus.',
   // Keys keep `delete`; the action is retire since #316 — the car stays on past rides.
   'admin.vehicle.delete': 'Noņemt no lietošanas',
   'admin.vehicle.delete_confirm':
