@@ -46,6 +46,7 @@ const carded = {
   number: 'LK-9001',
   expiresOn: '2028-06-30',
   state: 'valid',
+  status: 'checked',
 } as const;
 
 const uncarded = {
@@ -54,6 +55,7 @@ const uncarded = {
   number: null,
   expiresOn: null,
   state: 'none',
+  status: 'no_card',
 } as const;
 
 const list = (
@@ -111,7 +113,7 @@ describe('CarrierLicences', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
-  it("T51: lists the carrier's licence, then each car in the api's order, with its state and «—» for what is missing (expected)", async () => {
+  it("T51: lists the carrier's licence, then each car in the api's order, with its state, its approval and «—» for what is missing (expected)", async () => {
     vi.mocked(fetch).mockResolvedValueOnce(answer(200, list()));
 
     render(<CarrierLicences />);
@@ -137,6 +139,8 @@ describe('CarrierLicences', () => {
     expect(
       own.getByText(lv('carrier.licences.state_expired')),
     ).toBeInTheDocument();
+    // The approval, the last column: the carrier's own licence has none.
+    expect(own.getAllByRole('cell').at(-1)).toHaveTextContent(/^—$/);
 
     const withCard = rowOf(carded.plate);
     expect(withCard.getByText(carded.number)).toBeInTheDocument();
@@ -144,16 +148,56 @@ describe('CarrierLicences', () => {
     expect(
       withCard.getByText(lv('carrier.licences.state_valid')),
     ).toBeInTheDocument();
+    expect(
+      withCard.getByText(lv('carrier.vehicles.status_checked')),
+    ).toBeInTheDocument();
 
     const noCard = rowOf(uncarded.plate);
     expect(
       noCard.getByText(lv('carrier.licences.state_none')),
     ).toBeInTheDocument();
-    // The number and the expiry, both null.
-    expect(noCard.getAllByText('—')).toHaveLength(2);
+    // The number and the expiry, both null, and the approval.
+    expect(noCard.getAllByText('—')).toHaveLength(3);
 
     expect(screen.queryByText(lv('carrier.licences.no_cars'))).toBeNull();
     expect(screen.queryByText(lv('console.loading'))).toBeNull();
+  });
+
+  it('T101: never calls the card of a waiting or rejected car valid, and shows where each car stands (edge)', async () => {
+    const waiting = {
+      ...carded,
+      state: 'unapproved',
+      status: 'pending',
+    } as const;
+    const rejected = {
+      ...waiting,
+      vehicleId: 'e0000000-0000-4000-8000-000000000003',
+      plate: 'BB-2003',
+      number: 'LK-2003',
+      status: 'rejected',
+    } as const;
+    vi.mocked(fetch).mockResolvedValueOnce(
+      answer(200, list([waiting, rejected])),
+    );
+
+    render(<CarrierLicences />);
+
+    const table = await screen.findByRole('table');
+    for (const [plate, status] of [
+      [waiting.plate, lv('admin.approval.pending')],
+      [rejected.plate, lv('admin.approval.rejected')],
+    ] as const) {
+      const row = within(
+        within(table).getByRole('rowheader', { name: plate }).closest('tr')!,
+      );
+      expect(
+        row.getByText(lv('carrier.licences.state_unapproved')),
+      ).toBeInTheDocument();
+      expect(row.getByText(status)).toBeInTheDocument();
+    }
+    expect(
+      within(table).queryByText(lv('carrier.licences.state_valid')),
+    ).toBeNull();
   });
 
   it('T52: shows the carrier row and says no cars are linked yet (edge)', async () => {
