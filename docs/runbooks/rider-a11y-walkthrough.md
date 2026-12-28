@@ -82,7 +82,8 @@ Each step names the gesture, what should be spoken, and the pass condition.
 
 - **Gesture:** swipe right repeatedly from the top.
 - **Expect to hear, in order:** "Kurp dosimies?, virsraksts" → the pickup row →
-  the dropoff row → (saved places, if any) → the payment radios → "Pasūtīt".
+  the dropoff row → (saved places, if any) → the payment radios → "Braucienu vēsture" →
+  "Pasūtīt".
 - **Pass:** the pickup row speaks a **street line**, not coordinates, and not
   "unlabelled". Nothing announces as a map, an image or a pin.
 
@@ -216,3 +217,24 @@ The rider asks, per booking, for the driver to get out at the kerb and call
     second activation after that window speaks the confirmation again;
   - after «Sākt braucienu» the button and the confirmation are gone.
 - **Not flagged:** a ride booked with the switch off shows no button at `arrived`.
+
+### 15 — Ride history (#17)
+
+**Not yet run.** What each state says is proven only by RNTL
+(`apps/rider/src/features/trips/trips-screen.test.tsx`).
+
+- **Setup:** complete one ride as this rider through the driver app. For the
+  «Rādīt vairāk» leg the rider needs more than 50 rides that a driver took.
+- **Gesture:** on `/book`, activate «Braucienu vēsture»; swipe right to the end
+  of the list; activate «Rādīt vairāk»; then «Pasūtīt jaunu braucienu».
+- **Pass (TalkBack and VoiceOver):**
+  - «Braucienu vēsture, virsraksts» has focus on arrival, and «Braucieni
+    sarakstā: 1» is spoken once without a gesture;
+  - the ride is **one** stop: date and time, from, to, «Brauciens ir pabeigts»,
+    «Cena: €…»; it is not announced as a button;
+  - after «Rādīt vairāk» the new count is spoken once. The button is gone after
+    the last page: note where the cursor lands;
+  - «Pasūtīt jaunu braucienu» returns to the booking screen.
+- **Failure leg:** with airplane mode on, open the list: «Nav savienojuma ar
+  serveri.» is spoken, and «Mēģināt vēlreiz» speaks it again.
+- **Record the answer here.**

@@ -8,6 +8,7 @@ import {
   type Db,
 } from '@taxi/db';
 import {
+  acceptedTripStatusFor,
   addressPointSchema,
   fareSplitSchema,
   readDisplayName,
@@ -18,11 +19,13 @@ import {
   type OfferStatus,
   type RideReasonCode,
   type RideStatus,
+  type RiderTrip,
+  type RiderTripPage,
   type Trip,
   type TripDetail,
   type TripPage,
 } from '@taxi/shared';
-import { and, desc, eq, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { BUSINESS_DAY_TIMEZONE } from '../../common/business-day';
 import { DRIZZLE } from '../../common/db/db.module';
@@ -52,7 +55,16 @@ export interface CarrierTripScope {
   to?: string;
 }
 
-type TripScope = DriverTripScope | CarrierTripScope;
+/**
+ * A rider's own past rides (#17): the offer a driver accepted on each of them.
+ * Built from the token, never from a request. No time floor: the 92 days are
+ * the driver's rule.
+ */
+export interface RiderTripScope {
+  riderId: string;
+}
+
+type TripScope = DriverTripScope | CarrierTripScope | RiderTripScope;
 
 interface TripRow {
   id: string;
@@ -103,20 +115,42 @@ function toCarrierTrip(row: TripRow): CarrierTrip | null {
   };
 }
 
+/** `null` while the ride runs. Field by field: the row also holds the driver and the commission. */
+function toRiderTrip(row: TripRow): RiderTrip | null {
+  const status = acceptedTripStatusFor(row.rideStatus);
+  if (status === null) return null;
+  return {
+    id: row.id,
+    day: row.day,
+    time: row.time,
+    status,
+    pickup: addressPointSchema.parse(row.pickup).address,
+    destination: addressPointSchema.parse(row.destination).address,
+    fareCents:
+      status === 'provided'
+        ? fareSplitSchema.parse(row.split).totalCents
+        : null,
+  };
+}
+
 /**
- * The one read of past trips, with two readers: the driver's own (#322) and
- * the carrier's (#323). One `ride_offers` row is one trip, and
- * amounts and addresses are that row's own snapshot: what this driver was
- * shown, and what the settled split was copied from. So a later driver's
- * data cannot appear here.
+ * The one read of past trips, with three readers: the driver's own (#322), the
+ * carrier's (#323) and the rider's own (#17). One `ride_offers` row is one
+ * trip, and amounts and addresses are that row's own snapshot: what this
+ * driver was shown, and what the settled split was copied from. So a later
+ * driver's data cannot appear here.
  *
  * NO STATUS FILTER IN SQL. `tripStatusFor` decides what a row counts as; a
  * filter here would be a second classifier. A page is therefore a row or two
  * short when an offer is pending or its ride still runs, which is why a caller
- * follows `nextBefore` and never the row count.
+ * follows `nextBefore` and never the row count. The one exception is the
+ * rider's scope, which keeps `accepted` offers only: that says WHICH of a
+ * ride's offers is the rider's row (at most one is accepted), not how the ride
+ * ended. Without it a ride repeats once per declined or expired offer.
  *
  * `rides.request`, `dispatcher_note`, `rider_id` and the reason's free text
- * are deliberately not selected: each can identify the rider.
+ * are deliberately not selected: each can identify the rider. The rider's
+ * scope filters on `rider_id` and still does not select it.
  */
 @Injectable()
 export class TripsRepository {
@@ -139,6 +173,18 @@ export class TripsRepository {
     const { rows, nextBefore } = await this.page(scope, before, TRIP_PAGE_SIZE);
     return {
       trips: rows.map(toCarrierTrip).filter((trip) => trip !== null),
+      nextBefore,
+    };
+  }
+
+  /** As `list`, one trip per ride. Another rider's cursor finds nothing. */
+  async listForRider(
+    scope: RiderTripScope,
+    before?: string,
+  ): Promise<RiderTripPage> {
+    const { rows, nextBefore } = await this.page(scope, before, TRIP_PAGE_SIZE);
+    return {
+      trips: rows.map(toRiderTrip).filter((trip) => trip !== null),
       nextBefore,
     };
   }
@@ -194,10 +240,20 @@ export class TripsRepository {
   ): Promise<{ rows: TripRow[]; nextBefore: string | null }> {
     // The builder goes into the template unwrapped: drizzle adds the brackets.
     const edge = alias(rideOffers, 'edge');
+    // The rider's is not limited to `accepted`: a running ride's offer can be
+    // the cursor and be revoked by a reassign before the next page is read.
     const owner =
-      'carrierId' in scope
-        ? eq(edge.carrierId, scope.carrierId)
-        : eq(edge.driverId, scope.driverId);
+      'riderId' in scope
+        ? inArray(
+            edge.rideId,
+            this.db
+              .select({ id: rides.id })
+              .from(rides)
+              .where(eq(rides.riderId, scope.riderId)),
+          )
+        : 'carrierId' in scope
+          ? eq(edge.carrierId, scope.carrierId)
+          : eq(edge.driverId, scope.driverId);
     const older = before
       ? sql`(${rideOffers.sentAt}, ${rideOffers.id}) < ${this.db
           .select({ sentAt: edge.sentAt, id: edge.id })
@@ -220,6 +276,12 @@ export class TripsRepository {
    * the `(…, sent_at)` indexes apply.
    */
   private scopeWhere(scope: TripScope): SQL | undefined {
+    if ('riderId' in scope) {
+      return and(
+        eq(rides.riderId, scope.riderId),
+        eq(rideOffers.status, 'accepted'),
+      );
+    }
     const tz = sql`${BUSINESS_DAY_TIMEZONE}::text`;
     if (!('carrierId' in scope)) {
       const windowStart = sql`(((now() AT TIME ZONE ${tz})::date - ${scope.days}::int)::timestamp AT TIME ZONE ${tz})`;

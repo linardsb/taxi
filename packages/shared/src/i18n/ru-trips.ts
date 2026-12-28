@@ -1,6 +1,6 @@
 import type { lvTrips } from './lv-trips';
 
-/** Russian trip history strings (#322) — see `lv-trips.ts`. */
+/** Russian trip history strings (#322, #17) — see `lv-trips.ts`. */
 export const ruTrips = {
   'trip_status.provided': 'Выполнен',
   'trip_status.refused': 'Отказ',
@@ -19,4 +19,12 @@ export const ruTrips = {
   'driver.trips.more': 'Показать ещё',
   'driver.trips.offline': 'Нет связи. Показаны последние загруженные данные.',
   'driver.error.trip_not_found': 'Поездка не найдена',
+  'rider.trips.title': 'История поездок',
+  'rider.trips.count': 'Поездок в списке: {count}',
+  'rider.trips.empty': 'Поездок пока нет',
+  'rider.trips.from': 'Откуда: {address}',
+  'rider.trips.to': 'Куда: {address}',
+  'rider.trips.fare': 'Цена: {amount}',
+  'rider.trips.cancelled_by_driver': 'Водитель отменил поездку',
+  'rider.trips.more': 'Показать ещё',
 } as const satisfies Record<keyof typeof lvTrips, string>;
