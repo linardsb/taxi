@@ -90,7 +90,8 @@ const ZONES: Record<
  * placeholders awaiting Atis's real numbers before any pilot.
  *
  * They live here, as rows, so #20 edits them without a deploy — nothing in
- * code may hardcode a rate. Same treatment as `commissionPct` below.
+ * code may hardcode a rate. Unlike the platform settings below, a re-seed
+ * still resets them: no screen edits them yet.
  */
 const TARIFFS: Record<
   RideCategory,
@@ -129,7 +130,8 @@ const TARIFFS: Record<
 
 /**
  * Idempotent: upserts keyed on the natural uniques, so re-runs converge instead
- * of duplicating. Caveat: only for seed-owned rows — if a same-name city or
+ * of duplicating; the `platform_config` and carrier rows are only created,
+ * never overwritten. Caveat: only for seed-owned rows — if a same-name city or
  * same-slug zone pre-exists under a different id (e.g. created via the admin
  * panel, #20), the fixed-UUID exports above diverge from the actual rows.
  */

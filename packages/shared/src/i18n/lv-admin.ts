@@ -61,11 +61,13 @@ export const lvAdmin = {
   'admin.config.offer_timeout': 'Laiks piedāvājuma pieņemšanai, sekundēs',
   'admin.config.unclaimed_alert':
     'Brīdināt par nepieņemtu pasūtījumu pēc, sekundēs',
+  'admin.config.unclaimed_alert_hint':
+    'Ja nav brīva šofera vai pasūtījumu jau piedāvāja vairākiem šoferiem, brīdina uzreiz.',
   'admin.config.dispatch_phone': 'Dispečera tālrunis',
   'admin.config.dispatch_phone_hint':
     'Uz šo numuru pasažieris zvana no brauciena lapas.',
   'admin.config.saved':
-    'Saglabāts un ir spēkā. Jau nosūtītie piedāvājumi nemainās.',
+    'Saglabāts. Jaunie piedāvājumi izmanto šos iestatījumus, jau nosūtītie nemainās.',
   'admin.config.error_commission':
     'Ievadiet skaitli no 0 līdz 100, piemēram, 12.5.',
   'admin.config.error_amount':

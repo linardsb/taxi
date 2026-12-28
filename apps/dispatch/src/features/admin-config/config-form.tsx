@@ -109,6 +109,7 @@ const FIELDS: ReadonlyArray<{
   {
     name: 'unclaimedAlertSeconds',
     label: 'admin.config.unclaimed_alert',
+    hint: 'admin.config.unclaimed_alert_hint',
     inputMode: 'numeric',
     max: PLATFORM_CONFIG_INT_MAX,
   },
@@ -129,7 +130,7 @@ const hintStyle: React.CSSProperties = {
  * The city's settings as one form (#20). A save sends all eight, checked first
  * by the api's own schema: every refused field shows its error and the first
  * takes the focus, with no request made. A refused or failed save keeps what
- * was typed. Errors are worked out again at the next save.
+ * was typed. Errors are worked out again at the next save, not while typing.
  */
 export function ConfigForm({
   initial,
@@ -199,8 +200,9 @@ export function ConfigForm({
     >
       {FIELDS.map(({ name, label, hint, inputMode, max, none }) => {
         const id = `config-${name}`;
-        const refused = invalid.has(name);
         const off = none !== undefined && draft[none.name];
+        // Ticking the box is what the error asks for, so it answers the error.
+        const refused = invalid.has(name) && !off;
         const describedBy = [
           ...(refused ? [`${id}-error`] : []),
           ...(hint === undefined ? [] : [`${id}-hint`]),

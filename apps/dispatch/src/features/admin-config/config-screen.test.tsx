@@ -114,11 +114,27 @@ describe('ConfigScreen', () => {
     expect(field('admin.config.hourly_guarantee')).toBeEnabled();
   });
 
+  it('T10 keeps a guarantee of 0 cents apart from no guarantee (edge)', async () => {
+    const zero = { hourlyGuaranteeCents: 0, weeklyGuaranteeCents: 0 };
+    const loaded = { ...row, ...zero };
+    await open([{ method: 'PUT', path: PATH, body: loaded }], loaded);
+
+    expect(field('admin.config.hourly_guarantee')).toHaveValue('0.00');
+    expect(box('admin.config.no_hourly_guarantee')).not.toBeChecked();
+    expect(field('admin.config.weekly_guarantee')).toHaveValue('0.00');
+    expect(box('admin.config.no_weekly_guarantee')).not.toBeChecked();
+    press(save());
+
+    await saved();
+    expect(puts().map(([, , sent]) => sent)).toEqual([{ ...settings, ...zero }]);
+  });
+
   it('T11 saves all eight settings once and shows the stored row (expected)', async () => {
     const body = {
       ...settings,
       commissionPct: 12.5,
       driverDebtLimitCents: 29,
+      defaultDispatchMode: 'auto_match',
       dispatchPhone: '+37129999000',
     };
     // Not the number sent, so the field can only have it from the answer.
@@ -128,12 +144,16 @@ describe('ConfigScreen', () => {
     type('admin.config.commission', '12,5');
     type('admin.config.debt_limit', '0,29');
     type('admin.config.dispatch_phone', '29 999 000');
+    const mode = screen.getByRole('combobox', { name: lv('admin.config.dispatch_mode') });
+    expect(mode).toHaveValue('geozone_queue');
+    fireEvent.change(mode, { target: { value: 'auto_match' } });
     press(save());
 
     expect(await saved()).toBeInTheDocument();
     expect(screen.getByRole('status')).toHaveTextContent(lv('admin.config.saved'));
     expect(puts()).toEqual([['PUT', expect.stringMatching(`${PATH}$`), body]]);
     expect(field('admin.config.dispatch_phone')).toHaveValue(stored.dispatchPhone);
+    expect(mode).toHaveValue('auto_match');
     expect(refused()).toEqual([]);
   });
 
@@ -188,20 +208,32 @@ describe('ConfigScreen', () => {
   it.each([
     ['admin.config.hourly_guarantee', 'admin.config.no_hourly_guarantee'],
     ['admin.config.weekly_guarantee', 'admin.config.no_weekly_guarantee'],
-  ] as const)('T12 refuses a blank %s whose box is not ticked (failure)', async (key, boxKey) => {
+  ] as const)('T12 refuses a blank %s until its box is ticked (failure)', async (key, boxKey) => {
     await open();
 
+    const message = lv('admin.config.error_guarantee', { max: MAX_EUROS, box: lv(boxKey) });
+    const phone = field('admin.config.dispatch_phone');
+
     type(key, '');
+    type('admin.config.dispatch_phone', '67000000');
     press(save());
 
     await screen.findByText(lv('admin.error.invalid_input'));
-    expect(refused()).toEqual([field(key)]);
-    expect(field(key)).toHaveAccessibleDescription(
-      expect.stringContaining(
-        lv('admin.config.error_guarantee', { max: MAX_EUROS, box: lv(boxKey) }),
-      ),
-    );
+    expect(refused()).toEqual([field(key), phone]);
+    expect(field(key)).toHaveAccessibleDescription(expect.stringContaining(message));
     await waitFor(() => expect(field(key)).toHaveFocus());
+
+    // Ticking clears this field's error with no new save, and only this one's.
+    fireEvent.click(box(boxKey));
+    expect(box(boxKey)).toBeChecked();
+    expect(refused()).toEqual([phone]);
+    expect(screen.queryByText(message)).toBeNull();
+    expect(phone).toHaveAccessibleDescription(
+      expect.stringContaining(lv('admin.config.error_phone')),
+    );
+    fireEvent.click(box(boxKey));
+    expect(box(boxKey)).not.toBeChecked();
+    expect(field(key)).toBeEnabled();
     expect(puts()).toEqual([]);
   });
 

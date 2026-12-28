@@ -524,7 +524,7 @@ build.
 bare `select().limit(1)` with no cache, so
 `update platform_config set offer_timeout_seconds = 180;` reaches the next offer's wire
 `expiresAt` immediately. `observed`: the card's first frame read «Atlikušas 162 s».
-**Put it back to 20 afterwards** — nothing will tell you it is still raised. It does not
+**Put it back afterwards** to the value it had; `/admin/config` (#20) shows it. It does not
 distort the unclaimed alert: `alertUnclaimed` iterates `findAwaitingDispatch`, whose
 predicate is `status = 'requested'` (`rides.repository.ts:205`), and a ride with a live
 offer is at `offered`.

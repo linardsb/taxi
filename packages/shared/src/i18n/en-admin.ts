@@ -58,11 +58,13 @@ export const enAdmin = {
   'admin.config.offer_timeout': 'Time to accept an offer, seconds',
   'admin.config.unclaimed_alert':
     'Alert about an unclaimed order after, seconds',
+  'admin.config.unclaimed_alert_hint':
+    'If no driver is free, or several drivers were already offered the order, the alert comes at once.',
   'admin.config.dispatch_phone': 'Dispatch phone',
   'admin.config.dispatch_phone_hint':
     'Riders call this number from the ride tracking page.',
   'admin.config.saved':
-    'Saved and in force. Offers already sent do not change.',
+    'Saved. New offers use these settings; offers already sent do not change.',
   'admin.config.error_commission':
     'Enter a number from 0 to 100, for example 12.5.',
   'admin.config.error_amount':
