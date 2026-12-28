@@ -415,6 +415,17 @@ describe('BookingScreen', () => {
     await screen.findByText(t('rider.error.too_many_requests'));
   });
 
+  it('opens the ride history (expected — #17)', async () => {
+    await renderScreen();
+    await screen.findByLabelText(/Brīvības iela 45/);
+
+    await userEvent.press(
+      screen.getByRole('button', { name: 'Braucienu vēsture' }),
+    );
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(push).toHaveBeenCalledWith('/trips');
+  });
+
   it('has one header, moves focus to it, and offers no map anywhere (a11y — properties 1 and 9)', async () => {
     await renderScreen();
 

@@ -5,6 +5,7 @@ import {
   rideCreatedSchema,
   type LatLng,
   type RideCreated,
+  type RiderTripPage,
   type TripDetail,
   type TripPage,
 } from '@taxi/shared';
@@ -53,6 +54,7 @@ const YESTERDAY = sql`now() - interval '1 day'`;
 const LIST_KEYS = 'day fareCents id pickupArea reasonCode status time';
 const DETAIL_KEYS =
   'day destination fareCents id pickup pickupArea reasonCode split status time';
+const RIDER_KEYS = 'day destination fareCents id pickup status time';
 const keysOf = (o: object) => Object.keys(o).sort().join(' ');
 
 type Ride = RideCreated['ride'];
@@ -457,5 +459,125 @@ describe('driver trips (integration, #322)', () => {
     const { page, rows } = await list(a);
     expect(rows).toEqual([[offerId, 'provided', null]]);
     expect(page.trips[0]!.pickupArea).toBeNull();
+  });
+
+  /** As `list`, for the rider's own history (#17): raw body, never a schema parse. */
+  async function history(r: Driver, before?: string) {
+    const query = before ? `?before=${before}` : '';
+    const res = await get(`/riders/me/trips${query}`, r.auth).expect(200);
+    const page = res.body as RiderTripPage;
+    const rows = page.trips.map((t) => [t.id, t.status, t.fareCents]);
+    return { page, rows };
+  }
+
+  const riderCancel = (ride: Ride, r: Driver) =>
+    post(`/rides/${ride.id}/cancel`, r.auth, {
+      reasonCode: 'rider_changed_plans',
+    });
+
+  it('#17 lists a rider’s settled rides newest first, with no time floor (expected)', async () => {
+    const rider = await signIn(70, 'rider');
+    const a = await signIn(18, 'driver');
+    const old = await insertPastTrip(
+      ctx.db,
+      rider.id,
+      a.id,
+      sql`now() - interval '100 days'`,
+    );
+    const recent = await insertPastTrip(ctx.db, rider.id, a.id, YESTERDAY);
+
+    const { page } = await history(rider);
+    const trip = {
+      status: 'provided',
+      pickup: 'Hanzas iela, Rīga',
+      destination: 'Teika, Rīga',
+      fareCents: 1240,
+    };
+    expect(page.trips).toHaveLength(2);
+    expect(page.trips[0]).toMatchObject({ id: recent, ...trip });
+    expect(page.trips[1]).toMatchObject({ id: old, ...trip });
+    expect(page.nextBefore).toBeNull();
+  });
+
+  it('#17 shows a ride once, after it ends, whoever declined it first (edge)', async () => {
+    const rider = await signIn(71, 'rider');
+    const a = await onlineDriver(19, CLOSE);
+    const b = await onlineDriver(20, FARTHER);
+    const ride = await bookVia('/rides', rider.auth);
+    await decline(await offerTo(ride, a.id), a);
+    const accepted = await offerAndAccept(ride, b);
+    expect((await history(rider)).page.trips).toEqual([]);
+
+    await drive(ride, b);
+    const { rows } = await history(rider);
+    expect(rows).toEqual([[accepted, 'provided', expect.any(Number)]]);
+  });
+
+  it('#17 shows a reassigned ride once, as the second driver’s cancel (edge)', async () => {
+    const rider = await signIn(72, 'rider');
+    const a = await onlineDriver(21, CLOSE);
+    const b = await onlineDriver(22, FARTHER);
+    const ride = await bookVia('/rides', rider.auth);
+    await offerAndAccept(ride, a);
+    await post(`/dispatch/rides/${ride.id}/reassign`, dinaAuth, {
+      driverId: b.id,
+    });
+    await cancel(ride, b);
+
+    const ofB = await offersOf(ride.id, b.id);
+    expect(ofB).toHaveLength(1);
+    expect((await history(rider)).rows).toEqual([
+      [ofB[0]!.id, 'refused', null],
+    ]);
+  });
+
+  it('#17 lists a rider’s own cancel only when a driver had taken the ride (edge)', async () => {
+    const rider = await signIn(73, 'rider');
+    const a = await onlineDriver(23, CLOSE);
+    const taken = await bookVia('/rides', rider.auth);
+    const accepted = await offerAndAccept(taken, a);
+    await riderCancel(taken, rider);
+    // Offered but not taken: without a card there would be no row to leave out.
+    const untaken = await bookVia('/rides', rider.auth);
+    await offerTo(untaken, a.id);
+    await riderCancel(untaken, rider);
+
+    expect((await history(rider)).rows).toEqual([
+      [accepted, 'cancelled', null],
+    ]);
+  });
+
+  it('#17 pages by the rider’s own trips only, and refuses a driver and a bad cursor (failure)', async () => {
+    const rider = await signIn(74, 'rider');
+    const a = await signIn(24, 'driver');
+    const old = await insertPastTrip(
+      ctx.db,
+      rider.id,
+      a.id,
+      sql`now() - interval '2 days'`,
+    );
+    const recent = await insertPastTrip(ctx.db, rider.id, a.id, YESTERDAY);
+    expect((await history(rider, recent)).rows).toEqual([
+      [old, 'provided', 1240],
+    ]);
+
+    // Another rider's, newer than both: an unscoped `before` would return both.
+    const foreign = await pastTrip(a.id, new Date());
+    const none = (await history(rider, foreign)).page;
+    expect(none).toEqual({ trips: [], nextBefore: null });
+    await get('/riders/me/trips', a.auth).expect(403);
+    await get('/riders/me/trips?before=x', rider.auth).expect(400);
+  });
+
+  it('#17 carries only the agreed fields to the rider (failure)', async () => {
+    const rider = await signIn(75, 'rider');
+    const a = await onlineDriver(25, CLOSE);
+    const ride = await bookVia('/rides', rider.auth);
+    await offerAndAccept(ride, a);
+    await drive(ride, a);
+
+    const { page } = await history(rider);
+    expect(keysOf(page)).toBe('nextBefore trips');
+    expect(page.trips.map(keysOf)).toEqual([RIDER_KEYS]);
   });
 });
