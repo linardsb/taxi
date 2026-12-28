@@ -16,7 +16,8 @@ const HEADING_ID = 'pending-vehicles-title';
 /**
  * The cars waiting for an admin's decision (#391), longest wait first. The
  * decision itself is on the driver's page, beside the licence card the admin
- * checks, so each row only opens it; `from=vehicles` brings Back here.
+ * checks, so each row only opens it, at that car's approval (`vehicle`);
+ * `from=vehicles` brings Back here.
  */
 export function PendingVehicles() {
   const { vehicles, retry } = usePendingVehicles();
@@ -102,7 +103,7 @@ export function PendingVehicles() {
                   </td>
                   <td style={cellStyle}>
                     <Link
-                      href={`/admin/drivers?id=${encodeURIComponent(vehicle.driverId)}&from=vehicles`}
+                      href={`/admin/drivers?id=${encodeURIComponent(vehicle.driverId)}&from=vehicles&vehicle=${encodeURIComponent(vehicle.vehicleId)}`}
                       aria-describedby={plateId}
                       style={{
                         ...dialogButtonStyle('secondary'),

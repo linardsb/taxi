@@ -1,9 +1,17 @@
 import { formatMessage } from '@taxi/shared';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APPROVAL_LABEL, CATEGORY_LABEL, EMPTY_LIST } from './approval-labels';
 import { DriversScreen } from './drivers-screen';
-import { detail, DRIVER_A, routeFetch, SESSION_KEY, adminSession } from './test/fixtures';
+import {
+  adminSession,
+  detail,
+  DRIVER_A,
+  routeFetch,
+  SESSION_KEY,
+  vehicle,
+  VEHICLE_B,
+} from './test/fixtures';
 
 const { router, search } = vi.hoisted(() => ({
   router: { replace: vi.fn(), push: vi.fn() },
@@ -55,6 +63,48 @@ describe('DriversScreen', () => {
       'href',
       backHref,
     );
+  });
+
+  it('opens at the approval of the car the list named, once: a later refresh leaves the admin alone (expected)', async () => {
+    // jsdom has no layout and no `scrollIntoView`.
+    const scrolledTo: [string, unknown][] = [];
+    Element.prototype.scrollIntoView = function (options) {
+      scrolledTo.push([this.id, options]);
+    };
+    const named = { ...vehicle, id: VEHICLE_B, plate: 'CD-5678' };
+    search.value = `id=${DRIVER_A}&from=vehicles&vehicle=${VEHICLE_B}`;
+    routeFetch([
+      { path: `/admin/drivers/${DRIVER_A}`, status: 500 },
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [vehicle, named] }) },
+      { method: 'POST', path: `/admin/vehicles/${vehicle.id}/retire`, status: 204 },
+      { path: `/admin/drivers/${DRIVER_A}`, body: detail({ vehicles: [named] }) },
+    ]);
+    render(<DriversScreen />);
+
+    // A load that fails first does not use up the one move.
+    fireEvent.click(await screen.findByRole('button', { name: lv('admin.action.retry') }));
+    const approval = await screen.findByRole('heading', {
+      level: 3,
+      name: /^Auto CD-5678 apstiprinājums/,
+    });
+    expect(document.activeElement).toBe(approval);
+    expect(scrolledTo).toEqual([[approval.id, { block: 'center' }]]);
+
+    // Retiring the other car reloads the driver; its own focus rule is the h1.
+    const other = within(screen.getByRole('form', { name: 'AB-1234' }));
+    fireEvent.click(other.getByRole('button', { name: lv('admin.vehicle.delete') }));
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: lv('admin.vehicle.delete'),
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(screen.queryByRole('form', { name: 'AB-1234' })).toBeNull(),
+    );
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
+    expect(scrolledTo).toHaveLength(1);
+
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   });
 
   it('reads the filter from the URL, and a bad value falls back to pending (edge)', async () => {

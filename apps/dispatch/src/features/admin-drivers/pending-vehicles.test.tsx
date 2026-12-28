@@ -89,7 +89,10 @@ describe('PendingVehicles', () => {
     expect(cellText('AB-1234', 'admin.vehicles.col_added')).toBe('2.12.2026.');
 
     const link = within(rowOf('AB-1234')).getByRole('link', { name: lv('admin.action.open') });
-    expect(link).toHaveAttribute('href', `/admin/drivers?id=${DRIVER_A}&from=vehicles`);
+    expect(link).toHaveAttribute(
+      'href',
+      `/admin/drivers?id=${DRIVER_A}&from=vehicles&vehicle=${VEHICLE_A}`,
+    );
     expect(link).toHaveAccessibleDescription('AB-1234');
 
     expect(cellText('CD-5678', 'admin.vehicle.carrier')).toBe(lv('admin.vehicle.no_carrier'));
