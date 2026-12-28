@@ -36,6 +36,11 @@ export const vehicles = pgTable(
      */
     retiredAt: timestamp('retired_at', { withTimezone: true }),
     /**
+     * When the car was added (#391). NULL means before migration 0038, which
+     * stored no date for the cars already there.
+     */
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow(),
+    /**
      * #319 (K3). The carrier link, the licence card and the wheelchair flag
      * are updated only by the admin (`PATCH /admin/vehicles/:id`); the carrier
      * portal sets the link and the card on INSERT (`carrier_attestation`,

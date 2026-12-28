@@ -4,6 +4,7 @@ import type {
   AdminDriverDetail,
   AdminDriverSummary,
   AdminDriverUpdate,
+  AdminPendingVehicle,
   AdminVehicle,
   AdminVehicleUpdate,
   ApprovalDecisionBody,
@@ -27,14 +28,14 @@ const isStale = (outcome: Outcome) =>
   !outcome.ok && outcome.key === 'admin.error.decision_not_allowed';
 
 /**
- * Effects for the two driver screens (#20). Loads run in an effect and write
- * state only in the promise callback — `react-hooks/set-state-in-effect` is an
- * error here — so "loading" is DERIVED (no result for the current request yet)
- * rather than set.
+ * Effects for the two driver screens (#20) and the waiting cars (#391). Loads
+ * run in an effect and write state only in the promise callback —
+ * `react-hooks/set-state-in-effect` is an error here — so "loading" is DERIVED
+ * (no result for the current request yet) rather than set.
  */
 
 /**
- * The write path both screens share: one write at a time (a double tap would
+ * The write path both driver screens share: one write at a time (a double tap would
  * approve twice, or race a save against a delete), and a dead or non-admin
  * session goes to /login rather than to an error the admin cannot act on.
  */
@@ -144,6 +145,43 @@ export function useDriverList(filter: DriverApprovalStatus): {
     busy,
     retry: () => setNonce((n) => n + 1),
     decide,
+  };
+}
+
+type PendingVehiclesResult = {
+  nonce: number;
+  vehicles: AdminPendingVehicle[] | { error: MessageKey };
+};
+
+/** The cars waiting for a decision (#391). Read-only: the driver's page decides. */
+export function usePendingVehicles(): {
+  vehicles: AdminPendingVehicle[] | 'loading' | { error: MessageKey };
+  retry: () => void;
+} {
+  const { onLoadError } = useRunner();
+  const [nonce, setNonce] = useState(0);
+  const [result, setResult] = useState<PendingVehiclesResult | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    api.listPendingVehicles().then(
+      (vehicles) => {
+        if (live) setResult({ nonce, vehicles });
+      },
+      (error: unknown) => {
+        if (live && !onLoadError(error)) {
+          setResult({ nonce, vehicles: { error: adminErrorKey(error) } });
+        }
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [nonce, onLoadError]);
+
+  return {
+    vehicles: result?.nonce === nonce ? result.vehicles : 'loading',
+    retry: () => setNonce((n) => n + 1),
   };
 }
 

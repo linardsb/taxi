@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   Param,
   Patch,
@@ -10,6 +11,7 @@ import {
 import {
   adminVehicleUpdateSchema,
   approvalDecisionBodySchema,
+  type AdminPendingVehicle,
   type AdminVehicle,
   type AdminVehicleUpdate,
   type ApprovalDecisionBody,
@@ -18,6 +20,7 @@ import {
 import { z } from 'zod';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe';
 import { CurrentUser, Roles } from '../../auth';
+import { StaffAccess } from '../../privacy';
 import { AdminDriversService } from './admin-drivers.service';
 
 const vehicleIdSchema = z.string().uuid();
@@ -26,6 +29,14 @@ const vehicleIdSchema = z.string().uuid();
 @Controller('admin/vehicles')
 export class AdminVehiclesController {
   constructor(private readonly admin: AdminDriversService) {}
+
+  /** The cars waiting for a decision (#391); a staff read, it names drivers. */
+  @Get('pending')
+  @Roles('admin')
+  @StaffAccess()
+  pending(): Promise<AdminPendingVehicle[]> {
+    return this.admin.pendingVehicles();
+  }
 
   @Patch(':id')
   @Roles('admin')
