@@ -25,10 +25,10 @@ import { AuthTokenService } from '../auth';
  * The rider's trip card (#326, K8). Every ride here is assigned by a
  * dispatcher, so no driver has to be online.
  *
- * `+371460` is this spec file's E.164 range and `TC` its plate prefix: spec
+ * `+371470` is this spec file's E.164 range and `TC` its plate prefix: spec
  * files share one database.
  */
-const p = (n: number) => phoneFor('+371460', n);
+const p = (n: number) => phoneFor('+371470', n);
 
 const PICKUP = {
   location: { lat: 56.96, lng: 24.085 },
