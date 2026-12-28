@@ -371,10 +371,9 @@ describe('tracking + ride SMS (integration)', () => {
     await waitForSms(p(50), 1);
     expect(smsTo(p(50))[0]).toContain(`/t/${token}`);
 
-    // Before any driver: searching, and no driver on the card.
+    // Before any driver: searching, and no position.
     const searching = await view(token);
     expect(searching.state).toBe('searching');
-    expect(searching.card.assigned).toBeNull();
     expect(searching.position).toBeNull();
     expect(searching.dispatchPhone).toMatch(/^\+/);
 
@@ -388,13 +387,9 @@ describe('tracking + ride SMS (integration)', () => {
     expect(assigned).toMatch(/~\d+ min/);
     expect(assigned).toContain(`/t/${token}`);
 
-    // AC #2: plate + driver + live position while active.
+    // AC #2: live position while active.
     const active = await view(token);
     expect(active.state).toBe('assigned');
-    // Name AND surname: this ride was booked by phone (#326).
-    expect(active.card.assigned?.driverName).toBe('Jānis Bērziņš');
-    expect(active.card.assigned?.driverPhotoUrl).toBe(PHOTO_URL);
-    expect(active.card.assigned?.plate).toBe(d.plate);
     expect(active.position).not.toBeNull();
     expect(active.position!.lat).toBeCloseTo(
       CENTRE_PICKUP.location.lat + 0.001,

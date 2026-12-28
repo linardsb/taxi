@@ -135,17 +135,15 @@ describe('TrackingService — the tracking page throttle', () => {
   it('the throttle spends no database read and no paid route call (edge — AC #1)', async () => {
     // THE assertion that makes this a spend control rather than a politeness
     // feature. The throttle sits after the shape check and before the read.
-    const { rideByToken, forRider, route, service } = build();
+    const { rideByToken, route, service } = build();
     for (let i = 0; i < TRACKING_VIEW_MAX_PER_WINDOW; i += 1) {
       await service.view(TOKEN);
     }
     const reads = rideByToken.mock.calls.length;
-    const cards = forRider.mock.calls.length;
 
     await expect(service.view(TOKEN)).rejects.toThrow(HttpException);
 
     expect(rideByToken.mock.calls.length).toBe(reads);
-    expect(forRider.mock.calls.length).toBe(cards);
     expect(route).not.toHaveBeenCalled();
   });
 

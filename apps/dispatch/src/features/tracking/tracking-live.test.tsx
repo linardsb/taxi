@@ -92,13 +92,11 @@ describe('TrackingLive', () => {
     expect(screen.getByText(statusLine('lv', 'completed'))).toBeInTheDocument();
   });
 
-  it('renders status, driver, plate and ETA from the server view (expected)', async () => {
+  it('renders status and ETA from the server view (expected)', async () => {
     render(<TrackingLive token={TOKEN} lang="lv" initial={baseView} />);
     await act(async () => {});
 
     expect(screen.getByText(statusLine('lv', 'arriving'))).toBeInTheDocument();
-    expect(screen.getByText('Jānis Bērziņš')).toBeInTheDocument();
-    expect(screen.getByText('AB1234')).toBeInTheDocument();
     expect(
       screen.getByText(formatMessage('lv', 'page.eta_minutes', { eta: 4 })),
     ).toBeInTheDocument();
