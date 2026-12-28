@@ -139,6 +139,7 @@ describe('realtime gateway (integration)', () => {
       status: 'accepted',
       previousStatus: 'requested',
       reason: null,
+      cancelReasonCode: null,
       at,
     });
 

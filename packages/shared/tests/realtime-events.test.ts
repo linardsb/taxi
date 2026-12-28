@@ -51,6 +51,30 @@ describe('socket payloads', () => {
     });
     expect(status.previousStatus).toBe('offered');
     expect(status.reason).toBeNull();
+    // An older api sends no such field: the rider app must still parse it.
+    expect(status.cancelReasonCode).toBeNull();
+  });
+
+  it('carries why the driver cancelled on ride:status (expected — #326)', () => {
+    const cancelled = {
+      rideId: uuid,
+      orderId: uuid,
+      status: 'cancelled_by_driver',
+      previousStatus: 'accepted',
+      at,
+    };
+    expect(
+      rideStatusEventSchema.parse({
+        ...cancelled,
+        cancelReasonCode: 'driver_vehicle_problem',
+      }).cancelReasonCode,
+    ).toBe('driver_vehicle_problem');
+    expect(
+      rideStatusEventSchema.safeParse({
+        ...cancelled,
+        cancelReasonCode: 'decline_too_far',
+      }).success,
+    ).toBe(false);
   });
 
   it('drops a client-supplied driverId from an inbound ping (edge — spoofing guard)', () => {

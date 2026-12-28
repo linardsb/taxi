@@ -1,12 +1,21 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { rides, type Db } from '@taxi/db';
-import { assertTransition, RT, type RideStatus } from '@taxi/shared';
+import {
+  assertTransition,
+  RT,
+  type CancelReasonCode,
+  type RideStatus,
+} from '@taxi/shared';
 import { and, eq } from 'drizzle-orm';
 import { DRIZZLE, type DbTx } from '../../common/db/db.module';
 import { RideNotificationsService } from '../notifications';
 import { RealtimeService } from '../realtime';
 import { rideFailureReason, rideFailureToThrow } from './ride-failure-reason';
-import { insertRideEvent, type RideEventActor } from './ride-events.repository';
+import {
+  insertRideEvent,
+  showsReasonToRider,
+  type RideEventActor,
+} from './ride-events.repository';
 
 /**
  * The columns every caller of this service needs.
@@ -132,12 +141,19 @@ export class RideTransitionService {
    *
    * Never throws, for the reason `RidesService.notifyRider` documents: the write
    * is already committed and a lost event costs the live update, not the ride.
+   *
+   * `reasonCode` is the cancel's stored code, whoever cancelled. The ride room
+   * and the push get it only where the rider may read it (#326).
    */
   emitStatus(
     ride: TransitionedRide,
     from: RideStatus,
     reason: string | null = null,
+    reasonCode: CancelReasonCode | null = null,
   ): void {
+    const cancelReasonCode = showsReasonToRider(ride.status)
+      ? reasonCode
+      : null;
     try {
       this.realtime.emitToRide(ride.id, RT.rideStatus, {
         rideId: ride.id,
@@ -145,6 +161,7 @@ export class RideTransitionService {
         status: ride.status,
         previousStatus: from,
         reason,
+        cancelReasonCode,
         at: new Date().toISOString(),
       });
     } catch (error) {
@@ -157,11 +174,11 @@ export class RideTransitionService {
         at: new Date().toISOString(),
       });
     }
-    // The ONE SMS hook for every post-creation transition (#63): all
+    // The ONE SMS and push hook for every post-creation transition (#63): all
     // `accepted` paths reach here via DispatchNotifier.emitAssigned, all
-    // `arrived` paths via the lifecycle service. Fire-and-forget — onStatus
-    // filters to the statuses it wants and catches everything itself.
-    void this.notifications.onStatus(ride, from);
+    // `arrived` and cancel paths via the lifecycle service. Fire-and-forget —
+    // onStatus filters to what it wants and catches everything itself.
+    void this.notifications.onStatus(ride, from, cancelReasonCode);
   }
 
   /**

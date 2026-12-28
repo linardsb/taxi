@@ -95,6 +95,7 @@ describeWithRedis('RedisIoAdapter (cross-node)', () => {
       status: 'accepted',
       previousStatus: 'requested',
       reason: null,
+      cancelReasonCode: null,
       at,
     });
 

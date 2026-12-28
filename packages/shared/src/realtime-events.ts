@@ -8,6 +8,7 @@ import {
   SMS_KINDS,
 } from './enums';
 import { dispatchExplanationSchema } from './dispatch-explanation';
+import { CANCEL_REASON_CODES } from './reasons';
 import { BOARD_LIVE_RIDE_STATUSES, RIDE_STATUSES } from './ride-state-machine';
 import { addressPointSchema, latLngSchema } from './schemas/geo';
 import { rideOfferSchema } from './schemas/ride';
@@ -96,6 +97,12 @@ export const rideStatusEventSchema = z.object({
   status: z.enum(RIDE_STATUSES),
   previousStatus: z.enum(RIDE_STATUSES).nullable().default(null),
   reason: z.string().max(280).nullable().default(null),
+  /**
+   * Why the ride was cancelled, for the rider to read (#326). Null on every
+   * other status, and on a cancel whose reason is not the rider's to see: the
+   * api decides which (`showsReasonToRider`). Null from an older api too.
+   */
+  cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable().default(null),
   at: z.string().datetime(),
 });
 export type RideStatusEvent = z.infer<typeof rideStatusEventSchema>;

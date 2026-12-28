@@ -6,6 +6,7 @@ import {
   assertFareQuoteConsistent,
   fareQuoteSchema,
   type BookingChannel,
+  type CancelReasonCode,
   type FareQuote,
   type Ride,
   type RideRequest,
@@ -24,7 +25,11 @@ import {
 } from './board-ride';
 import { insertBookingAudit } from './booking-audit.repository';
 import { assertEntryStatus, type RideEntryStatus } from './ride-entry';
-import { insertRideEvent, type RideEventActor } from './ride-events.repository';
+import {
+  findRiderCancelReason,
+  insertRideEvent,
+  type RideEventActor,
+} from './ride-events.repository';
 import { toAwaiting, toRide, toTrip, type AwaitingRide } from './ride-row';
 import type { DbTx } from './ride-transition.service';
 
@@ -336,6 +341,13 @@ export class RidesRepository {
       trip: toTrip(row),
       dispatcherNote: row.dispatcherNote,
     };
+  }
+
+  /** Why the ride was cancelled, as far as its rider may read it (#326). */
+  riderCancelReason(
+    ride: Pick<Ride, 'id' | 'status'>,
+  ): Promise<CancelReasonCode | null> {
+    return findRiderCancelReason(this.db, ride);
   }
 
   /**

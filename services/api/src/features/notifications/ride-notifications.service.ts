@@ -1,12 +1,16 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   formatMessage,
+  REASON_LABEL_KEYS,
   RT,
+  type CancelReasonCode,
   type Language,
   type Ride,
+  type RiderPushData,
   type RideStatus,
   SMS_ETA_MAX_DISPLAY_MINUTES,
   type SmsKind,
+  type PushMessage,
   type PushProvider,
   type SmsProvider,
   smsSegments,
@@ -25,19 +29,24 @@ import {
 } from './notifications.repository';
 import { smsDriverName } from './sms-templates';
 
+/** The `kind` a rider push is logged under; `RiderPushData.kind` is the wire's. */
+type RiderPushKind = 'driver_arrived' | 'driver_cancelled';
+
 /**
- * The rider's SMS story (#63), hanging off two post-commit hooks:
+ * The rider's SMS and push story (#63, #17), hanging off two post-commit hooks:
  * `RidesService.createRide` (booking confirmed) and
- * `RideTransitionService.emitStatus` (driver assigned / arrived).
+ * `RideTransitionService.emitStatus` (driver assigned / arrived / cancelled).
  *
  * Send policy (rider-ux-evidence.md §3.3, amended by #135): the confirmation
  * goes to every channel and carries the tracking link; the driver-details AND
  * arrival messages go only to PHONE bookings (#63) — an app rider sees both
- * moments on the ride-status screen WHILE THE APP IS OPEN. Backgrounded, they
- * see neither: rider push is #17 and has not shipped. Budget: 1 SMS/ride app
- * channel, 3 phone channel. A phone ride booked with a pickup PIN (#258) gets
- * `sms.driver_arrived_pin` in place of the plain arrival text — same moment,
- * same budget line, and still one segment (`sms-budget.test.ts`).
+ * moments on the ride-status screen WHILE IT IS IN FRONT. A push tells them the
+ * car arrived (#17), or that the driver cancelled and why (#326); the app hides
+ * it only on that ride's own status screen. A phone booking gets no message for
+ * a driver's cancel. Budget: 1 SMS/ride app channel, 3 phone channel. A phone
+ * ride booked with a pickup PIN (#258) gets `sms.driver_arrived_pin` in place of
+ * the plain arrival text — same moment, same budget line, and still one segment
+ * (`sms-budget.test.ts`).
  *
  * NEVER THROWS, structurally: both entry points wrap their whole body — an
  * SMS failure never fails a booking. The `sms_send_failed` ERROR log is the
@@ -97,7 +106,8 @@ export class RideNotificationsService {
 
   /**
    * Post-commit hook #2, fired by `emitStatus` on EVERY transition and
-   * filtered here to the two that carry an SMS.
+   * filtered here to the two that carry an SMS, plus a cancel whose reason the
+   * rider may read: `cancelReasonCode` is non-null for exactly those (#326).
    *
    * `accepted` is reachable MORE THAN ONCE per ride since #19 added the
    * dispatcher release (`accepted|arriving → requested`): a reassign walks the
@@ -111,7 +121,15 @@ export class RideNotificationsService {
    * so a duplicate SMS would mean a duplicate assignment. See the plan's NOTES
    * on the rejected outbox.
    */
-  async onStatus(ride: TransitionedRide, from: RideStatus): Promise<void> {
+  async onStatus(
+    ride: TransitionedRide,
+    from: RideStatus,
+    cancelReasonCode: CancelReasonCode | null = null,
+  ): Promise<void> {
+    if (cancelReasonCode !== null) {
+      await this.onDriverCancelled(ride, cancelReasonCode);
+      return;
+    }
     if (ride.status !== 'accepted' && ride.status !== 'arrived') return;
     const kind: SmsKind =
       ride.status === 'accepted' ? 'driver_assigned' : 'driver_arrived';
@@ -199,33 +217,42 @@ export class RideNotificationsService {
   }
 
   /**
+   * The driver cancelled after accepting (#326): the app rider is told, with
+   * the reason in their language. Its own `try`, because a failure here is a
+   * lost push: in `onStatus`'s it would raise the dispatcher's SMS alarm.
+   */
+  private async onDriverCancelled(
+    ride: TransitionedRide,
+    code: CancelReasonCode,
+  ): Promise<void> {
+    try {
+      const details = await this.repository.rideById(ride.id);
+      if (details?.bookingChannel !== 'app') return;
+      await this.pushToRider(details, 'driver_cancelled', (language) => ({
+        title: formatMessage(language, 'push.rider_cancelled_by_driver_title'),
+        body: formatMessage(language, 'push.rider_cancelled_by_driver_body', {
+          reason: formatMessage(language, REASON_LABEL_KEYS[code]),
+        }),
+        data: {
+          kind: 'ride_cancelled_by_driver',
+          rideId: ride.id,
+        } satisfies RiderPushData,
+      }));
+    } catch (error) {
+      this.logPushFailed(
+        ride.id,
+        'driver_cancelled',
+        error instanceof Error ? error.message : 'unknown',
+      );
+    }
+  }
+
+  /**
    * The app rider's arrival push (#17) — the replacement for the SMS #135
-   * stopped, and the ONLY signal that reaches a backgrounded rider.
-   *
-   * NEVER THROWS, like every other path in this class: `onStatus` already
-   * wraps its body, and this is called from inside that `try`, but a push is
-   * best-effort and must not cost the rider anything else if Expo is down. A
-   * failure here is a log line and nothing more — there is no SMS fallback,
-   * deliberately: falling back would re-spend the segment #135 saved on every
-   * Expo hiccup, and the rider still has the screen when they open the app.
-   *
-   * `no_token` is the ORDINARY case, not an alarm — a rider who declined the
-   * permission, or whose app predates registration, simply has none.
+   * stopped, and the ONLY arrival signal that reaches a backgrounded rider.
    */
   private async pushArrival(details: NotifiableRide): Promise<void> {
-    const at = new Date().toISOString();
-    try {
-      const target = await this.repository.riderPushTarget(details.riderId);
-      if (!target?.pushToken) {
-        this.logger.log({
-          event: 'ride.notifications.push_skipped',
-          rideId: details.id,
-          kind: 'driver_arrived',
-          reason: 'no_token',
-          at,
-        });
-        return;
-      }
+    await this.pushToRider(details, 'driver_arrived', async (language) => {
       // The plate, read the same way the SMS read it — off the vehicle
       // stamped on the ride at assignment (#86), never the driver's current
       // fleet. `driverId` is non-null here: `onStatus` returned above if not.
@@ -233,44 +260,89 @@ export class RideNotificationsService {
         details.driverId!,
         details.vehicleId,
       );
-      const result = await this.push.send(target.pushToken, {
-        title: formatMessage(target.language, 'push.rider_arrived_title'),
-        body: formatMessage(target.language, 'push.rider_arrived_body', {
+      return {
+        title: formatMessage(language, 'push.rider_arrived_title'),
+        body: formatMessage(language, 'push.rider_arrived_body', {
           plate: card.plate ?? '—',
         }),
-        // Strings only — Expo forwards `data` verbatim. The ride id is what
-        // the app needs to route a tap to the right `/book/status`.
-        data: { kind: 'ride_arrived', rideId: details.id },
-      });
+        data: {
+          kind: 'ride_arrived',
+          rideId: details.id,
+        } satisfies RiderPushData,
+      };
+    });
+  }
+
+  /**
+   * The single exit for every rider push. `message` is built only once there
+   * is a token to send it to.
+   *
+   * NEVER THROWS, like every other path in this class: a push is best-effort
+   * and must not cost the rider anything else if Expo is down. A failure here
+   * is a log line and nothing more — there is no SMS fallback, deliberately:
+   * falling back would re-spend the segment #135 saved on every Expo hiccup,
+   * and the rider still has the screen when they open the app.
+   *
+   * `no_token` is the ORDINARY case, not an alarm — a rider who declined the
+   * permission, or whose app predates registration, simply has none.
+   */
+  private async pushToRider(
+    ride: Pick<NotifiableRide, 'id' | 'riderId'>,
+    kind: RiderPushKind,
+    message: (language: Language) => PushMessage | Promise<PushMessage>,
+  ): Promise<void> {
+    const at = new Date().toISOString();
+    try {
+      const target = await this.repository.riderPushTarget(ride.riderId);
+      if (!target?.pushToken) {
+        this.logger.log({
+          event: 'ride.notifications.push_skipped',
+          rideId: ride.id,
+          kind,
+          reason: 'no_token',
+          at,
+        });
+        return;
+      }
+      const result = await this.push.send(
+        target.pushToken,
+        await message(target.language),
+      );
       if (result.ok) {
         this.logger.log({
           event: 'ride.notifications.push_sent',
-          rideId: details.id,
-          kind: 'driver_arrived',
+          rideId: ride.id,
+          kind,
           language: target.language,
           at,
         });
         return;
       }
       if (result.reason === 'device_not_registered') {
-        await this.repository.setRiderPushToken(details.riderId, null);
+        await this.repository.setRiderPushToken(ride.riderId, null);
       }
-      this.logger.warn({
-        event: 'ride.notifications.push_failed',
-        rideId: details.id,
-        kind: 'driver_arrived',
-        reason: result.reason,
-        at,
-      });
+      this.logPushFailed(ride.id, kind, result.reason);
     } catch (error) {
-      this.logger.warn({
-        event: 'ride.notifications.push_failed',
-        rideId: details.id,
-        kind: 'driver_arrived',
-        reason: error instanceof Error ? error.message : 'unknown',
-        at,
-      });
+      this.logPushFailed(
+        ride.id,
+        kind,
+        error instanceof Error ? error.message : 'unknown',
+      );
     }
+  }
+
+  private logPushFailed(
+    rideId: string,
+    kind: RiderPushKind,
+    reason: string,
+  ): void {
+    this.logger.warn({
+      event: 'ride.notifications.push_failed',
+      rideId,
+      kind,
+      reason,
+      at: new Date().toISOString(),
+    });
   }
 
   /** `?` over a fabricated number when the driver has no recorded position. */
