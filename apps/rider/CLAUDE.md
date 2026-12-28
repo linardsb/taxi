@@ -15,4 +15,4 @@ The client app (Expo/React Native). Read the root `CLAUDE.md` first; contracts c
 - Money renders from integer cents via `formatEur` — never a float.
 - TypeScript is pinned at `~5.9.3` with `expo.install.exclude: ["typescript"]`. TS 6 splits typescript-eslint's peer instances and reddens `@taxi/shared`'s lint in files this app never touches.
 - The ride history (`/trips`, `features/trips`, #17) is `GET /riders/me/trips`: it lists only rides a driver took, and nothing of it is kept on the phone.
-- **Not built here (yet):** ride tracking, driver identity and plate, payment execution, push notifications, server-backed saved addresses. All #17 or later. Saved addresses are device-local (AsyncStorage) and are lost on reinstall — a documented, accepted cost (#16 decision D3).
+- **Not built here (yet):** ride tracking, driver identity and plate, payment execution, server-backed saved addresses. All #17 or later. Saved addresses are device-local (AsyncStorage) and are lost on reinstall — a documented, accepted cost (#16 decision D3).

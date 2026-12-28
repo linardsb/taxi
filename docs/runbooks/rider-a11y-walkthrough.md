@@ -82,8 +82,9 @@ Each step names the gesture, what should be spoken, and the pass condition.
 
 - **Gesture:** swipe right repeatedly from the top.
 - **Expect to hear, in order:** "Kurp dosimies?, virsraksts" → the pickup row →
-  the dropoff row → (saved places, if any) → the payment radios → "Braucienu vēsture" →
-  "Pasūtīt".
+  the dropoff row → (saved places, if any) → the payment line →
+  the PIN switch → the arrival-announce switch → the name row →
+  "Braucienu vēsture" → "Pasūtīt".
 - **Pass:** the pickup row speaks a **street line**, not coordinates, and not
   "unlabelled". Nothing announces as a map, an image or a pin.
 
