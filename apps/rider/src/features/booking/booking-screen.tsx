@@ -244,6 +244,11 @@ export function BookingScreen() {
           testID="announce-arrival-row"
         />
         <NameRow />
+        <Button
+          variant="secondary"
+          label={t('rider.trips.title')}
+          onPress={() => router.push('/trips')}
+        />
       </ScrollView>
       <Button
         label={busy ? t('rider.book.confirming') : t('rider.book.confirm')}
