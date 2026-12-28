@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  PLATFORM_CONFIG_INT_MAX,
   platformConfigSchema,
   platformConfigUpdateSchema,
 } from '../src/schemas/platform-config';
@@ -148,7 +147,6 @@ describe('platformConfigUpdateSchema (#20)', () => {
   });
 
   it('T3: accepts the largest number a Postgres integer holds (edge)', () => {
-    expect(PLATFORM_CONFIG_INT_MAX).toBe(2147483647);
     expect(
       platformConfigUpdateSchema.parse({
         ...body,

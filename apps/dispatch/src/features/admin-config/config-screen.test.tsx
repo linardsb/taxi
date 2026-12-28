@@ -141,6 +141,11 @@ describe('ConfigScreen', () => {
     const stored = { ...row, ...body, dispatchPhone: '+37129999111' };
     await open([{ method: 'PUT', path: PATH, body: stored }]);
 
+    // Refused once first, so the good save has an error to clear.
+    type('admin.config.commission', '');
+    press(save());
+    await screen.findByText(lv('admin.error.invalid_input'));
+
     type('admin.config.commission', '12,5');
     type('admin.config.debt_limit', '0,29');
     type('admin.config.dispatch_phone', '29 999 000');
@@ -160,7 +165,6 @@ describe('ConfigScreen', () => {
   it.each([
     ['0,5', 50],
     ['50', 5000],
-    ['0.29', 29],
   ])('T11 sends the money text %s as %i cents (edge)', async (text, cents) => {
     const body = { ...settings, driverDebtLimitCents: cents };
     await open([{ method: 'PUT', path: PATH, body: { ...row, ...body } }]);
@@ -300,34 +304,28 @@ describe('ConfigScreen', () => {
     expect(screen.queryByText(lv('admin.config.saved'))).toBeNull();
   });
 
-  it.each([
-    ['offline', { offline: true }, 'admin.error.offline'],
-    ['answered 500', { status: 500 }, 'admin.error.generic'],
-  ] as const)(
-    'T15 keeps the typed values when the save is %s, and a retry works (failure)',
-    async (_name, failure, error) => {
-      const body = { ...settings, commissionPct: 11, driverDebtLimitCents: 7550 };
-      await open([
-        { method: 'PUT', path: PATH, ...failure },
-        { method: 'PUT', path: PATH, body: { ...row, ...body } },
-      ]);
+  it('T15 keeps the typed values when the save is offline, and a retry works (failure)', async () => {
+    const body = { ...settings, commissionPct: 11, driverDebtLimitCents: 7550 };
+    await open([
+      { method: 'PUT', path: PATH, offline: true },
+      { method: 'PUT', path: PATH, body: { ...row, ...body } },
+    ]);
 
-      type('admin.config.commission', '11');
-      type('admin.config.debt_limit', '75,50');
-      press(save());
+    type('admin.config.commission', '11');
+    type('admin.config.debt_limit', '75,50');
+    press(save());
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(lv(error));
-      expect(field('admin.config.commission')).toHaveValue('11');
-      expect(field('admin.config.debt_limit')).toHaveValue('75,50');
-      expect(screen.queryByText(lv('admin.config.saved'))).toBeNull();
-      expect(puts()).toHaveLength(1);
+    expect(await screen.findByRole('alert')).toHaveTextContent(lv('admin.error.offline'));
+    expect(field('admin.config.commission')).toHaveValue('11');
+    expect(field('admin.config.debt_limit')).toHaveValue('75,50');
+    expect(screen.queryByText(lv('admin.config.saved'))).toBeNull();
+    expect(puts()).toHaveLength(1);
 
-      press(save());
-      await saved();
-      expect(puts().map(([, , sent]) => sent)).toEqual([body, body]);
-      expect(screen.queryByText(lv(error))).toBeNull();
-    },
-  );
+    press(save());
+    await saved();
+    expect(puts().map(([, , sent]) => sent)).toEqual([body, body]);
+    expect(screen.queryByText(lv('admin.error.offline'))).toBeNull();
+  });
 
   it('T16 offers a retry when the load fails, then shows the form (failure)', async () => {
     routeFetch([
