@@ -88,8 +88,8 @@ export async function insertRideEvent(
  * Whether a ride that ended this way tells the rider the stored reason (K2,
  * MK 541 p. 7.3): only when the driver cancelled. The one place that decides
  * it, for the read, the `ride:status` event and the push. A dispatcher's
- * reason is audit-only and never reaches the rider. The "no driver found"
- * ending (#326) extends it here.
+ * reason code is audit-only and never reaches the rider. The "no driver
+ * found" ending (#326) extends it here.
  */
 export function showsReasonToRider(status: RideStatus): boolean {
   return status === 'cancelled_by_driver';

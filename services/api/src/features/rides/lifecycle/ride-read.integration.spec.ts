@@ -676,7 +676,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     ]);
   });
 
-  it("a dispatcher's reason stays off the rider's event, read and push (edge — #326)", async () => {
+  it("a dispatcher's reason code stays off the rider's event, read and push (edge — #326)", async () => {
     const { ride, read, nextStatus, pushes } = await riderOnAcceptedRide(
       59,
       12,

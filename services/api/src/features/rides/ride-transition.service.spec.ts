@@ -161,7 +161,7 @@ describe('RideTransitionService', () => {
     expect(payload.orderId).toBe(ORDER_ID);
   });
 
-  it("carries a driver's cancel reason to the ride room and the push, never a dispatcher's (expected + edge, #326)", () => {
+  it("carries a driver's cancel reason code to the ride room and the push, never a dispatcher's (expected + edge, #326)", () => {
     const { service, emitToRide, onStatus } = build();
     const byDriver = rideRow('cancelled_by_driver');
     const byDispatcher = rideRow('cancelled_by_dispatcher');
