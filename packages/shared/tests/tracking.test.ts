@@ -9,9 +9,28 @@ const VALID_TOKEN = 'Ab3_-6qhTGplK0vw'; // 16 base64url chars
 
 const validView = {
   state: 'arriving',
-  driverName: 'Jānis',
-  driverPhotoUrl: null,
-  vehiclePlate: 'AB-1234',
+  card: {
+    trip: {
+      pickup: 'Hanzas iela, Rīga',
+      destination: 'Teika, Rīga',
+      totalCents: 1240,
+    },
+    rates: {
+      baseCents: 200,
+      perKmCents: 80,
+      perMinuteCents: 15,
+      minimumFareCents: 350,
+    },
+    complaintsEmail: 'sudzibas@example.invalid',
+    assigned: {
+      carrierName: 'Saktas SIA',
+      carrierRegisterNumber: '40001234567',
+      driverName: 'Jānis Bērziņš',
+      driverPhotoUrl: null,
+      driverRegisterNumber: 'TR-123456',
+      plate: 'AB1234',
+    },
+  },
   position: { lat: 56.95, lng: 24.1, at: '2026-08-10T12:00:00.000Z' },
   etaMinutes: 4,
   dispatchPhone: '+37160000000',
@@ -62,13 +81,12 @@ describe('trackingViewSchema', () => {
     const parsed = trackingViewSchema.parse({
       ...validView,
       state: 'searching',
-      driverName: null,
-      driverPhotoUrl: null,
-      vehiclePlate: null,
+      card: { ...validView.card, trip: null, assigned: null },
       position: null,
       etaMinutes: null,
     });
-    expect(parsed.driverName).toBeNull();
+    expect(parsed.card.assigned).toBeNull();
+    expect(parsed.card.trip).toBeNull();
     expect(parsed.position).toBeNull();
   });
 

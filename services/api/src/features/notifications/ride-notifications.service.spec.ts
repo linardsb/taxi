@@ -143,7 +143,6 @@ function build(
       calls.push(`repo.driverCard(${vehicleId})`);
       return Promise.resolve({
         name: options.driverName ?? 'Jānis Bērziņš',
-        photoUrl: null,
         plate: options.plate ?? 'AB-1234',
       });
     },

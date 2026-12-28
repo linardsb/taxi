@@ -6,11 +6,12 @@
  *   (`ride_offers.carrier_id`), never the driver's current link. The VID
  *   record keeps its own lookup.
  * - It has its own query rather than `RidesRepository.findWithQuote`, and
- *   imports neither `rides` nor `notifications`: `RidesModule` already imports
- *   `NotificationsModule`, whose tracking page is the next reader.
+ *   imports neither `rides` nor `notifications`: `NotificationsModule` imports
+ *   this one, and `RidesModule` imports `NotificationsModule`.
  *
- * The tracking page and the receipt, which hold the ride and not a rider's
- * token, can call `forRider(ride.riderId, ride.id)`.
+ * The public tracking page holds the ride and not a rider's token, so it calls
+ * `forRider(ride.riderId, ride.id)` and cuts the card down for a public link
+ * (`TrackingService.view`). The receipt can call it the same way.
  */
 export { TripCardModule } from './trip-card.module';
 export { TripCardService } from './trip-card.service';

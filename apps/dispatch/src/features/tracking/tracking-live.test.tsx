@@ -27,9 +27,28 @@ const TOKEN = 'Ab3_-6qhTGplK0vw'; // 16 base64url chars, same as shared's spec
 const POSITION_AT = '2026-08-11T09:00:00.000Z';
 const baseView: TrackingView = {
   state: 'arriving',
-  driverName: 'Jānis',
-  driverPhotoUrl: null,
-  vehiclePlate: 'AB-1234',
+  card: {
+    trip: {
+      pickup: 'Hanzas iela, Rīga',
+      destination: 'Teika, Rīga',
+      totalCents: 1240,
+    },
+    rates: {
+      baseCents: 200,
+      perKmCents: 80,
+      perMinuteCents: 15,
+      minimumFareCents: 350,
+    },
+    complaintsEmail: 'sudzibas@example.invalid',
+    assigned: {
+      carrierName: 'Saktas SIA',
+      carrierRegisterNumber: '40001234567',
+      driverName: 'Jānis Bērziņš',
+      driverPhotoUrl: null,
+      driverRegisterNumber: 'TR-123456',
+      plate: 'AB1234',
+    },
+  },
   position: { lat: 56.95, lng: 24.1, at: POSITION_AT },
   etaMinutes: 4,
   dispatchPhone: '+37160000000',
@@ -78,8 +97,8 @@ describe('TrackingLive', () => {
     await act(async () => {});
 
     expect(screen.getByText(statusLine('lv', 'arriving'))).toBeInTheDocument();
-    expect(screen.getByText(/Jānis/)).toBeInTheDocument();
-    expect(screen.getByText(/AB-1234/)).toBeInTheDocument();
+    expect(screen.getByText('Jānis Bērziņš')).toBeInTheDocument();
+    expect(screen.getByText('AB1234')).toBeInTheDocument();
     expect(
       screen.getByText(formatMessage('lv', 'page.eta_minutes', { eta: 4 })),
     ).toBeInTheDocument();
@@ -232,5 +251,171 @@ describe('TrackingLive', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       formatMessage('lv', 'page.expired'),
     );
+  });
+});
+
+describe('the trip card on the page (#326)', () => {
+  const trip = baseView.card.trip!;
+  const janis = baseView.card.assigned!;
+  const anna: typeof janis = {
+    carrierName: 'Cits SIA',
+    carrierRegisterNumber: '40007654321',
+    driverName: 'Anna Kalniņa',
+    driverPhotoUrl: null,
+    driverRegisterNumber: 'TR-654321',
+    plate: 'CD5678',
+  };
+  const withCard = (card: Partial<TrackingView['card']>): TrackingView => ({
+    ...baseView,
+    card: { ...baseView.card, ...card },
+  });
+  const show = async (initial: TrackingView) => {
+    const { container } = render(
+      <TrackingLive token={TOKEN} lang="lv" initial={initial} />,
+    );
+    await act(async () => {});
+    return container;
+  };
+  const poll = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+  /** `[label, value as seen]` per row: what a screen reader alone gets is left out. */
+  const rows = (container: HTMLElement) =>
+    [...container.querySelectorAll('dl > div')].map((row) => {
+      const value = row.querySelector('dd')!;
+      return [
+        row.querySelector('dt')!.textContent,
+        (value.querySelector('[aria-hidden="true"]') ?? value).textContent,
+      ];
+    });
+
+  const RATES = [
+    'Tarifs',
+    'Pamatlikme €2.00, €0.80 par km, €0.15 par minūti, ne mazāk kā €3.50. Bez piemaksām.',
+  ];
+
+  it('shows a phone-booked ride all nine fields, in the rider card order (expected)', async () => {
+    expect(rows(await show(baseView))).toEqual([
+      ['Pārvadātājs', 'Saktas SIA'],
+      ['Pārvadātāja reģistrācijas numurs', '40001234567'],
+      ['Šoferis', 'Jānis Bērziņš'],
+      ['Numurs taksometru vadītāju reģistrā', 'TR-123456'],
+      ['Auto numurs', 'AB1234'],
+      ['Cena', '€12.40'],
+      RATES,
+      ['Iekāpšanas vieta', trip.pickup],
+      ['Galamērķis', trip.destination],
+    ]);
+  });
+
+  it('reads one summary in the heading, and codes letter by letter (expected — screen reader)', async () => {
+    const container = await show(baseView);
+
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+      /^Brauciena dati\. Šoferis Jānis Bērziņš, auto numurs A B 1 2 3 4\. Cena €12\.40$/,
+    );
+    // The seen code is silent and the spelled one stands beside it.
+    expect(screen.getByText('AB1234')).toHaveAttribute('aria-hidden', 'true');
+    for (const spelled of [
+      'A B 1 2 3 4',
+      'T R - 1 2 3 4 5 6',
+      '4 0 0 0 1 2 3 4 5 6 7',
+    ]) {
+      expect(screen.getByText(spelled)).not.toHaveAttribute('aria-hidden');
+    }
+    // The status line stays the one speaker: this card re-renders every 5 s.
+    expect(container.querySelectorAll('[aria-live], [role]')).toHaveLength(1);
+  });
+
+  it('leaves out price and addresses when the api sends none (edge — a ride booked in the app)', async () => {
+    const container = await show(withCard({ trip: null }));
+
+    expect(rows(container).map(([label]) => label)).toEqual([
+      'Pārvadātājs',
+      'Pārvadātāja reģistrācijas numurs',
+      'Šoferis',
+      'Numurs taksometru vadītāju reģistrā',
+      'Auto numurs',
+      'Tarifs',
+    ]);
+    expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent(
+      /auto numurs A B 1 2 3 4$/,
+    );
+  });
+
+  it('says what nobody recorded is missing, and still shows the plate (edge)', async () => {
+    const shown = rows(
+      await show(
+        withCard({
+          assigned: {
+            ...janis,
+            carrierName: null,
+            driverName: null,
+            driverRegisterNumber: null,
+          },
+        }),
+      ),
+    );
+
+    expect(shown[0]).toEqual(['Pārvadātājs', 'nav norādīts']);
+    expect(shown[2]).toEqual(['Šoferis', 'nav norādīts']);
+    expect(shown[3]).toEqual([
+      'Numurs taksometru vadītāju reģistrā',
+      'nav norādīts',
+    ]);
+    expect(shown[4]).toEqual(['Auto numurs', 'AB1234']);
+  });
+
+  it('says the driver is not known yet, with price and rates (edge — empty state)', async () => {
+    const container = await show({
+      ...withCard({ assigned: null }),
+      state: 'searching',
+      position: null,
+      etaMinutes: null,
+    });
+
+    expect(
+      screen.getByText('Šofera un auto dati vēl nav pieejami'),
+    ).toBeInTheDocument();
+    expect(rows(container)).toEqual([
+      ['Cena', '€12.40'],
+      RATES,
+      ['Iekāpšanas vieta', trip.pickup],
+      ['Galamērķis', trip.destination],
+    ]);
+  });
+
+  it('has no card on a cancelled ride (edge)', async () => {
+    await show({ ...withCard({ assigned: null }), state: 'cancelled' });
+
+    expect(screen.getByText(statusLine('lv', 'cancelled'))).toBeInTheDocument();
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+  });
+
+  it('replaces the whole driver when a poll brings another one (edge — a car swap)', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      okJson(withCard({ assigned: anna })) as never,
+    );
+    const container = await show(baseView);
+    await poll();
+
+    expect(rows(container).slice(0, 5).map(([, value]) => value)).toEqual([
+      'Cits SIA',
+      '40007654321',
+      'Anna Kalniņa',
+      'TR-654321',
+      'CD5678',
+    ]);
+    expect(container).not.toHaveTextContent(/Jānis|AB1234|A B 1 2 3 4/);
+  });
+
+  it('keeps the last card under the offline notice when a poll fails (failure)', async () => {
+    vi.mocked(fetch).mockRejectedValue(new Error('offline'));
+    const container = await show(baseView);
+    await poll();
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(rows(container)).toHaveLength(9);
   });
 });

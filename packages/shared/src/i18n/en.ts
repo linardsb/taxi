@@ -22,8 +22,6 @@ export const en = {
   'page.arriving': 'Driver is on the way',
   'page.arrived': 'Your taxi has arrived',
   'page.in_progress': 'Ride in progress',
-  'page.driver': 'Driver',
-  'page.plate': 'Plate',
   'page.eta_minutes': 'Arriving in ~{eta} min',
   'page.call_dispatch': 'Call dispatch',
   'page.completed': 'Ride completed.',

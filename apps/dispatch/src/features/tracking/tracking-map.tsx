@@ -12,6 +12,7 @@ import 'leaflet/dist/leaflet.css';
 import type { Map as LeafletMap, Marker } from 'leaflet';
 import { useEffect, useRef, useState } from 'react';
 import { statusLine } from './states';
+import { TrackingTripCard } from './trip-card';
 
 const POLL_MS = 5_000;
 const TERMINAL = new Set<TrackingPageState>([
@@ -58,7 +59,7 @@ function retryAfterSecondsFrom(body: unknown): number {
 }
 
 /**
- * The live half of the tracking page: status line, driver card, map and the
+ * The live half of the tracking page: status line, trip card, map and the
  * offline banner, re-fed every 5 s by the same-origin `/t/:token/data` proxy
  * (no CORS, API origin hidden). Initial markup server-renders from the SSR
  * view; Leaflet itself touches `window`, so it loads only inside an effect.
@@ -229,84 +230,18 @@ export function TrackingLive({
         </p>
       )}
 
-      {view.driverName !== null && (
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: 'var(--spacing-md)',
-            padding: 'var(--spacing-md)',
-            borderRadius: 'var(--radius-lg)',
-            background: 'var(--color-bg-surface)',
-            border: '1px solid var(--color-border)',
-          }}
-        >
-          {view.driverPhotoUrl ? (
-            // Decorative (the name sits beside it). Plain <img>: driver
-            // photos have no known host list yet (#20 owns uploads), and
-            // next/image requires one.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={view.driverPhotoUrl}
-              alt=""
-              width={56}
-              height={56}
-              style={{ borderRadius: '50%', objectFit: 'cover' }}
-            />
-          ) : (
-            <span
-              aria-hidden="true"
-              style={{
-                width: 56,
-                height: 56,
-                borderRadius: '50%',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                background: 'var(--color-accent)',
-                color: 'var(--color-accent-fg)',
-                fontSize: 'var(--font-size-lg)',
-              }}
-            >
-              {view.driverName.charAt(0)}
-            </span>
-          )}
-          <div>
-            <p style={{ margin: 0, fontSize: 'var(--font-size-md)' }}>
-              <span style={{ color: 'var(--color-fg-muted)' }}>
-                {formatMessage(lang, 'page.driver')}:{' '}
-              </span>
-              {view.driverName}
-            </p>
-            {view.vehiclePlate !== null && (
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: 'var(--font-size-lg)',
-                  fontWeight: 700,
-                }}
-              >
-                <span
-                  style={{
-                    color: 'var(--color-fg-muted)',
-                    fontWeight: 400,
-                    fontSize: 'var(--font-size-md)',
-                  }}
-                >
-                  {formatMessage(lang, 'page.plate')}:{' '}
-                </span>
-                {view.vehiclePlate}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* The text alternative IS this line — the map below is aria-hidden. */}
       {view.etaMinutes !== null && (
         <p style={{ margin: 0, fontSize: 'var(--font-size-md)' }}>
           {formatMessage(lang, 'page.eta_minutes', { eta: view.etaMinutes })}
         </p>
+      )}
+
+      {/* From `view`, never `initial`: after a swap the poll brings the new
+          driver. A cancelled ride has no card, as in the rider app: its
+          "no driver yet" line would be untrue. */}
+      {view.state !== 'cancelled' && (
+        <TrackingTripCard lang={lang} card={view.card} />
       )}
 
       {view.position !== null && (

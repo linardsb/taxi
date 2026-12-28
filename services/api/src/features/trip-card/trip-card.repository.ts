@@ -35,6 +35,7 @@ export class TripCardRepository {
         totalCents: rides.totalCents,
         request: rides.request,
         driverName: users.displayName,
+        driverPhotoUrl: drivers.photoUrl,
         driverRegisterNumber: drivers.taxiRegisterNumber,
         plate: vehicles.plate,
         carrierName: carriers.legalName,

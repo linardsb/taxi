@@ -6,17 +6,20 @@ import {
   type TrackingView,
 } from '@taxi/shared';
 import type { Metadata } from 'next';
+import { TrackingRules } from '@/features/tracking/rules';
 import { TrackingLive } from '@/features/tracking/tracking-map';
 import { StatusScreen } from '@/features/tracking/states';
 
 /**
  * The no-login live-tracking page (#63) — deliberately boring: server-rendered
- * status, one client island (map + 5 s poll), one interactive element (call
- * dispatch). One page serves phone-booked riders, share-trip (#17) and blind
- * riders' sighted assistants.
+ * status, one client island (trip card, map and the 5 s poll), then the call to
+ * dispatch and the rules, which open in place without JavaScript (#326). One
+ * page serves phone-booked riders, share-trip (#17) and blind riders' sighted
+ * assistants.
  *
  * Friction audit (plan UX section): intent→done = 1 tap (open the SMS link);
- * zero decisions on the page itself.
+ * zero decisions on the page itself. The rules are one more tap: they are long
+ * and rarely needed.
  */
 
 type Params = Promise<{ token: string }>;
@@ -42,10 +45,11 @@ export async function generateMetadata({
     title: formatMessage(langFrom(await searchParams), 'page.title'),
     /**
      * NEVER INDEXED (#247). The token in the path is the whole authorization —
-     * no login, and the page renders the driver's first name, the vehicle
-     * plate and a live position. An indexed URL is a leaked credential that
-     * anyone can search for, and #136 took this surface from one shape to
-     * three (`/t/`, `/r/`, `/e/`), all serving this page.
+     * no login, and the page renders the driver's name, the vehicle plate and
+     * a live position, plus both addresses when the ride was booked by phone
+     * (#326). An indexed URL is a leaked credential that anyone can search for,
+     * and #136 took this surface from one shape to three (`/t/`, `/r/`, `/e/`),
+     * all serving this page.
      *
      * `follow: false` as well as `index: false`: the page links out to `tel:`
      * and to its own other languages, and there is no reason to hand a crawler
@@ -221,6 +225,10 @@ export default async function TrackingPage({
       >
         {formatMessage(lang, 'page.call_dispatch')}
       </a>
+
+      {/* Outside the island, so it stays when the live part turns into the
+          "link expired" notice. */}
+      <TrackingRules lang={lang} email={view.card.complaintsEmail} />
     </main>
   );
 }

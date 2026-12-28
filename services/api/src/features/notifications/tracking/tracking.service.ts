@@ -9,12 +9,12 @@ import {
 } from '@nestjs/common';
 import {
   ACTIVE_DRIVER_RIDE_STATUSES,
+  isInStatusSet,
   trackingTokenSchema,
   trackingViewSchema,
   type ApiErrorBody,
   type LatLng,
   type MapsProvider,
-  type RideStatus,
   type TrackingView,
 } from '@taxi/shared';
 import { randomBytes } from 'node:crypto';
@@ -23,6 +23,7 @@ import { KV_STORE, type KeyValueStore } from '../../../common/kv/kv.store';
 import { DRIVER_LOCATION_STORE, type DriverLocationStore } from '../../drivers';
 import { MAPS_PROVIDER_ETA } from '../../geo';
 import { PlatformConfigService } from '../../platform-config';
+import { TripCardService } from '../../trip-card';
 import {
   TRACKING_STATE_BY_STATUS,
   TRACKING_TERMINAL_GRACE_SECONDS,
@@ -33,10 +34,7 @@ import {
   quantizeForEtaCache,
   trackingViewRateKey,
 } from '../notifications.policy';
-import {
-  NotificationsRepository,
-  type NotifiableRide,
-} from '../notifications.repository';
+import { NotificationsRepository } from '../notifications.repository';
 import { driverFirstName } from '../sms-templates';
 
 /**
@@ -62,8 +60,10 @@ export function mintTrackingToken(): string {
 
 /**
  * The `GET /track/:token` read model: everything the no-login page shows,
- * nothing else — no rider PII by construction (`trackingViewSchema` has no
- * field to leak it through).
+ * nothing else. Who drives, in which car, for which carrier and at what price
+ * comes from the rider's own trip card (#326, K8); this service only decides how
+ * much of it a public link may show. The rider's name and phone cannot leak:
+ * `trackingViewSchema` has no field for them.
  */
 @Injectable()
 export class TrackingService {
@@ -71,6 +71,7 @@ export class TrackingService {
 
   constructor(
     private readonly repository: NotificationsRepository,
+    private readonly tripCards: TripCardService,
     private readonly platformConfig: PlatformConfigService,
     @Inject(DRIVER_LOCATION_STORE)
     private readonly locations: DriverLocationStore,
@@ -112,58 +113,65 @@ export class TrackingService {
       throw new GoneException('tracking_link_expired');
     }
 
-    let driverName: string | null = null;
-    let driverPhotoUrl: string | null = null;
-    let vehiclePlate: string | null = null;
+    const { assigned, rates, complaintsEmail, ...trip } =
+      await this.tripCards.forRider(ride.riderId, ride.id);
+
     let position: { lat: number; lng: number; at: string } | null = null;
     let etaMinutes: number | null = null;
 
-    if (ride.driverId) {
-      const card = await this.repository.driverCard(
-        ride.driverId,
-        ride.vehicleId,
+    // Position and ETA only while a driver is actively committed — a completed
+    // ride's page is a receipt, not a surveillance feed. The driver is the
+    // CARD's, not the ride row's: they are two reads, and a swap between them
+    // would put one driver's name beside another's position.
+    if (assigned && isInStatusSet(ACTIVE_DRIVER_RIDE_STATUSES, ride.status)) {
+      const recorded = await this.locations.positionOf(
+        this.env.DEFAULT_CITY_ID,
+        assigned.driverId,
       );
-      driverName = card.name === null ? null : driverFirstName(card.name);
-      driverPhotoUrl = card.photoUrl;
-      vehiclePlate = card.plate;
-
-      // Position and ETA only while a driver is actively committed — a
-      // completed ride's page is a receipt, not a surveillance feed.
-      if (
-        (ACTIVE_DRIVER_RIDE_STATUSES as readonly RideStatus[]).includes(
-          ride.status,
-        )
-      ) {
-        const recorded = await this.locations.positionOf(
-          this.env.DEFAULT_CITY_ID,
-          ride.driverId,
+      if (recorded) {
+        position = {
+          lat: recorded.location.lat,
+          lng: recorded.location.lng,
+          at: new Date(recorded.atMs).toISOString(),
+        };
+        // To the pickup until the ride starts, to the destination after —
+        // the passenger is IN the car by then, watching the remaining leg.
+        const target =
+          ride.status === 'in_progress'
+            ? ride.request.destination.location
+            : ride.request.pickup.location;
+        etaMinutes = await this.roadEta(
+          ride.id,
+          assigned.driverId,
+          recorded.location,
+          target,
         );
-        if (recorded) {
-          position = {
-            lat: recorded.location.lat,
-            lng: recorded.location.lng,
-            at: new Date(recorded.atMs).toISOString(),
-          };
-          // To the pickup until the ride starts, to the destination after —
-          // the passenger is IN the car by then, watching the remaining leg.
-          const target =
-            ride.status === 'in_progress'
-              ? ride.request.destination.location
-              : ride.request.pickup.location;
-          etaMinutes = await this.roadEta(ride, recorded.location, target);
-        }
       }
     }
 
+    // A rider who booked by phone has only this page, so it shows them the
+    // addresses, the price and the driver's surname (Linards, 2026-12-28).
+    // Everyone else has those in the app, and a shared link leaves them out.
+    const bookedByPhone = ride.bookingChannel === 'phone';
+
     const config = await this.platformConfig.forCity(this.env.DEFAULT_CITY_ID);
 
-    // Parsed through the wire schema so a `Date` can never leak onto the
-    // wire — the same discipline as RT_EVENT_SCHEMAS.
+    // Parsed through the wire schema so neither a `Date` nor the driver's id
+    // can leak onto the wire — the same discipline as RT_EVENT_SCHEMAS.
     return trackingViewSchema.parse({
       state,
-      driverName,
-      driverPhotoUrl,
-      vehiclePlate,
+      card: {
+        trip: bookedByPhone ? trip : null,
+        rates,
+        complaintsEmail,
+        assigned: assigned && {
+          ...assigned,
+          driverName:
+            bookedByPhone || assigned.driverName === null
+              ? assigned.driverName
+              : driverFirstName(assigned.driverName),
+        },
+      },
       position,
       etaMinutes,
       dispatchPhone: config.dispatchPhone,
@@ -197,7 +205,8 @@ export class TrackingService {
    * coordinate hiding inside a free-text field.
    */
   private async roadEta(
-    ride: NotifiableRide,
+    rideId: string,
+    driverId: string,
     from: LatLng,
     target: LatLng,
   ): Promise<number> {
@@ -211,8 +220,8 @@ export class TrackingService {
       // could ride in on unnoticed.
       this.logger.warn({
         event: 'ride.notifications.track_eta_failed',
-        rideId: ride.id,
-        driverId: ride.driverId,
+        rideId,
+        driverId,
         at: new Date().toISOString(),
       });
       // Raw, not quantized: there is no cache in this path, so the accuracy

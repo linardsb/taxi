@@ -150,20 +150,17 @@ export class NotificationsRepository {
   }
 
   /**
-   * Driver name/photo plus the plate the rider should match at the kerb —
-   * read off the vehicle stamped on the ride at assignment (#86), never
-   * re-derived from the driver's current fleet.
+   * Driver name plus the plate the rider should match at the kerb — read off
+   * the vehicle stamped on the ride at assignment (#86), never re-derived from
+   * the driver's current fleet. For the SMS and push texts only: the tracking
+   * page reads the trip card (#326).
    */
   async driverCard(
     driverId: string,
     vehicleId: string | null,
-  ): Promise<{
-    name: string | null;
-    photoUrl: string | null;
-    plate: string | null;
-  }> {
+  ): Promise<{ name: string | null; plate: string | null }> {
     const [profile] = await this.db
-      .select({ displayName: users.displayName, photoUrl: drivers.photoUrl })
+      .select({ displayName: users.displayName })
       .from(drivers)
       .innerJoin(users, eq(users.id, drivers.userId))
       .where(eq(drivers.userId, driverId))
@@ -183,10 +180,6 @@ export class NotificationsRepository {
       plate = vehicle?.plate ?? null;
     }
 
-    return {
-      name: profile?.displayName ?? null,
-      photoUrl: profile?.photoUrl ?? null,
-      plate,
-    };
+    return { name: profile?.displayName ?? null, plate };
   }
 }

@@ -34,8 +34,6 @@ export const lv = {
   'page.arriving': 'Šoferis ir ceļā',
   'page.arrived': 'Jūsu taksometrs ir klāt',
   'page.in_progress': 'Brauciens ir sācies',
-  'page.driver': 'Šoferis',
-  'page.plate': 'Numura zīme',
   'page.eta_minutes': 'Ieradīsies pēc ~{eta} min',
   'page.call_dispatch': 'Zvanīt dispečeram',
   'page.completed': 'Brauciens ir pabeigts.',

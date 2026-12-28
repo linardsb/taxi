@@ -57,6 +57,7 @@ const CARD: TripCard = {
     carrierName: 'Saktas SIA',
     carrierRegisterNumber: '40001234567',
     driverName: 'Jānis Bērziņš',
+    driverPhotoUrl: null,
     driverRegisterNumber: 'TR-123456',
     plate: 'AB1234',
   },

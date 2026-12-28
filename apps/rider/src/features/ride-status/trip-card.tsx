@@ -3,20 +3,12 @@ import {
   fontSize,
   formatEur,
   radius,
+  spaced,
   spacing,
   type TripCard,
 } from '@taxi/shared';
 import { StyleSheet, Text, View } from 'react-native';
 import { useT } from '@/features/i18n';
-
-/**
- * `4821` → `4 8 2 1`, so a screen reader says four digits rather than «četri
- * tūkstoši astoņi simti…» — and a rider reads it out the same way (#258). The
- * trip card labels a plate and the register numbers with it too (#326).
- */
-export function spaced(code: string): string {
-  return code.split('').join(' ');
-}
 
 /** One screen-reader stop: `{label}: {value}`. `spoken` replaces a value that is a code. */
 function Field({

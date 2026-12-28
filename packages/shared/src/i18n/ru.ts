@@ -25,8 +25,6 @@ export const ru = {
   'page.arriving': 'Водитель в пути',
   'page.arrived': 'Ваше такси на месте',
   'page.in_progress': 'Поездка началась',
-  'page.driver': 'Водитель',
-  'page.plate': 'Гос. номер',
   'page.eta_minutes': 'Прибудет через ~{eta} мин',
   'page.call_dispatch': 'Позвонить диспетчеру',
   'page.completed': 'Поездка завершена.',
