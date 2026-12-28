@@ -1,6 +1,8 @@
 import {
   colors,
   fontSize,
+  REASON_LABEL_KEYS,
+  type CancelReasonCode,
   type MessageKey,
   type RideCancel,
   type RideStatus,
@@ -20,21 +22,27 @@ import { useRideStatus } from './use-ride-status';
  * is here"; every other status past requested is "a car has been found".
  *
  * `arrived` is called out on its own because #135 stopped sending the
- * `driver_arrived` SMS to app bookings — this line is now the app rider's only
- * arrival signal, and `Banner` speaks it. The screen still ends there: the
- * `arriving` / `in_progress` detail is #17's, and claiming it here would be a
- * lie about what the app knows. It is a FOREGROUND signal only — a backgrounded
- * rider is told nothing until #17 ships push.
+ * `driver_arrived` SMS to app bookings — while this screen is in front this line
+ * is the rider's only arrival signal, and `Banner` speaks it; everywhere else
+ * they get #17's push. The screen still ends there: the `arriving` /
+ * `in_progress` detail is a later order's, and claiming it here would be a lie
+ * about what the app knows.
+ *
+ * A driver's cancel says so and says why (#326), when the api sent a reason.
  */
 function statusKey(
   status: RideStatus | null,
   stillSearching: boolean,
   hasPin: boolean,
+  cancelReasonCode: CancelReasonCode | null,
 ): MessageKey {
   if (status === null || status === 'requested' || status === 'scheduled') {
     return stillSearching
       ? 'rider.status.still_searching'
       : 'rider.status.searching';
+  }
+  if (status === 'cancelled_by_driver' && cancelReasonCode !== null) {
+    return 'rider.status.cancelled_by_driver';
   }
   if (status.startsWith('cancelled')) return 'rider.status.cancelled';
   if (isOver(status)) return 'rider.status.completed';
@@ -98,6 +106,11 @@ function StatusTitle() {
  * standing at the kerb «Meklējam auto…», then «Atjaunojam savienojumu…», then
  * «Auto ir klāt» (T24, `observed` on Android). The status line speaks from the
  * first real status; the reconnecting line once the link has been tried.
+ *
+ * THE CANCEL SHEET OPENS INSIDE THIS SCREEN, below the two live lines (#326).
+ * They stay mounted while it opens and closes, so `Banner` speaks each change
+ * and repeats nothing. A second `return` for the sheet, or a changing `key`,
+ * would remount them and speak the same line again.
  */
 export function StatusScreen() {
   const t = useT();
@@ -107,6 +120,7 @@ export function StatusScreen() {
   const rideId = params.rideId ?? null;
   const {
     status,
+    cancelReasonCode,
     stillSearching,
     connected,
     joined,
@@ -118,16 +132,23 @@ export function StatusScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   // [Cancel ride] opens the reason sheet; only its [Confirm] sends (#326).
-  // Holds the status line the rider had when it opened; null = closed.
-  const [sheetOpenedOn, setSheetOpenedOn] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
 
-  const key = statusKey(status, stillSearching, pickupPin !== null);
+  const key = statusKey(
+    status,
+    stillSearching,
+    pickupPin !== null,
+    cancelReasonCode,
+  );
   // No elapsed-minutes placeholder: a counter rendered once at 60 s and never
   // updated would say "1 min" to a rider who has waited five, and keeping it
   // honest costs a ticking timer plus an announcement every minute. The message
   // only has to mean "we are still looking".
   // The PIN rides in the arrival line, so the one announcement speaks it (#258).
-  const line = t(key, { pin: spaced(pickupPin ?? '') });
+  const line = t(key, {
+    pin: spaced(pickupPin ?? ''),
+    reason: cancelReasonCode ? t(REASON_LABEL_KEYS[cancelReasonCode]) : '',
+  });
 
   // A ride that has ended, one way or the other. The only control that makes
   // sense is a way back: `/book/status` is reached by `router.replace`, so there
@@ -135,6 +156,8 @@ export function StatusScreen() {
   // is a button whose only possible outcome is a 409.
   const over =
     status !== null && (status.startsWith('cancelled') || isOver(status));
+  // A ride that ends while the sheet is open closes it: [Book again] shows.
+  const sheetOpen = choosing && !over;
   // Shown from booking until the driver starts the ride — the one moment it is
   // for. No announcement of its own: the arrival line above already speaks it.
   const pinText =
@@ -165,34 +188,9 @@ export function StatusScreen() {
     }
   }
 
-  // A ride that ends while the sheet is open closes it: [Book again] shows.
-  // Until then the sheet carries the status line, spoken only once it differs
-  // from the line the rider had when opening: a car that arrives meanwhile is
-  // announced, and opening the sheet repeats nothing.
-  if (sheetOpenedOn !== null && !over) {
-    return (
-      <CancelSheet
-        busy={busy}
-        errorKey={error}
-        onSubmit={(reason) => void cancel(reason)}
-        onClose={() => {
-          setSheetOpenedOn(null);
-          setError(null);
-        }}
-      >
-        <Banner
-          tone="info"
-          text={line}
-          announce={line !== sheetOpenedOn}
-          testID="status-line"
-        />
-      </CancelSheet>
-    );
-  }
-
   return (
     <Screen>
-      <StatusTitle />
+      {sheetOpen ? null : <StatusTitle />}
       {/* Silent on the first frame: `status` is null until the first read,
           and the line would say «Meklējam auto…» whatever the ride is doing.
           The text and `announce` change together, so the first real status
@@ -203,7 +201,7 @@ export function StatusScreen() {
         announce={status !== null}
         testID="status-line"
       />
-      {pinText !== null ? (
+      {pinText !== null && !sheetOpen ? (
         <Text
           style={styles.pin}
           testID="pickup-pin"
@@ -227,39 +225,57 @@ export function StatusScreen() {
           announce={linkAttempted}
         />
       ) : null}
-      {/* The request (#259) answers the rider's own tap, so its Banner is not
-          a second status announcement. Only a flagged ride at the kerb has
-          the button; the status line above stays the one arrival signal. */}
-      {announceShown === 'sent' ? (
-        <Banner
-          tone="info"
-          text={t('rider.status.announce_sent')}
-          testID="announce-sent"
-        />
-      ) : announceShown !== null ? (
-        <Banner tone="danger" text={t(announceShown)} testID="announce-error" />
-      ) : null}
-      {announceArrival && status === 'arrived' ? (
-        <Button
-          label={t('rider.status.request_announce')}
-          accessibilityHint={t('rider.status.request_announce_hint')}
-          onPress={() => void announce.send(status)}
-          loading={announce.busy}
-          testID="request-announce"
-        />
-      ) : null}
-      {over ? (
-        <Button
-          label={t('rider.status.book_again')}
-          onPress={() => router.replace('/book')}
+      {sheetOpen ? (
+        <CancelSheet
+          busy={busy}
+          errorKey={error}
+          onSubmit={(reason) => void cancel(reason)}
+          onClose={() => {
+            setChoosing(false);
+            setError(null);
+          }}
         />
       ) : (
-        <Button
-          label={t('rider.status.cancel')}
-          onPress={() => setSheetOpenedOn(line)}
-          variant="danger"
-          disabled={rideId === null}
-        />
+        <>
+          {/* The request (#259) answers the rider's own tap, so its Banner is not
+              a second status announcement. Only a flagged ride at the kerb has
+              the button; the status line above stays the one arrival signal. */}
+          {announceShown === 'sent' ? (
+            <Banner
+              tone="info"
+              text={t('rider.status.announce_sent')}
+              testID="announce-sent"
+            />
+          ) : announceShown !== null ? (
+            <Banner
+              tone="danger"
+              text={t(announceShown)}
+              testID="announce-error"
+            />
+          ) : null}
+          {announceArrival && status === 'arrived' ? (
+            <Button
+              label={t('rider.status.request_announce')}
+              accessibilityHint={t('rider.status.request_announce_hint')}
+              onPress={() => void announce.send(status)}
+              loading={announce.busy}
+              testID="request-announce"
+            />
+          ) : null}
+          {over ? (
+            <Button
+              label={t('rider.status.book_again')}
+              onPress={() => router.replace('/book')}
+            />
+          ) : (
+            <Button
+              label={t('rider.status.cancel')}
+              onPress={() => setChoosing(true)}
+              variant="danger"
+              disabled={rideId === null}
+            />
+          )}
+        </>
       )}
     </Screen>
   );

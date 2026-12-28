@@ -132,12 +132,12 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
 
   const notification = (data: unknown) => ({ request: { content: { data } } });
 
-  it('suppresses OUR arrival push while the app is active (expected)', async () => {
+  it("suppresses OUR arrival push while its ride's status is on screen (expected)", async () => {
     // The rider is on `/book/status`, which already reads «Auto ir klāt» and
     // has already announced it. A banner on top is the double-announcement
     // the status screen was explicitly fixed to avoid.
     AppState.currentState = 'active';
-    installNotificationHandling(jest.fn());
+    installNotificationHandling(jest.fn(), () => 'r-1');
 
     const shown = await handler()(
       notification({ kind: 'ride_arrived', rideId: 'r-1' }),
@@ -147,11 +147,22 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
     expect(shown.shouldPlaySound).toBe(false);
   });
 
+  it("suppresses the driver's cancel push too, which the status screen already says (expected — #326)", async () => {
+    AppState.currentState = 'active';
+    installNotificationHandling(jest.fn(), () => 'r-1');
+
+    const shown = await handler()(
+      notification({ kind: 'ride_cancelled_by_driver', rideId: 'r-1' }),
+    );
+
+    expect(shown.shouldShowBanner).toBe(false);
+  });
+
   it('shows the same push when the app is backgrounded (edge)', async () => {
     // The whole point of #17: this is the ONLY arrival signal a backgrounded
     // rider gets, since #135 stopped their SMS.
     AppState.currentState = 'background';
-    installNotificationHandling(jest.fn());
+    installNotificationHandling(jest.fn(), () => 'r-1');
 
     const shown = await handler()(
       notification({ kind: 'ride_arrived', rideId: 'r-1' }),
@@ -161,10 +172,9 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
   });
 
   it('shows an UNRECOGNISED payload even in the foreground (edge)', async () => {
-    // Suppressing on app state alone would silence a future notification
-    // kind that has no on-screen equivalent.
+    // A future notification kind has no on-screen equivalent.
     AppState.currentState = 'active';
-    installNotificationHandling(jest.fn());
+    installNotificationHandling(jest.fn(), () => null);
 
     const shown = await handler()(notification({ kind: 'something_new' }));
 
@@ -173,7 +183,7 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
 
   it('routes a tapped arrival to its ride, and a junk payload nowhere (failure)', () => {
     const onTap = jest.fn();
-    installNotificationHandling(onTap);
+    installNotificationHandling(onTap, () => null);
     const listener = (
       Notifications.addNotificationResponseReceivedListener as jest.Mock
     ).mock.calls[0]![0] as (r: {
@@ -210,8 +220,8 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
     ).mockResolvedValue(
       response('rider-cold-1', { kind: 'ride_arrived', rideId: 'r-cold' }),
     );
-    installNotificationHandling(onTap);
-    installNotificationHandling(onTap);
+    installNotificationHandling(onTap, () => null);
+    installNotificationHandling(onTap, () => null);
     await flush();
 
     expect(onTap).toHaveBeenCalledTimes(1);
@@ -223,7 +233,7 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
     ).mockResolvedValue(
       response('rider-cold-2', { kind: 'ride_arrived', rideId: 'r-cold-2' }),
     );
-    installNotificationHandling(onTap);
+    installNotificationHandling(onTap, () => null);
     await flush();
 
     expect(onTap).toHaveBeenCalledTimes(2);
@@ -246,7 +256,7 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
       },
     });
 
-    installNotificationHandling(onTap);
+    installNotificationHandling(onTap, () => null);
     await Promise.resolve();
     await Promise.resolve();
 
@@ -257,6 +267,12 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
 describe('rideIdOf — remote payload, read defensively (#17)', () => {
   it('reads the ride id out of the arrival payload (expected)', () => {
     expect(rideIdOf({ kind: 'ride_arrived', rideId: 'r-1' })).toBe('r-1');
+  });
+
+  it("reads the ride id out of the driver's cancel, so its tap opens that ride (expected — #326)", () => {
+    expect(rideIdOf({ kind: 'ride_cancelled_by_driver', rideId: 'r-2' })).toBe(
+      'r-2',
+    );
   });
 
   it('routes nowhere for a kind it has never met (edge)', () => {

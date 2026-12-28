@@ -286,6 +286,8 @@ export const ru = {
   'push.offer_body': 'Вы получаете {amount}. Откройте, чтобы принять.',
   'push.rider_arrived_title': 'Машина подъехала',
   'push.rider_arrived_body': 'Ваше такси ({plate}) на месте.',
+  'push.rider_cancelled_by_driver_title': 'Водитель отменил поездку',
+  'push.rider_cancelled_by_driver_body': 'Причина: {reason}',
   'push.announce_requested_title': 'Пассажир ищет вас',
   'push.announce_requested_body': 'Выйдите и громко позовите «Sakta».',
   'driver.offer.title': 'Новый заказ',
@@ -416,6 +418,8 @@ export const ru = {
   'rider.status.request_announce_hint': 'Водитель громко позовёт «Sakta».',
   'rider.status.announce_sent': 'Запрос отправлен водителю.',
   'rider.status.cancelled': 'Поездка отменена',
+  'rider.status.cancelled_by_driver':
+    'Водитель отменил поездку. Причина: {reason}',
   'rider.status.completed': 'Поездка завершена',
   'rider.status.cancel': 'Отменить поездку',
   'rider.status.book_again': 'Заказать новую поездку',

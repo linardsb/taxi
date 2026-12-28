@@ -213,4 +213,15 @@ describe('riderRideSchema (#258)', () => {
     const parsed = rideSchema.parse({ ...ride, pickupPin: '0042' });
     expect(parsed).not.toHaveProperty('pickupPin');
   });
+
+  it('carries the cancel reason code, null from an api that sends none (expected + edge — #326)', () => {
+    const read = { ...ride, status: 'cancelled_by_driver', pickupPin: null };
+    expect(
+      riderRideSchema.parse({
+        ...read,
+        cancelReasonCode: 'driver_vehicle_problem',
+      }).cancelReasonCode,
+    ).toBe('driver_vehicle_problem');
+    expect(riderRideSchema.parse(read).cancelReasonCode).toBeNull();
+  });
 });

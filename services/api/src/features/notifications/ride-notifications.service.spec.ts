@@ -101,6 +101,7 @@ function build(
     pushThrows?: boolean;
     /** The ride's pickup PIN (#258); null = booked without one. */
     pickupPin?: string | null;
+    rideByIdThrows?: boolean;
   } = {},
 ) {
   const calls: string[] = [];
@@ -129,6 +130,7 @@ function build(
     },
     rideById: () => {
       calls.push('repo.rideById');
+      if (options.rideByIdThrows) return Promise.reject(new Error('db down'));
       return Promise.resolve(
         'details' in options ? options.details : notifiable(),
       );
@@ -623,4 +625,84 @@ describe('RideNotificationsService.onStatus', () => {
     expect(warned).not.toHaveBeenCalled();
     warned.mockRestore();
   });
+});
+
+describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () => {
+  const cancelled = transitioned('cancelled_by_driver');
+  const byApp = notifiable({
+    status: 'cancelled_by_driver',
+    bookingChannel: 'app',
+  });
+
+  it.each([
+    [
+      'lv',
+      'driver_vehicle_problem',
+      'Šoferis atcēla braucienu',
+      'Iemesls: Problēma ar auto',
+    ],
+    // «Cits» shows its label: the driver's own text never leaves the api here.
+    [
+      'ru',
+      'driver_other',
+      'Водитель отменил поездку',
+      'Причина: Другая причина',
+    ],
+  ] as const)(
+    'pushes the reason to an app rider in their language — %s (expected)',
+    async (language, code, title, body) => {
+      const { service, sent, pushed } = build({ language, details: byApp });
+
+      await service.onStatus(cancelled, 'accepted', code);
+
+      expect(pushed).toEqual([
+        {
+          token: PUSH_TOKEN,
+          message: {
+            title,
+            body,
+            data: { kind: 'ride_cancelled_by_driver', rideId: RIDE_ID },
+          },
+        },
+      ]);
+      expect(sent).toHaveLength(0);
+    },
+  );
+
+  it('a phone booking gets no push and no SMS (edge)', async () => {
+    const { service, sent, calls } = build();
+
+    await service.onStatus(cancelled, 'accepted', 'driver_other');
+
+    expect(sent).toHaveLength(0);
+    expect(calls).toEqual(['repo.rideById']);
+  });
+
+  it.each([
+    ['the ride read fails', { rideByIdThrows: true }, 'db down'],
+    ['the push provider throws', { pushThrows: true }, 'expo down'],
+  ])(
+    'when %s it logs a lost push and raises no SMS alarm (failure)',
+    async (_case, failure, reason) => {
+      const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const { service, emitted } = build({ details: byApp, ...failure });
+
+      await expect(
+        service.onStatus(cancelled, 'accepted', 'driver_other'),
+      ).resolves.toBeUndefined();
+
+      expect(warned).toHaveBeenCalledTimes(1);
+      expect(warned).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'ride.notifications.push_failed',
+          rideId: RIDE_ID,
+          kind: 'driver_cancelled',
+          reason,
+        }),
+      );
+      // `dispatch:sms_failed` would tell the dispatcher an SMS was lost.
+      expect(emitted).toEqual([]);
+      warned.mockRestore();
+    },
+  );
 });

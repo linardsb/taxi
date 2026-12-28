@@ -1,4 +1,4 @@
-import { PUSH_CHANNEL_ID } from '@taxi/shared';
+import { PUSH_CHANNEL_ID, riderPushDataSchema } from '@taxi/shared';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
@@ -8,7 +8,7 @@ import type { T } from '@/features/i18n';
 export type PushRegistration = 'registered' | 'no_project' | 'unavailable';
 
 /**
- * The Android channel the arrival push lands on — `channelId` in the api's
+ * The Android channel every rider push lands on — `channelId` in the api's
  * Expo request (`expo-push.provider.ts`). The api sends one channel id for
  * every push it makes, so this name is a CONTRACT with it, not a local
  * choice: drift here and Android silently drops the notification into the
@@ -22,10 +22,11 @@ export const RIDE_CHANNEL = PUSH_CHANNEL_ID;
  * Mints the phone's Expo push token and registers it (#17). Runs on every
  * signed-in app start, like the driver app's equivalent.
  *
- * This is the rider's ONLY arrival signal when the app is backgrounded:
- * #135 stopped their `driver_arrived` SMS, and `/book/status` is a foreground
- * screen. A rider who declines the permission gets neither — an accepted
- * cost, and the reason `unavailable` is returned rather than thrown.
+ * This is the rider's ONLY signal when the app is backgrounded, for the
+ * arrival and for a driver's cancel (#326): #135 stopped their
+ * `driver_arrived` SMS, and `/book/status` is a foreground screen. A rider who
+ * declines the permission gets neither — an accepted cost, and the reason
+ * `unavailable` is returned rather than thrown.
  *
  * Never throws. A rider who cannot receive push must still be able to book.
  */
@@ -73,23 +74,29 @@ const routedColdStartTaps = new Set<string>();
 /**
  * Foreground presentation, taps, and the cold-start tap (#17).
  *
- * An arrival push arriving while the app is ACTIVE is suppressed: the rider
- * is already looking at `/book/status`, which reads «Auto ir klāt» and has
- * already been announced by `Banner`. Showing a banner on top of the screen
- * that just said the same thing is the double-announcement the status screen
- * was explicitly fixed to avoid.
+ * A push about a ride (`riderPushDataSchema`: the arrival, or the driver's
+ * cancel) is suppressed only while the app is ACTIVE with that ride's
+ * `/book/status` in front: the screen reads «Auto ir klāt», or why the driver
+ * cancelled, and `Banner` has announced it. Showing a banner on top of the
+ * screen that just said the same thing is the double-announcement the status
+ * screen was explicitly fixed to avoid. On any other screen the push is the
+ * rider's only signal, so it shows (#326): a relaunched app opens on `/book`,
+ * which says nothing about a ride under way.
+ *
+ * `rideOnScreen` answers which ride's status screen is in front, or null.
  */
 export function installNotificationHandling(
   onTap: (rideId: string) => void,
+  rideOnScreen: () => string | null,
 ): () => void {
   Notifications.setNotificationHandler({
     handleNotification: (notification) => {
-      // Only OUR arrival push is suppressed, and only while the app is
-      // active. An unrecognised payload still shows: suppressing by app
-      // state alone would silence a future notification kind that has no
-      // on-screen equivalent.
+      // An unrecognised payload still shows: it has no ride id, so no screen
+      // can be saying the same thing.
+      const rideId = rideIdOf(notification.request.content.data);
       const quiet =
-        rideIdOf(notification.request.content.data) !== null &&
+        rideId !== null &&
+        rideId === rideOnScreen() &&
         AppState.currentState === 'active';
       return Promise.resolve({
         shouldShowBanner: !quiet,
@@ -130,13 +137,11 @@ export function installNotificationHandling(
 }
 
 /**
- * The api puts `{ kind: 'ride_arrived', rideId }` in `data` and Expo forwards
- * it verbatim — so this is REMOTE input, read defensively rather than cast.
- * An unknown `kind` routes nowhere instead of opening a wrong screen.
+ * The api puts a `RiderPushData` in `data` and Expo forwards it verbatim — so
+ * this is REMOTE input, parsed rather than cast. An unknown `kind` routes
+ * nowhere instead of opening a wrong screen.
  */
 export function rideIdOf(data: unknown): string | null {
-  if (typeof data !== 'object' || data === null) return null;
-  const { kind, rideId } = data as { kind?: unknown; rideId?: unknown };
-  if (kind !== 'ride_arrived') return null;
-  return typeof rideId === 'string' && rideId.length > 0 ? rideId : null;
+  const parsed = riderPushDataSchema.safeParse(data);
+  return parsed.success ? parsed.data.rideId : null;
 }

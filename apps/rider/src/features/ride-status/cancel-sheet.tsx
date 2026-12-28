@@ -9,22 +9,17 @@ import {
   type MessageKey,
   type RideCancel,
 } from '@taxi/shared';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, Text } from 'react-native';
-import {
-  Banner,
-  Button,
-  Screen,
-  TextField,
-  useScreenFocus,
-} from '@/components';
+import { Banner, Button, TextField, useScreenFocus } from '@/components';
 import { useT } from '@/features/i18n';
 
 type RiderCancelCode = (typeof CANCEL_REASONS.rider)[number];
 
 /**
- * Why the rider cancels (#326, MK 541 p. 7.3, architecture K2). It replaces
- * the status screen while open. A tap on a reason only chooses it, and
+ * Why the rider cancels (#326, MK 541 p. 7.3, architecture K2). While open it
+ * takes the place of the status screen's header and controls; the screen owns
+ * the frame and the live lines above it. A tap on a reason only chooses it, and
  * [Confirm] is the one sender, because a cancel ends the booking and cannot
  * be undone. Nothing is preselected, so no reason the rider did not pick is
  * recorded. The list, labels and validation come from `@taxi/shared`; the api
@@ -39,14 +34,11 @@ type RiderCancelCode = (typeof CANCEL_REASONS.rider)[number];
  * sheet: its outcome, and any refusal, is shown here.
  */
 export function CancelSheet({
-  children,
   busy,
   errorKey,
   onSubmit,
   onClose,
 }: {
-  /** Shown under the title: the screen's live status line. */
-  children?: ReactNode;
   /** The cancel is being sent. */
   busy: boolean;
   /** The last attempt's refusal, already mapped to `rider.error.*`. */
@@ -88,11 +80,10 @@ export function CancelSheet({
   };
 
   return (
-    <Screen>
+    <>
       <Text ref={heading} style={styles.title} accessibilityRole="header">
         {t('rider.cancel.title')}
       </Text>
-      {children}
       <Text style={styles.consequence}>{t('rider.cancel.consequence')}</Text>
       {errorKey ? (
         <Banner tone="danger" text={t(errorKey)} testID="cancel-error" />
@@ -140,7 +131,7 @@ export function CancelSheet({
         disabled={busy}
         testID="cancel-back"
       />
-    </Screen>
+    </>
   );
 }
 

@@ -125,6 +125,7 @@ function build(
       calls.push('rides.findWithQuote');
       return Promise.resolve(committed.get(rideId));
     },
+    riderCancelReason: () => Promise.resolve(null),
   } as unknown as RidesRepository;
 
   /**

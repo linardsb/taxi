@@ -26,6 +26,7 @@ jest.mock('@/features/auth', () => ({
 const mockStatus = {
   status: 'requested' as string | null,
   previousStatus: null,
+  cancelReasonCode: null as string | null,
   stillSearching: false,
   connected: true,
   joined: true,
@@ -57,6 +58,7 @@ describe('StatusScreen', () => {
     });
     Object.assign(mockStatus, {
       status: 'requested',
+      cancelReasonCode: null,
       stillSearching: false,
       connected: true,
       joined: true,
@@ -499,6 +501,48 @@ describe('StatusScreen', () => {
       expect(announce).toHaveBeenCalledTimes(2);
     });
 
+    it('speaks a status that returns to the one it opened on (edge — N1)', async () => {
+      const { rerender } = await render(<StatusScreen />);
+      await open();
+      for (const status of ['offered', 'requested']) {
+        Object.assign(mockStatus, { status });
+        await rerender(<StatusScreen />);
+      }
+
+      expect(announce.mock.calls).toEqual([
+        [t('rider.status.searching')],
+        [t('rider.status.matched')],
+        [t('rider.status.searching')],
+      ]);
+    });
+
+    it('shows and speaks a link lost while it is open (failure — N2, offline)', async () => {
+      const { rerender } = await render(<StatusScreen />);
+      await open();
+      announce.mockClear();
+
+      Object.assign(mockStatus, { connected: false, joined: false });
+      await rerender(<StatusScreen />);
+
+      expect(screen.getByText(t('rider.status.reconnecting'))).toBeTruthy();
+      expect(announce.mock.calls).toEqual([[t('rider.status.reconnecting')]]);
+    });
+
+    it('opening it and going back repeats neither the status nor a link already down (edge — N2)', async () => {
+      Object.assign(mockStatus, { connected: false, joined: false });
+      await render(<StatusScreen />);
+      announce.mockClear();
+
+      await open();
+      expect(screen.getByText(t('rider.status.reconnecting'))).toBeTruthy();
+      await userEvent.press(
+        screen.getByRole('button', { name: t('rider.cancel.back') }),
+      );
+
+      expect(screen.getByText(t('rider.status.reconnecting'))).toBeTruthy();
+      expect(announce).not.toHaveBeenCalled();
+    });
+
     it('closes when the ride ends while it is open (edge)', async () => {
       const { rerender } = await render(<StatusScreen />);
       await open();
@@ -536,6 +580,34 @@ describe('StatusScreen', () => {
       );
       await waitFor(() => expect(replace).toHaveBeenCalledWith('/book'));
       expect(mockRequest).not.toHaveBeenCalled();
+    },
+  );
+
+  it('says the driver cancelled and why, spoken once (expected — #326)', async () => {
+    Object.assign(mockStatus, { status: 'accepted' });
+    const { rerender } = await render(<StatusScreen />);
+    announce.mockClear();
+
+    Object.assign(mockStatus, {
+      status: 'cancelled_by_driver',
+      cancelReasonCode: 'driver_vehicle_problem',
+    });
+    await rerender(<StatusScreen />);
+
+    const line = 'Šoferis atcēla braucienu. Iemesls: Problēma ar auto';
+    expect(screen.getByTestId('status-line')).toHaveTextContent(line);
+    expect(announce.mock.calls).toEqual([[line]]);
+  });
+
+  it.each(['cancelled_by_driver', 'cancelled_by_dispatcher'])(
+    'a %s ride with no reason to show reads as cancelled (edge — #326)',
+    async (status) => {
+      Object.assign(mockStatus, { status });
+      await render(<StatusScreen />);
+
+      expect(screen.getByTestId('status-line')).toHaveTextContent(
+        t('rider.status.cancelled'),
+      );
     },
   );
 

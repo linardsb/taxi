@@ -77,6 +77,7 @@ const socket = (
     status,
     previousStatus: 'accepted',
     reason,
+    cancelReasonCode: null,
     at: AT,
   } satisfies RideStatusEvent,
 });
