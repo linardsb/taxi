@@ -248,7 +248,7 @@ export class DriversService {
   }
 
   /**
-   * The SERVER taking a driver offline — the three paths that are not a toggle.
+   * The SERVER taking a driver offline, for one of three reasons.
    * `socket_disconnected` is the last socket going away (#38): before it, a
    * force-quit left them `online` in Postgres and Redis forever. `dark` is
    * #14's: the socket is up but there has been no proof of life — an accepted

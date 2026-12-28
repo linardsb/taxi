@@ -23,7 +23,9 @@
  *   = dark) when Postgres also says `online`, and drops the member when
  *   Postgres says `offline`. An `online` row with NO member (a Postgres
  *   write that failed after the Redis one) is invisible to the sweep and
- *   heals on the driver's next re-assert. `on_ride` drivers are never swept.
+ *   heals on the driver's next re-assert or, when the licence gate refuses
+ *   that (#364), on the disconnect that follows. `on_ride` drivers are never
+ *   swept.
  */
 export { DriversModule } from './drivers.module';
 export { DriversService } from './drivers.service';
