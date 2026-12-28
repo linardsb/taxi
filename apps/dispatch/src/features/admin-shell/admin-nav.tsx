@@ -34,6 +34,7 @@ export function AdminNav() {
       aria-label={formatMessage(LANG, 'admin.nav.label')}
       style={{
         display: 'flex',
+        flexWrap: 'wrap',
         alignItems: 'center',
         gap: 'var(--spacing-sm)',
         paddingBottom: 'var(--spacing-md)',

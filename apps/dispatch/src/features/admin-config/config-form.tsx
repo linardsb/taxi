@@ -200,6 +200,7 @@ export function ConfigForm({
       {FIELDS.map(({ name, label, hint, inputMode, max, none }) => {
         const id = `config-${name}`;
         const refused = invalid.has(name);
+        const off = none !== undefined && draft[none.name];
         const describedBy = [
           ...(refused ? [`${id}-error`] : []),
           ...(hint === undefined ? [] : [`${id}-hint`]),
@@ -212,9 +213,11 @@ export function ConfigForm({
           onChange: (
             e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
           ) => edit({ [name]: e.target.value }),
-          style: refused
-            ? { ...inputStyle, border: '1px solid var(--color-danger)' }
-            : inputStyle,
+          style: {
+            ...inputStyle,
+            ...(refused ? { border: '1px solid var(--color-danger)' } : {}),
+            ...(off ? { background: 'var(--color-bg-surface)' } : {}),
+          },
         };
         return (
           <div
@@ -237,7 +240,7 @@ export function ConfigForm({
                   type={inputMode === 'tel' ? 'tel' : 'text'}
                   inputMode={inputMode}
                   autoComplete="off"
-                  disabled={none !== undefined && draft[none.name]}
+                  disabled={off}
                 />
               )}
             </label>
