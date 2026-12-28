@@ -21,6 +21,7 @@ import {
   rideTariffs,
   users,
   vehicles,
+  vehicleVersions,
   vidDeliveries,
 } from '../src/schema';
 import { MIGRATIONS_DIR } from '../src/migrate';
@@ -835,6 +836,71 @@ describe('schema constraints', () => {
             WHERE conname = 'rides_payment_method_not_cash_ck'`,
       );
       expect(result.rows[0]!.n).toBe(1);
+    });
+  });
+
+  describe('migration 0038 vehicles.created_at (#391)', () => {
+    it('0038 leaves a car already there undated, dates the next one and writes no version row (edge)', async () => {
+      const file = readdirSync(MIGRATIONS_DIR).find((f) =>
+        f.startsWith('0038_'),
+      );
+      expect(file).toBeDefined();
+      const statements = readFileSync(path.join(MIGRATIONS_DIR, file!), 'utf8')
+        .split('--> statement-breakpoint')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0);
+      const sentinel = new Error('rolled back on purpose');
+      let createdAt: Record<string, Date | null> = {};
+      let versions: unknown[] | undefined;
+
+      // Always rolls back, so the dropped column never commits.
+      const err: unknown = await getTestDb()
+        .transaction(async (tx) => {
+          await tx.execute(sql`ALTER TABLE vehicles DROP COLUMN created_at`);
+          const [driverUser] = await tx
+            .insert(users)
+            .values({ phone: '+37120391001', role: 'driver' })
+            .returning();
+          await tx.insert(drivers).values({ userId: driverUser!.id });
+          // Raw SQL: drizzle's insert names every column, the dropped one too.
+          const insertCar = (plate: string) =>
+            tx.execute(sql`INSERT INTO vehicles
+              (driver_id, plate, make, model, year, passenger_seats)
+              VALUES (${driverUser!.id}, ${plate}, 'Toyota', 'Prius', 2020, 4)`);
+
+          await insertCar('OLD391');
+          for (const stmt of statements) await tx.execute(sql.raw(stmt));
+          await insertCar('NEW391');
+
+          const cars = await tx
+            .select()
+            .from(vehicles)
+            .where(eq(vehicles.driverId, driverUser!.id));
+          createdAt = Object.fromEntries(
+            cars.map((c) => [c.plate, c.createdAt]),
+          );
+          versions = await tx
+            .select()
+            .from(vehicleVersions)
+            .where(
+              eq(
+                vehicleVersions.vehicleId,
+                cars.find((c) => c.plate === 'OLD391')!.id,
+              ),
+            );
+          throw sentinel;
+        })
+        .then(
+          () => null,
+          (e: unknown) => e,
+        );
+
+      expect(err).toBe(sentinel);
+      expect(createdAt).toEqual({
+        OLD391: null,
+        NEW391: expect.any(Date) as Date,
+      });
+      expect(versions).toEqual([]);
     });
   });
 });

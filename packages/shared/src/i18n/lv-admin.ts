@@ -7,6 +7,7 @@
 export const lvAdmin = {
   'admin.nav.label': 'Administrēšana',
   'admin.nav.drivers': 'Šoferi',
+  'admin.nav.vehicles': 'Auto apstiprināšana',
   'admin.nav.config': 'Iestatījumi',
   'admin.nav.trips': 'Braucieni',
   'admin.nav.logout': 'Iziet',
@@ -36,6 +37,10 @@ export const lvAdmin = {
   'admin.drivers.empty_suspended': 'Nav apturētu šoferu',
   'admin.drivers.empty_rejected': 'Nav noraidītu šoferu',
   'admin.drivers.load_failed': 'Neizdevās ielādēt šoferus',
+  'admin.vehicles.title': 'Auto, kas gaida apstiprinājumu',
+  'admin.vehicles.empty': 'Neviens auto negaida apstiprinājumu',
+  'admin.vehicles.col_added': 'Pievienots',
+  'admin.vehicles.added_unknown': 'Nav zināms',
   'admin.driver.display_name': 'Vārds',
   'admin.driver.languages': 'Valodas',
   'admin.driver.is_female': 'Šofere (sieviete)',

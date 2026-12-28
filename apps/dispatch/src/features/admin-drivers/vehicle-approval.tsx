@@ -29,6 +29,10 @@ function cardNoteOf(card: AdminVehicle['licenceCard']): MessageKey {
     : 'admin.vehicle.card_not_by_carrier';
 }
 
+/** The heading a car's approval is reached by: `DriverDetail` opens at it (#391). */
+export const vehicleApprovalHeadingId = (vehicleId: string) =>
+  `vehicle-${vehicleId}-approval`;
+
 /**
  * One car's approval (#323): its status, what that status does, the decisions
  * an admin may take now and the ones already taken. Every text names the
@@ -61,7 +65,7 @@ export function VehicleApproval({
   const withPlate = (key: MessageKey) =>
     formatMessage(LANG, key, { plate: vehicle.plate });
   const latest = vehicle.decisions[0]?.decision ?? null;
-  const headingId = `vehicle-${vehicle.id}-approval`;
+  const headingId = vehicleApprovalHeadingId(vehicle.id);
 
   return (
     <section

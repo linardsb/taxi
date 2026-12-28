@@ -68,6 +68,27 @@ export const adminVehicleSchema = vehicleSchema.extend({
 });
 export type AdminVehicle = z.infer<typeof adminVehicleSchema>;
 
+/**
+ * One row of `GET /admin/vehicles/pending` (#391): a car in service that waits
+ * for an admin's decision. The api's `vehicleStanding` decides which cars those
+ * are; `vehicleApprovalStatus` does not, because it reads decisions alone.
+ */
+export const adminPendingVehicleSchema = z.object({
+  vehicleId: z.string().uuid(),
+  plate: z.string(),
+  make: z.string(),
+  model: z.string(),
+  year: z.number().int(),
+  /** The carrier the car is linked to; `null` when an admin unlinked it. */
+  carrierName: z.string().nullable(),
+  driverId: z.string().uuid(),
+  /** `null` when the driver has no display name. */
+  driverName: z.string().nullable(),
+  /** `null` for a car added before migration 0038, which stored no date. */
+  createdAt: z.coerce.date().nullable(),
+});
+export type AdminPendingVehicle = z.infer<typeof adminPendingVehicleSchema>;
+
 /** `GET /admin/drivers/:id` — the summary plus the profile, licence data, full vehicles and decisions. */
 export const adminDriverDetailSchema = adminDriverSummarySchema.extend({
   profile: driverProfileSchema,

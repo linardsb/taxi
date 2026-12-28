@@ -15,7 +15,7 @@ export const staffAccessLog = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     actorId: uuid('actor_id').notNull(),
-    /** Null on list reads (board, roster, venues, driver list) and on a lookup that found nobody. */
+    /** Null on list reads (board, roster, venues, driver list, waiting cars) and on a lookup that found nobody. */
     subjectId: uuid('subject_id'),
     /** `<METHOD> <route template>`, never the URL: a lookup's URL carries a phone. */
     route: text('route').notNull(),
