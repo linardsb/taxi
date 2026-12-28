@@ -54,9 +54,11 @@ const rideAt = (
   status: string,
   pickupPin: string | null = null,
   announceArrival = false,
+  cancelReasonCode: string | null = null,
 ) => ({
   id: RIDE_ID,
   pickupPin,
+  cancelReasonCode,
   status,
   riderId: mockSession.user.id,
   driverId: null,
@@ -67,12 +69,17 @@ const rideAt = (
   updatedAt: '2026-09-02T00:00:00.000Z',
 });
 
-const event = (status: string, previousStatus: string | null) => ({
+const event = (
+  status: string,
+  previousStatus: string | null,
+  cancelReasonCode: string | null = null,
+) => ({
   rideId: RIDE_ID,
   orderId: '3f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6e',
   status,
   previousStatus,
   reason: null,
+  cancelReasonCode,
   at: '2026-09-02T00:00:01.000Z',
 });
 
@@ -85,6 +92,7 @@ function Probe({ rideId = RIDE_ID }: { rideId?: string }) {
     linkAttempted,
     pickupPin,
     announceArrival,
+    cancelReasonCode,
   } = useRideStatus(rideId);
   return (
     <>
@@ -100,6 +108,7 @@ function Probe({ rideId = RIDE_ID }: { rideId?: string }) {
       <Text>{`tried:${linkAttempted ? 'yes' : 'no'}`}</Text>
       <Text>{`pin:${pickupPin ?? 'none'}`}</Text>
       <Text>{`announce:${announceArrival ? 'on' : 'off'}`}</Text>
+      <Text>{`why:${cancelReasonCode ?? 'none'}`}</Text>
     </>
   );
 }
@@ -257,6 +266,38 @@ describe('useRideStatus', () => {
 
     expect(screen.getByText('announce:on')).toBeTruthy();
     expect(screen.getByText('arrived|not|up')).toBeTruthy();
+  });
+
+  it("takes the driver's cancel reason from the event, and a stale read does not clear it (expected + edge — #326)", async () => {
+    const settles: ((ride: unknown) => void)[] = [];
+    mockRequest.mockImplementation(
+      () => new Promise((resolve) => settles.push(resolve)),
+    );
+    await render(<Probe />);
+    await act(async () => mockHandlers.get('connect')!(undefined));
+    await act(async () =>
+      mockHandlers.get(RT.rideStatus)!(
+        event('cancelled_by_driver', 'accepted', 'driver_vehicle_problem'),
+      ),
+    );
+    await screen.findByText('why:driver_vehicle_problem');
+
+    await act(async () => {
+      for (const settle of settles) settle(rideAt('accepted'));
+    });
+
+    expect(screen.getByText('cancelled_by_driver|not|up')).toBeTruthy();
+    expect(screen.getByText('why:driver_vehicle_problem')).toBeTruthy();
+  });
+
+  it("takes the driver's cancel reason from the read alone: a cold start from the push (edge — #326)", async () => {
+    mockRequest.mockResolvedValue(
+      rideAt('cancelled_by_driver', null, false, 'driver_vehicle_problem'),
+    );
+    await render(<Probe />);
+
+    await screen.findByText('cancelled_by_driver|not|down');
+    expect(screen.getByText('why:driver_vehicle_problem')).toBeTruthy();
   });
 
   it('has no PIN for a ride booked without one (expected — #258)', async () => {

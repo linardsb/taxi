@@ -2,6 +2,7 @@ import {
   RT,
   riderRideSchema,
   rideStatusEventSchema,
+  type CancelReasonCode,
   type RideStatus,
 } from '@taxi/shared';
 import { useEffect, useState } from 'react';
@@ -45,6 +46,11 @@ const READ_RETRY_MAX_MS = 30_000;
 export interface RideStatusState {
   status: RideStatus | null;
   previousStatus: RideStatus | null;
+  /**
+   * Why the ride was cancelled, when the api says the rider may read it (#326).
+   * It belongs to `status` and always changes with it.
+   */
+  cancelReasonCode: CancelReasonCode | null;
   stillSearching: boolean;
   connected: boolean;
   /**
@@ -130,6 +136,7 @@ export function useRideStatus(rideId: string | null): RideStatusState {
   const [state, setState] = useState<Omit<RideStatusState, 'stillSearching'>>({
     status: null,
     previousStatus: null,
+    cancelReasonCode: null,
     connected: false,
     joined: false,
     linkAttempted: false,
@@ -141,8 +148,13 @@ export function useRideStatus(rideId: string | null): RideStatusState {
   useEffect(() => {
     if (rideId === null || session === null) return;
 
-    const apply = (status: RideStatus, previousStatus: RideStatus | null) =>
-      setState((s) => ({ ...s, status, previousStatus }));
+    // One update for all three: the reason set apart from its status would
+    // make the screen speak the cancel twice.
+    const apply = (
+      status: RideStatus,
+      previousStatus: RideStatus | null,
+      cancelReasonCode: CancelReasonCode | null,
+    ) => setState((s) => ({ ...s, status, previousStatus, cancelReasonCode }));
     const attempted = () =>
       setState((s) => (s.linkAttempted ? s : { ...s, linkAttempted: true }));
 
@@ -199,7 +211,7 @@ export function useRideStatus(rideId: string | null): RideStatusState {
           }
           if (applied !== at || id < newestRead) return;
           newestRead = id;
-          apply(ride.status, null);
+          apply(ride.status, null, ride.cancelReasonCode);
         })
         .catch(() => {
           // A read from a superseded connection is not retried — the `connect`
@@ -242,7 +254,11 @@ export function useRideStatus(rideId: string | null): RideStatusState {
       const parsed = rideStatusEventSchema.safeParse(payload);
       if (!parsed.success || parsed.data.rideId !== rideId) return;
       applied += 1;
-      apply(parsed.data.status, parsed.data.previousStatus);
+      apply(
+        parsed.data.status,
+        parsed.data.previousStatus,
+        parsed.data.cancelReasonCode,
+      );
     });
     socket.connect();
 

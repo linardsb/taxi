@@ -15,6 +15,7 @@ import {
   nonPositiveCentsSchema,
   positiveCentsSchema,
 } from '../money';
+import { CANCEL_REASON_CODES } from '../reasons';
 import { RIDE_STATUSES } from '../ride-state-machine';
 import { addressPointSchema } from './geo';
 import { trackingTokenSchema } from './tracking';
@@ -451,9 +452,13 @@ export type RideStart = z.infer<typeof rideStartSchema>;
  * are all `rideSchema`, and leaving the PIN off it keeps them clean by
  * construction — a forgotten path strips it rather than leaks it. `.extend`
  * keeps a plain `ZodObject`.
+ *
+ * `cancelReasonCode` (#326) is the same field `ride:status` carries, for a
+ * rider who was not connected when the ride was cancelled.
  */
 export const riderRideSchema = rideSchema.extend({
   pickupPin: pickupPinSchema.nullable(),
+  cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable().default(null),
 });
 export type RiderRide = z.infer<typeof riderRideSchema>;
 

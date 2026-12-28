@@ -325,7 +325,12 @@ export class RideLifecycleService {
     });
 
     // ── committed ──
-    this.transitions.emitStatus(moved, from, input.reasonText);
+    this.transitions.emitStatus(
+      moved,
+      from,
+      input.reasonText,
+      input.reasonCode,
+    );
     this.emitRevoked(input.rideId, revoked);
     this.logApplied(moved, actor, input.actorId, from, to, input);
   }

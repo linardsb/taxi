@@ -4,6 +4,7 @@ import {
   driverRideSchema,
   IDEMPOTENCY_KEY_HEADER,
   rideCreatedSchema,
+  riderRideSchema,
   rideSchema,
   RT,
   type LatLng,
@@ -158,7 +159,11 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
 
   async function rider(n: number) {
     const session = await signIn(p(n), 'rider');
-    return { id: session.user.id, auth: `Bearer ${session.accessToken}` };
+    return {
+      id: session.user.id,
+      auth: `Bearer ${session.accessToken}`,
+      token: session.accessToken,
+    };
   }
 
   async function dispatcher(n: number) {
@@ -607,5 +612,94 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
       .from(rides)
       .where(inArray(rides.id, [phoneRide.id, appRide.id]));
     expect(rows.map((row) => row.note)).toEqual([null, null]);
+  });
+
+  // ---- #326: why the driver cancelled reaches the rider, and only that ----
+
+  /** The app's own order: book, connect, then the read that joins the ride room. */
+  async function riderOnAcceptedRide(riderNo: number, driverNo: number) {
+    const d = await onlineDriver(
+      driverNo,
+      near(CENTRE_PICKUP.location, 0.001, 0),
+    );
+    const r = await rider(riderNo);
+    const pushToken = `ExponentPushToken[ridereadcancel${riderNo}]`;
+    await http
+      .put('/riders/me/push-token')
+      .set('authorization', r.auth)
+      .send({ token: pushToken })
+      .expect(204);
+    const ride = await bookAndAccept(r.auth, d.auth);
+    const socket = await connectClient(port, r.token);
+    const read = async () =>
+      (
+        await http
+          .get(`/rides/${ride.id}`)
+          .set('authorization', r.auth)
+          .expect(200)
+      ).body as unknown;
+    expect(riderRideSchema.parse(await read()).cancelReasonCode).toBeNull();
+    return {
+      d,
+      ride,
+      read,
+      nextStatus: () =>
+        waitForEvent<RideStatusEvent>(socket, RT.rideStatus, ride.id),
+      pushes: () => ctx.push.sent.filter((s) => s.token === pushToken),
+    };
+  }
+
+  it("a driver's cancel reaches the rider with its reason: event, read and push (expected — #326)", async () => {
+    const { d, ride, read, nextStatus, pushes } = await riderOnAcceptedRide(
+      56,
+      11,
+    );
+
+    const status = nextStatus();
+    await http
+      .post(`/rides/${ride.id}/cancel`)
+      .set('authorization', d.auth)
+      .send({ reasonCode: 'driver_vehicle_problem' })
+      .expect(201);
+
+    expect(await status).toMatchObject({
+      status: 'cancelled_by_driver',
+      cancelReasonCode: 'driver_vehicle_problem',
+    });
+    expect(riderRideSchema.parse(await read())).toMatchObject({
+      status: 'cancelled_by_driver',
+      cancelReasonCode: 'driver_vehicle_problem',
+    });
+    await waitUntil(() => pushes().length > 0, 'the cancel push');
+    expect(pushes().map((s) => s.message.data)).toEqual([
+      { kind: 'ride_cancelled_by_driver', rideId: ride.id },
+    ]);
+  });
+
+  it("a dispatcher's reason stays off the rider's event, read and push (edge — #326)", async () => {
+    const { ride, read, nextStatus, pushes } = await riderOnAcceptedRide(
+      59,
+      12,
+    );
+    const dina = await dispatcher(64);
+
+    const status = nextStatus();
+    await http
+      .post(`/rides/${ride.id}/cancel`)
+      .set('authorization', dina.auth)
+      .send({ reasonCode: 'dispatcher_rider_request' })
+      .expect(201);
+
+    expect(await status).toMatchObject({
+      status: 'cancelled_by_dispatcher',
+      cancelReasonCode: null,
+    });
+    // On the RAW body: a parse would strip a leak under another key.
+    const body = await read();
+    expect(body).toMatchObject({ cancelReasonCode: null });
+    expect(JSON.stringify(body)).not.toContain('dispatcher_rider_request');
+    // The push is sent detached; give a wrong one time to arrive.
+    await settle();
+    expect(pushes()).toEqual([]);
   });
 });

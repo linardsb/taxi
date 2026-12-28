@@ -59,6 +59,7 @@ const status = (
   status: s,
   previousStatus,
   reason: null,
+  cancelReasonCode: null,
   at: AT,
   ...over,
 });

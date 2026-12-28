@@ -29,7 +29,7 @@ import {
   assertWithinRideRateLimit,
   recordIdempotency,
 } from './ride-request-guards';
-import type { RiderVisibleRide } from './rider-visible-ride';
+import { toRiderRide, type RiderVisibleRide } from './rider-visible-ride';
 import {
   RIDE_IDEMPOTENCY_PENDING,
   RIDE_IDEMPOTENCY_PENDING_TTL_SECONDS,
@@ -275,9 +275,10 @@ export class RidesService {
    * `split` FORCED NULL, plus `pickupPin` (#258) from `findWithQuote`'s sibling
    * field — the rider's own PIN, on this read only, never on `Ride` — so `id`,
    * `orderId`, `status`, `riderId`, `driverId`, `geozoneId`, `paymentMethod`,
-   * `request`, `quote`, `bookingChannel`, `trackingToken`, `pickupPin` and the
-   * timestamps. `assignment` is `null` because `toRide` hardcodes it, so
-   * a dispatcher's free-text override reason cannot reach a rider. `driverId` is
+   * `request`, `quote`, `bookingChannel`, `trackingToken`, `pickupPin`, the
+   * timestamps and `cancelReasonCode` (#326, a driver's cancel only).
+   * `assignment` is `null` because `toRide` hardcodes it, so a dispatcher's
+   * free-text override reason cannot reach a rider. `driverId` is
    * a bare uuid and NOT driver identity — no name, no plate, no phone, no
    * position, no ETA; those are #17's. `split` is stripped rather than merely
    * absent because `toRide` populates it the moment a ride settles: it is the
@@ -319,7 +320,7 @@ export class RidesService {
     // row degrades to the pre-join snapshot rather than a 404 the caller has
     // already been told does not apply.
     const snap = (await this.rides.findWithQuote(rideId)) ?? found;
-    return { ...snap.ride, split: null, pickupPin: snap.pickupPin };
+    return toRiderRide(snap, await this.rides.riderCancelReason(snap.ride));
   }
 
   /**
@@ -483,6 +484,7 @@ export class RidesService {
         status: ride.status,
         previousStatus: null,
         reason: null,
+        cancelReasonCode: null,
         at: ride.createdAt.toISOString(),
       });
     } catch (error) {

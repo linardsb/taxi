@@ -85,8 +85,8 @@ export const lvRider = {
   'rider.status.matched': 'Auto ir atrasts',
   // «klāt», not «atbraucis»: the driver is AT the pickup point now, which is
   // the one thing this line has to mean. #135 stops the arrival SMS for app
-  // bookings, so this string is the app rider's only arrival signal until
-  // #17 ships push — a backgrounded rider still hears nothing.
+  // bookings, so this line and #17's push (`push.rider_arrived_*`) are the app
+  // rider's only arrival signals.
   'rider.status.arrived': 'Auto ir klāt',
   'rider.status.arrived_pin': 'Auto ir klāt. PIN: {pin}',
   'rider.status.pin': 'Jūsu PIN kods: {pin}',
@@ -94,6 +94,9 @@ export const lvRider = {
   'rider.status.request_announce_hint': 'Šoferis skaļi sauks „Sakta”.',
   'rider.status.announce_sent': 'Pieprasījums nosūtīts šoferim.',
   'rider.status.cancelled': 'Brauciens ir atcelts',
+  // `{reason}` is a `reason.driver_*` label (#326, MK 541 p. 7.3).
+  'rider.status.cancelled_by_driver':
+    'Šoferis atcēla braucienu. Iemesls: {reason}',
   'rider.status.completed': 'Brauciens ir pabeigts',
   'rider.status.cancel': 'Atcelt braucienu',
   // The only control a FINISHED ride can offer. `/book/status` is reached by

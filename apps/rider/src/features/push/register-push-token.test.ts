@@ -147,6 +147,17 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
     expect(shown.shouldPlaySound).toBe(false);
   });
 
+  it("suppresses the driver's cancel push too, which the status screen already says (expected — #326)", async () => {
+    AppState.currentState = 'active';
+    installNotificationHandling(jest.fn());
+
+    const shown = await handler()(
+      notification({ kind: 'ride_cancelled_by_driver', rideId: 'r-1' }),
+    );
+
+    expect(shown.shouldShowBanner).toBe(false);
+  });
+
   it('shows the same push when the app is backgrounded (edge)', async () => {
     // The whole point of #17: this is the ONLY arrival signal a backgrounded
     // rider gets, since #135 stopped their SMS.
@@ -257,6 +268,12 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
 describe('rideIdOf — remote payload, read defensively (#17)', () => {
   it('reads the ride id out of the arrival payload (expected)', () => {
     expect(rideIdOf({ kind: 'ride_arrived', rideId: 'r-1' })).toBe('r-1');
+  });
+
+  it("reads the ride id out of the driver's cancel, so its tap opens that ride (expected — #326)", () => {
+    expect(rideIdOf({ kind: 'ride_cancelled_by_driver', rideId: 'r-2' })).toBe(
+      'r-2',
+    );
   });
 
   it('routes nowhere for a kind it has never met (edge)', () => {

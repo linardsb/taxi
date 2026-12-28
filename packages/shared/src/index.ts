@@ -29,6 +29,7 @@ export * from './schemas/customer';
 export * from './schemas/dispatch';
 export * from './schemas/offer-push';
 export * from './schemas/announce-push';
+export * from './schemas/rider-push';
 export * from './schemas/push-token';
 export * from './schemas/tariff';
 export * from './schemas/tracking';

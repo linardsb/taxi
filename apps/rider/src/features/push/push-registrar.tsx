@@ -9,12 +9,12 @@ import {
 
 /**
  * Renders nothing. Registers the token once per sign-in, forgets it
- * server-side before sign-out, and routes a tapped arrival push to that
- * ride's status screen (#17).
+ * server-side before sign-out, and routes a tapped ride push (the arrival, or
+ * the driver's cancel) to that ride's status screen (#17, #326).
  *
  * **Clearing on sign-out is not housekeeping.** A phone handed on, or a rider
  * signing out of a shared device, would otherwise keep receiving a stranger's
- * arrival pushes — with their plate in the body.
+ * ride pushes — with their plate in the body.
  *
  * `navigate`, not `push`: the rider is usually already on `/book/status` for
  * this ride when the push arrives, and `push` would stack a second copy of
