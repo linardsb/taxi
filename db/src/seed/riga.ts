@@ -165,18 +165,18 @@ export async function seedRiga(db: Db): Promise<void> {
       });
   }
 
-  // commissionPct 15 and the €50 debt limit live HERE, not as column defaults —
-  // config, not constants (launch decision 2026-08-03; the limit 2026-08-07).
+  // FIRST-RUN values, for a city with no row yet: commissionPct 15 and the €50
+  // debt limit live HERE, not as column defaults — config, not constants
+  // (launch decision 2026-08-03; the limit 2026-08-07). After the first run the
+  // row belongs to the admin (`/admin/config`, #20), and a re-seed never
+  // overwrites any of it.
   // Guarantees stay NULL until a pilot needs them.
   //
   // 5000 is €50 IN CENTS of debt before dispatch stops offering to a driver.
   // The limit only applies to debt carried from pre-#317 rides; on
-  // card-only a balance only rises (#325 decides its future). Both values are re-asserted in the conflict set so a re-seed
-  // corrects a hand-edited row.
-  // dispatchPhone is the number the tracking page's call button dials (#63).
-  // PLACEHOLDER until the pilot has a real dispatch line — deliberately NOT in
-  // the conflict set: once #20 lets an admin set the real number, a re-seed
-  // must not stomp it back to the placeholder.
+  // card-only a balance only rises (#325 decides its future).
+  // dispatchPhone is the number the tracking page's call button dials (#63):
+  // a PLACEHOLDER until an admin sets the real dispatch line.
   await db
     .insert(platformConfig)
     .values({
@@ -186,10 +186,7 @@ export async function seedRiga(db: Db): Promise<void> {
       driverDebtLimitCents: 5000,
       dispatchPhone: '+37160000000',
     })
-    .onConflictDoUpdate({
-      target: platformConfig.cityId,
-      set: { commissionPct: 15, driverDebtLimitCents: 5000 },
-    });
+    .onConflictDoNothing({ target: platformConfig.cityId });
 
   // One placeholder carrier (#319). A carrier can never be deleted, only
   // corrected, so this row must never pass for a real licence: the expiry is

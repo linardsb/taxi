@@ -38,6 +38,41 @@ export const enAdmin = {
   'admin.vehicles.empty': 'No vehicle is awaiting approval',
   'admin.vehicles.col_added': 'Added',
   'admin.vehicles.added_unknown': 'Unknown',
+  'admin.config.title': 'Platform settings',
+  'admin.config.load_failed': 'Could not load the settings',
+  'admin.config.commission': 'Platform commission, %',
+  'admin.config.commission_hint':
+    "A driver's own rate, when set, is used instead.",
+  'admin.config.hourly_guarantee': 'Hourly guarantee, EUR',
+  'admin.config.no_hourly_guarantee': 'No hourly guarantee',
+  'admin.config.weekly_guarantee': 'Weekly guarantee, EUR',
+  'admin.config.no_weekly_guarantee': 'No weekly guarantee',
+  'admin.config.guarantee_hint':
+    'Stored only for now: guarantees are not calculated or paid yet.',
+  'admin.config.debt_limit': 'Driver debt limit, EUR',
+  'admin.config.debt_limit_hint': 'A driver who owes more is offered no rides.',
+  'admin.config.dispatch_mode': 'Dispatch order',
+  'admin.config.mode_auto_match': 'Nearest driver',
+  'admin.config.dispatch_mode_hint':
+    'Applies to zones without their own queue. Outside zones the nearest driver is always chosen.',
+  'admin.config.offer_timeout': 'Time to accept an offer, seconds',
+  'admin.config.unclaimed_alert':
+    'Alert about an unclaimed order after, seconds',
+  'admin.config.dispatch_phone': 'Dispatch phone',
+  'admin.config.dispatch_phone_hint':
+    'Riders call this number from the ride tracking page.',
+  'admin.config.saved':
+    'Saved and in force. Offers already sent do not change.',
+  'admin.config.error_commission':
+    'Enter a number from 0 to 100, for example 12.5.',
+  'admin.config.error_amount':
+    'Enter an amount from 0 to {max} EUR with at most 2 decimals, for example 50.00.',
+  'admin.config.error_guarantee':
+    'Enter an amount from 0 to {max} EUR with at most 2 decimals, for example 50.00. If there is none, tick "{box}".',
+  'admin.config.error_seconds':
+    'Enter a whole number of seconds from 1 to {max}.',
+  'admin.config.error_phone':
+    'Enter a number with its country code, 7 to 15 digits, for example +37120000000.',
   'admin.driver.display_name': 'Name',
   'admin.driver.languages': 'Languages',
   'admin.driver.is_female': 'Female driver',

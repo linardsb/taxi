@@ -460,12 +460,13 @@ edit.
    docker compose -f docker-compose.yml -f compose.prod.yml run --rm api node node_modules/@taxi/db/dist/seed/run.js
    ```
 
-   Why once and never on deploy: `seedRiga()` is idempotent, but its
-   `platform_config` upsert **re-asserts `commissionPct = 15` and the €50 debt
-   limit** on conflict — so an automated re-seed would stomp an admin's edit the
-   day #20's config editor exists. `dispatchPhone` is deliberately excluded from
-   that conflict set for the same reason. Re-running by hand is fine and is the
-   documented way to correct a hand-edited row.
+   Why once and never on deploy: `seedRiga()` is idempotent and keeps the
+   city's `platform_config` row once it exists, but it **re-asserts the zones
+   and the tariffs** on conflict. Commission, the debt limit, the dispatch
+   phone and the other settings are corrected at `/admin/config` (#20), never
+   by a re-seed. **An api image from before #20's settings editor still resets
+   the commission to 15 and the debt limit to €50 on every seed run**, so do
+   not seed from one after an admin has changed a setting.
 4. Verify with §8. Then set the `API_DOMAIN` repo variable so future runs
    check `/health` from the outside themselves.
 
@@ -611,7 +612,7 @@ no longer be deleted. No SQL is run on the box by hand.
 The Rīga seed gains a placeholder carrier
 (`00000000-0000-4000-8000-000000000301`, `pending`, licence expired
 2000-01-01). Do **not** re-seed the box to get it: a re-seed also re-asserts
-the commission and the debt limit (§4 step 3), and production does not need
+the zones and the tariffs (§4 step 3), and production does not need
 the placeholder. Real carriers go in through `POST /admin/carriers` with an
 admin token; a carrier can then be corrected (`PATCH /admin/carriers/:id`)
 but never deleted. Its status moves only through
@@ -1386,7 +1387,7 @@ node -e "const io=require('socket.io-client');const s=io('https://api.<domain>',
 cd /opt/taxi && alias dc='docker compose -f docker-compose.yml -f compose.prod.yml'
 dc exec db psql -U taxi -d taxi -c 'SELECT PostGIS_Full_Version();'
 dc exec db psql -U taxi -d taxi -c 'SELECT count(*) FROM geozones;'              # → 4
-dc exec db psql -U taxi -d taxi -c 'SELECT commission_pct FROM platform_config;'  # → 15
+dc exec db psql -U taxi -d taxi -c 'SELECT commission_pct FROM platform_config;'  # → 15, until an admin changes it at /admin/config
 dc run --rm api node node_modules/@taxi/db/dist/migrate-run.js                    # → "Migrations up to date", exit 0
 ```
 

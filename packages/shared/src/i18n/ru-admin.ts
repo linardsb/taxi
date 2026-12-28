@@ -38,6 +38,40 @@ export const ruAdmin = {
   'admin.vehicles.empty': 'Ни одно авто не ждёт одобрения',
   'admin.vehicles.col_added': 'Добавлено',
   'admin.vehicles.added_unknown': 'Неизвестно',
+  'admin.config.title': 'Настройки платформы',
+  'admin.config.load_failed': 'Не удалось загрузить настройки',
+  'admin.config.commission': 'Комиссия платформы, %',
+  'admin.config.commission_hint':
+    'Если у водителя своя ставка, применяется она.',
+  'admin.config.hourly_guarantee': 'Почасовая гарантия, EUR',
+  'admin.config.no_hourly_guarantee': 'Без почасовой гарантии',
+  'admin.config.weekly_guarantee': 'Недельная гарантия, EUR',
+  'admin.config.no_weekly_guarantee': 'Без недельной гарантии',
+  'admin.config.guarantee_hint':
+    'Пока только сохраняется: гарантии ещё не рассчитываются и не выплачиваются.',
+  'admin.config.debt_limit': 'Лимит долга водителя, EUR',
+  'admin.config.debt_limit_hint':
+    'Если долг больше, водителю не предлагают поездки.',
+  'admin.config.dispatch_mode': 'Порядок распределения',
+  'admin.config.mode_auto_match': 'Ближайший водитель',
+  'admin.config.dispatch_mode_hint':
+    'Действует в зонах без своей очереди. Вне зон всегда выбирается ближайший.',
+  'admin.config.offer_timeout': 'Время на принятие предложения, секунды',
+  'admin.config.unclaimed_alert':
+    'Предупреждать о непринятом заказе через, секунды',
+  'admin.config.dispatch_phone': 'Телефон диспетчера',
+  'admin.config.dispatch_phone_hint':
+    'По этому номеру пассажир звонит со страницы поездки.',
+  'admin.config.saved':
+    'Сохранено и действует. Уже отправленные предложения не меняются.',
+  'admin.config.error_commission': 'Введите число от 0 до 100, например 12.5.',
+  'admin.config.error_amount':
+    'Введите сумму от 0 до {max} EUR, не более 2 знаков после запятой, например 50.00.',
+  'admin.config.error_guarantee':
+    'Введите сумму от 0 до {max} EUR, не более 2 знаков после запятой, например 50.00. Если гарантии нет, отметьте «{box}».',
+  'admin.config.error_seconds': 'Введите целое число секунд от 1 до {max}.',
+  'admin.config.error_phone':
+    'Введите номер с кодом страны, от 7 до 15 цифр, например +37120000000.',
   'admin.driver.display_name': 'Имя',
   'admin.driver.languages': 'Языки',
   'admin.driver.is_female': 'Водитель — женщина',

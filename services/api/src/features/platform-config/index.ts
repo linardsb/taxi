@@ -2,14 +2,13 @@
  * The platform-config slice's public API — nothing outside imports past this
  * file. The repository is deliberately absent: the service is the boundary.
  *
- * Reads the per-city knobs the platform runs on. Pricing consumes
- * `commissionPct` today; #10 consumes `offerTimeoutSeconds`,
- * `defaultDispatchMode` and `unclaimedAlertSeconds` next.
+ * Owns the per-city knobs the platform runs on: every read of the row, and the
+ * admin's `GET`/`PUT /admin/platform-config` (#20). Pricing consumes
+ * `commissionPct`; dispatch consumes `offerTimeoutSeconds`,
+ * `defaultDispatchMode` and `unclaimedAlertSeconds`.
  *
- * KNOWN GAPS — seen and accepted for the pilot, not overlooked:
+ * KNOWN GAP — seen and accepted for the pilot, not overlooked:
  *
- * - No controller. #20 adds the admin routes that WRITE this table; today it is
- *   read-only and edited by hand or by the seed.
  * - No cache. Every call is a query; see the service docblock for why that is
  *   deliberate rather than pending.
  */

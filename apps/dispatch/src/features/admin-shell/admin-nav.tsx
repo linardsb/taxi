@@ -7,10 +7,11 @@ import { clearSession } from '@/features/auth';
 
 const LANG: Language = 'lv';
 
-/** One entry per admin surface; #20's config and trips PRs append theirs. */
+/** One entry per admin surface; #20's trips PR appends the last. */
 const LINKS: readonly { href: string; label: MessageKey }[] = [
   { href: '/admin/drivers', label: 'admin.nav.drivers' },
   { href: '/admin/vehicles', label: 'admin.nav.vehicles' },
+  { href: '/admin/config', label: 'admin.nav.config' },
 ];
 
 const itemStyle: React.CSSProperties = {
