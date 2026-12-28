@@ -5,6 +5,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { formatMessage } from '@taxi/shared';
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
 import { DriversService } from '../drivers.service';
 import { PRESENCE_SWEEP_INTERVAL_MS } from '../location/driver-location.policy';
@@ -86,6 +87,10 @@ export class DriverPresenceSweeper implements OnModuleInit, OnModuleDestroy {
    * sweep, not a step in each write: an expiry has no write to hook. The app's
    * next fix is then refused, and its re-assert gets the 409 it shows as the
    * reason. `on_ride` members fall out inside `markOfflineByServer`.
+   *
+   * A push carries the same text, for a driver who is not looking at the app.
+   * Fire-and-forget, as the offer push: taking the next driver offline must not
+   * wait on Expo, and `sendPush` logs every outcome.
    */
   private async markIneligibleDrivers(nowMs: number): Promise<void> {
     const online = await this.locations.listOnline(this.env.DEFAULT_CITY_ID);
@@ -94,7 +99,21 @@ export class DriverPresenceSweeper implements OnModuleInit, OnModuleDestroy {
     );
     for (const { driverId, eligibility } of attributes) {
       if (eligibility.length === 0) continue;
-      await this.drivers.markOfflineByServer(driverId, 'ineligible', nowMs);
+      if (
+        !(await this.drivers.markOfflineByServer(driverId, 'ineligible', nowMs))
+      )
+        continue;
+      void this.drivers
+        .sendPush(
+          driverId,
+          (language) => ({
+            title: formatMessage(language, 'push.offline_nudge_title'),
+            body: formatMessage(language, 'driver.error.licence_invalid'),
+            data: { kind: 'licence_invalid' },
+          }),
+          'driver.push.licence_invalid',
+        )
+        .catch(() => undefined);
     }
   }
 

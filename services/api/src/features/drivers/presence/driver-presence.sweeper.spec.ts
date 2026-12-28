@@ -12,28 +12,36 @@ function build(
     markDarkDrivers: jest.Mock;
     sendDueNudges: jest.Mock;
     findMatchAttributes: jest.Mock;
+    markOfflineByServer: jest.Mock;
+    sendPush: jest.Mock;
   }> = {},
   nodeEnv: Env['NODE_ENV'] = 'test',
 ) {
   const markDarkDrivers =
     over.markDarkDrivers ?? jest.fn(() => Promise.resolve(0));
   const sendDueNudges = over.sendDueNudges ?? jest.fn(() => Promise.resolve());
-  const markOfflineByServer = jest.fn(() => Promise.resolve(true));
+  const markOfflineByServer =
+    over.markOfflineByServer ?? jest.fn(() => Promise.resolve(true));
+  const sendPush = over.sendPush ?? jest.fn(() => Promise.resolve());
   const drivers = {
     markDarkDrivers,
     sendDueNudges,
     findMatchAttributes:
       over.findMatchAttributes ?? jest.fn(() => Promise.resolve([])),
     markOfflineByServer,
+    sendPush,
   } as unknown as DriversService;
   const locations = {
-    listOnline: jest.fn(() => Promise.resolve([])),
+    listOnline: jest.fn(() =>
+      Promise.resolve([{ driverId: 'd1', lastSeenMs: null }]),
+    ),
   } as unknown as DriverLocationStore;
   return {
     sweeper: new DriverPresenceSweeper(drivers, locations, env(nodeEnv)),
     markDarkDrivers,
     sendDueNudges,
     markOfflineByServer,
+    sendPush,
   };
 }
 
@@ -97,6 +105,39 @@ describe('DriverPresenceSweeper (#14)', () => {
     } finally {
       error.mockRestore();
     }
+  });
+
+  it('licence gate T9 (#364): a driver the offline write left alone gets no push (edge)', async () => {
+    const { sweeper, markOfflineByServer, sendPush } = build({
+      findMatchAttributes: jest.fn(() =>
+        Promise.resolve([{ driverId: 'd1', eligibility: ['vehicle_licence'] }]),
+      ),
+      // `false`: on a ride, or already offline.
+      markOfflineByServer: jest.fn(() => Promise.resolve(false)),
+    });
+
+    await sweeper.tick(T);
+
+    expect(markOfflineByServer).toHaveBeenCalledWith('d1', 'ineligible', T);
+    expect(sendPush).not.toHaveBeenCalled();
+  });
+
+  it('licence gate T10 (#364): a push that hangs holds up neither the next driver nor the nudge pass (failure)', async () => {
+    const { sweeper, markOfflineByServer, sendPush, sendDueNudges } = build({
+      findMatchAttributes: jest.fn(() =>
+        Promise.resolve([
+          { driverId: 'd1', eligibility: ['carrier'] },
+          { driverId: 'd2', eligibility: ['carrier'] },
+        ]),
+      ),
+      sendPush: jest.fn(() => new Promise<void>(() => undefined)),
+    });
+
+    await sweeper.tick(T);
+
+    expect(markOfflineByServer).toHaveBeenCalledTimes(2);
+    expect(sendPush).toHaveBeenCalledTimes(2);
+    expect(sendDueNudges).toHaveBeenCalledTimes(1);
   });
 
   it('an in-flight tick makes the overlapping one a no-op (edge)', async () => {

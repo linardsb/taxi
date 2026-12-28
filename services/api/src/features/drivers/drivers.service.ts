@@ -257,8 +257,8 @@ export class DriversService {
    *
    * The first two stamp `offline_nudge_due_at` (a row, never a timer), and the
    * sweeper sends ONE push when it comes due unless the driver is back online
-   * by then. `ineligible` stamps nothing, since opening the app would not bring
-   * rides back; nor does a voluntary offline.
+   * by then. `ineligible` stamps nothing: its sweep pushes the reason instead.
+   * Nor does a voluntary offline.
    *
    * Same Redis-then-Postgres order as `setPresence`'s offline branch, and for
    * the same reason — a failure between the two must leave the driver

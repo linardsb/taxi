@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { carriers, drivers, vehicles } from '@taxi/db';
+import { carriers, drivers, users, vehicles } from '@taxi/db';
 import { authSessionSchema, formatMessage, RT } from '@taxi/shared';
 import { eq } from 'drizzle-orm';
 import type { AddressInfo } from 'node:net';
@@ -645,23 +645,6 @@ describe('driver presence: dark detection + nudge (integration, #14)', () => {
     }
   });
 
-  it('licence gate T6 (#364): retiring the only licensed car while an unlicensed one stays takes the driver offline (failure)', async () => {
-    const d = await driver(20);
-    const licensedCar = await onlyCar(d);
-    await addCar(d);
-    const { T } = await onlineAndPinged(d);
-    await http
-      .post(`/drivers/me/vehicles/${licensedCar}/retire`)
-      .set('authorization', d.auth)
-      .expect(204);
-    // The retire counts cars, not cards, so on its own it leaves them online.
-    await expectPresent(d, 'online');
-
-    await sweeper.tick(T + 1000);
-
-    await expectOffline(d);
-  });
-
   it('licence gate T8 (#364): drops a fresh Redis member whose row already says offline (edge)', async () => {
     const d = await driver(21);
     const { T } = await onlineAndPinged(d);
@@ -675,6 +658,28 @@ describe('driver presence: dark detection + nudge (integration, #14)', () => {
     await sweeper.tick(T + 1000);
 
     await expectOffline(d);
+  });
+
+  it('licence gate T11 (#364): the driver is pushed the reason once, in their language, and never the come-back nudge (expected)', async () => {
+    const d = await driver(20, { pushToken: true });
+    await ctx.db
+      .update(users)
+      .set({ language: 'ru' })
+      .where(eq(users.id, d.id));
+    const { T } = await onlineAndPinged(d);
+    await expireCards(d);
+
+    await sweeper.tick(T + 1000);
+    await waitFor(() => d.sentTo().length > 0); // the pass does not await it
+    await sweeper.tick(T + 1000 + NUDGE_MS + 1000);
+
+    expect(d.sentTo().map((s) => s.message)).toEqual([
+      {
+        title: formatMessage('ru', 'push.offline_nudge_title'),
+        body: formatMessage('ru', 'driver.error.licence_invalid'),
+        data: { kind: 'licence_invalid' },
+      },
+    ]);
   });
 });
 

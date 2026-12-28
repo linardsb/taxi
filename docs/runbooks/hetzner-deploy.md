@@ -703,7 +703,10 @@ deploy, compare it with the drivers you expect; one who is missing lacks an
 item above.
 
 Later, a driver who changes a car's plate clears that car's licence card:
-repeat step 4 for that car.
+repeat step 4 for that car. If they were online and have no other car with a
+valid card, the api has taken them offline, so once the card is recorded they
+must go online again in the app: until then `GET /dispatch/drivers` lists them
+with `status: offline`.
 
 The `Caddyfile` is bind-mounted and Caddy reads it at start only; `up` does
 not recreate a service because a mounted file's *content* changed. The
