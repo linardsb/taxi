@@ -138,9 +138,11 @@ const mockRouter = {
   push: jest.fn(),
   replace: jest.fn(),
   back: jest.fn(),
-  // `navigate`, not `push`, is how the search sheet returns its result: it
-  // reuses the `/book` already in the stack instead of pushing a second one.
+  // `navigate` is how the search sheet returns its result to `/book`.
   navigate: jest.fn(),
+  // `dismissTo` is how the ride list goes back to the `/book` below it:
+  // `navigate` would push a second one.
+  dismissTo: jest.fn(),
 };
 jest.mock('expo-router', () => {
   const { Text } = require('react-native') as typeof import('react-native');

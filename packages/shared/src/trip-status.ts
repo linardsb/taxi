@@ -6,7 +6,9 @@ import type { RideStatus } from './ride-state-machine';
  * What a past trip counts as for ONE driver (#322, MK 541 p. 7.4). A trip is
  * one `ride_offers` row: every path that involves a driver in a ride writes
  * one. Never stored; `tripStatusFor` is the only place the meaning lives, so
- * the driver's list and the carrier's (#323) cannot disagree.
+ * the driver's list and the carrier's (#323) cannot disagree. The rider's list
+ * (#17) holds accepted offers only and reads those rows through the same table
+ * (`acceptedTripStatusFor`), in words of its own.
  */
 export const TRIP_STATUSES = [
   /** The driver carried the passenger. */
@@ -22,8 +24,16 @@ export const TRIP_STATUSES = [
 ] as const;
 export type TripStatus = (typeof TRIP_STATUSES)[number];
 
+/** What a ride that a driver took can end as: all an `accepted` offer can be. */
+export const ACCEPTED_TRIP_STATUSES = [
+  'provided',
+  'refused',
+  'cancelled',
+] as const satisfies readonly TripStatus[];
+export type AcceptedTripStatus = (typeof ACCEPTED_TRIP_STATUSES)[number];
+
 /** An `accepted` offer is as finished as its ride. `null` = still running. */
-const ACCEPTED_TRIP_STATUS: Record<RideStatus, TripStatus | null> = {
+const ACCEPTED_TRIP_STATUS: Record<RideStatus, AcceptedTripStatus | null> = {
   scheduled: null,
   requested: null,
   offered: null,
@@ -39,6 +49,13 @@ const ACCEPTED_TRIP_STATUS: Record<RideStatus, TripStatus | null> = {
   cancelled_by_dispatcher: 'cancelled',
   cancelled_by_system: 'cancelled',
 };
+
+/** How a ride that a driver took ended; `null` while it still runs. */
+export function acceptedTripStatusFor(
+  rideStatus: RideStatus,
+): AcceptedTripStatus | null {
+  return ACCEPTED_TRIP_STATUS[rideStatus];
+}
 
 export interface TripFacts {
   offerStatus: OfferStatus;
@@ -64,7 +81,7 @@ export function tripStatusFor(facts: TripFacts): TripStatus | null {
         ? 'released'
         : 'offered';
     case 'accepted':
-      return ACCEPTED_TRIP_STATUS[facts.rideStatus];
+      return acceptedTripStatusFor(facts.rideStatus);
   }
 }
 
@@ -75,4 +92,17 @@ export const TRIP_STATUS_LABEL_KEYS: Record<TripStatus, MessageKey> = {
   released: 'trip_status.released',
   cancelled: 'trip_status.cancelled',
   offered: 'trip_status.offered',
+};
+
+/**
+ * What the RIDER reads for each ending (#17). `refused` is the driver's side of
+ * it: to the rider, the driver cancelled.
+ */
+export const RIDER_TRIP_STATUS_LABEL_KEYS: Record<
+  AcceptedTripStatus,
+  MessageKey
+> = {
+  provided: 'rider.status.completed',
+  refused: 'rider.trips.cancelled_by_driver',
+  cancelled: 'rider.status.cancelled',
 };

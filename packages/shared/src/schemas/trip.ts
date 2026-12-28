@@ -3,7 +3,7 @@ import { fareSplitSchema } from '../commission';
 import { LANGUAGES } from '../enums';
 import { nonNegativeCentsSchema } from '../money';
 import { RIDE_REASON_CODES } from '../reasons';
-import { TRIP_STATUSES } from '../trip-status';
+import { ACCEPTED_TRIP_STATUSES, TRIP_STATUSES } from '../trip-status';
 
 /**
  * A calendar day, `YYYY-MM-DD`, in the business day's timezone. The round trip
@@ -84,6 +84,29 @@ export const carrierTripPageSchema = z.object({
   nextBefore: z.string().uuid().nullable(),
 });
 export type CarrierTripPage = z.infer<typeof carrierTripPageSchema>;
+
+/**
+ * One past ride on the rider's own list (#17): a ride of theirs that a driver
+ * took. Never the commission, the driver, a cancel reason or a tracking field.
+ */
+export const riderTripSchema = tripSchema
+  .pick({ id: true, day: true, time: true })
+  .extend({
+    status: z.enum(ACCEPTED_TRIP_STATUSES),
+    pickup: z.string().min(1),
+    destination: z.string().min(1),
+    /** Only on a `provided` trip: nothing is charged for a cancelled ride. */
+    fareCents: nonNegativeCentsSchema.nullable(),
+  });
+export type RiderTrip = z.infer<typeof riderTripSchema>;
+
+/** `GET /riders/me/trips`, newest first. The query is `tripListQuerySchema`. */
+export const riderTripPageSchema = z.object({
+  trips: z.array(riderTripSchema),
+  /** Pass as `before` for the next page; `null` on the last. Never infer it from the row count. */
+  nextBefore: z.string().uuid().nullable(),
+});
+export type RiderTripPage = z.infer<typeof riderTripPageSchema>;
 
 /**
  * The carrier's filters. Both days are inclusive; either may be left out, and
