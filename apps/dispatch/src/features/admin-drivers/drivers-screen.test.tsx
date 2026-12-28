@@ -32,6 +32,7 @@ beforeEach(() => {
 afterEach(() => {
   window.localStorage.clear();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -66,11 +67,8 @@ describe('DriversScreen', () => {
   });
 
   it('opens at the approval of the car the list named, once: a later refresh leaves the admin alone (expected)', async () => {
-    // jsdom has no layout and no `scrollIntoView`.
-    const scrolledTo: [string, unknown][] = [];
-    Element.prototype.scrollIntoView = function (options) {
-      scrolledTo.push([this.id, options]);
-    };
+    // jsdom has no layout: this spies on the no-op `vitest.setup.ts` puts there.
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
     const named = { ...vehicle, id: VEHICLE_B, plate: 'CD-5678' };
     search.value = `id=${DRIVER_A}&from=vehicles&vehicle=${VEHICLE_B}`;
     routeFetch([
@@ -87,8 +85,10 @@ describe('DriversScreen', () => {
       level: 3,
       name: /^Auto CD-5678 apstiprinājums/,
     });
-    expect(document.activeElement).toBe(approval);
-    expect(scrolledTo).toEqual([[approval.id, { block: 'center' }]]);
+    // Waited for: the focus moves in an effect, after the content is there.
+    await vi.waitFor(() => expect(document.activeElement).toBe(approval));
+    expect(scroll.mock.calls).toEqual([[{ block: 'center' }]]);
+    expect(scroll.mock.contexts[0]).toBe(approval);
 
     // Retiring the other car reloads the driver; its own focus rule is the h1.
     const other = within(screen.getByRole('form', { name: 'AB-1234' }));
@@ -101,10 +101,10 @@ describe('DriversScreen', () => {
     await vi.waitFor(() =>
       expect(screen.queryByRole('form', { name: 'AB-1234' })).toBeNull(),
     );
-    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 }));
-    expect(scrolledTo).toHaveLength(1);
-
-    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1 })),
+    );
+    expect(scroll).toHaveBeenCalledTimes(1);
   });
 
   it('reads the filter from the URL, and a bad value falls back to pending (edge)', async () => {
