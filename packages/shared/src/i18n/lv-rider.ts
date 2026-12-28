@@ -78,9 +78,10 @@ export const lvRider = {
   'rider.address.results_count': 'Atrasti: {count}',
   'rider.status.title': 'Jūsu brauciens',
   'rider.status.searching': 'Meklējam auto…',
-  // NEVER "no drivers found": the dispatcher's board owns that alert
-  // (`dispatch:unclaimed`), and a rider told the search failed cancels a ride
-  // that is still being worked. This says only that it is still running.
+  // This line never says "no drivers found": the dispatcher's board owns that
+  // alert (`dispatch:unclaimed`), and a rider told the search failed cancels a
+  // ride that is still being worked. A search that does end is a cancelled ride
+  // with its reason (#326).
   'rider.status.still_searching': 'Vēl meklējam auto.',
   'rider.status.matched': 'Auto ir atrasts',
   // «klāt», not «atbraucis»: the driver is AT the pickup point now, which is

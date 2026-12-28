@@ -14,14 +14,11 @@ describe('riderPushDataSchema (#326)', () => {
     },
   );
 
-  it.each(['offer', 'ride_cancelled_by_driver'])(
-    "refuses the driver app's offer kind and the retired %s (edge)",
-    (kind) => {
-      expect(
-        riderPushDataSchema.safeParse({ kind, rideId: RIDE_ID }).success,
-      ).toBe(false);
-    },
-  );
+  it("refuses the driver app's offer kind (edge)", () => {
+    expect(
+      riderPushDataSchema.safeParse({ kind: 'offer', rideId: RIDE_ID }).success,
+    ).toBe(false);
+  });
 
   it('refuses an empty ride id (failure)', () => {
     expect(

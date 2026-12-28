@@ -40,12 +40,10 @@
  *   asynchronous payment method (SEPA Direct Debit, Bancontact) is enabled.
  * - NO REFUNDS, NO PARTIAL CAPTURES, NO CANCELLATION FEES, NO NO-SHOW CHARGES.
  *   All are money movements with no evidenced policy.
- * - NO PRE-AUTHORIZATION AT BOOKING, therefore `cancelled_by_system` STILL HAS
- *   NO PRODUCER. The rides barrel names "#12's payment-preauth failure" as its
- *   eventual caller; this ticket charges at settlement instead, so that gap
- *   survives. Whether to pre-authorize at request time is undecided — it costs a
- *   Stripe call per booking and would let the platform refuse a ride the rider
- *   cannot pay for.
+ * - NO PRE-AUTHORIZATION AT BOOKING: this ticket charges at settlement instead.
+ *   Whether to pre-authorize at request time is undecided — it costs a Stripe
+ *   call per booking and would let the platform refuse a ride the rider cannot
+ *   pay for.
  * - NO SETTLEMENT SWEEPER AND NO RETRY AUTOMATION. A `completed` ride that never
  *   settles sits there: no sweeper, no alert, no admin view. Accepted because no
  *   production client calls this route yet (#15 and #17 are unbuilt), and
