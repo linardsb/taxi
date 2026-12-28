@@ -15,6 +15,7 @@ import {
   cities,
   drivers,
   ledgerAccounts,
+  platformConfig,
   rideFareLines,
   rides,
   rideSnapshots,
@@ -301,6 +302,43 @@ describe('schema constraints', () => {
     );
     expect(result.rows).toHaveLength(1);
     expect(result.rows[0]!.convalidated).toBe(false);
+  });
+
+  it("T4: a re-seed leaves an admin's platform_config row untouched (#20, edge)", async () => {
+    const db = getTestDb();
+    const readRow = async () => {
+      const rows = await db
+        .select()
+        .from(platformConfig)
+        .where(eq(platformConfig.cityId, RIGA_CITY_ID));
+      expect(rows).toHaveLength(1);
+      return rows[0]!;
+    };
+    const original = await readRow();
+
+    try {
+      await db
+        .update(platformConfig)
+        .set({ commissionPct: 18, driverDebtLimitCents: 7500 })
+        .where(eq(platformConfig.cityId, RIGA_CITY_ID));
+      const before = await readRow();
+
+      await seedRiga(db);
+
+      const after = await readRow();
+      expect(after.commissionPct).toBe(18);
+      expect(after.driverDebtLimitCents).toBe(7500);
+      // Whole row, `updatedAt` included: the seed did not write it at all.
+      expect(after).toEqual(before);
+    } finally {
+      await db
+        .update(platformConfig)
+        .set({
+          commissionPct: original.commissionPct,
+          driverDebtLimitCents: original.driverDebtLimitCents,
+        })
+        .where(eq(platformConfig.cityId, RIGA_CITY_ID));
+    }
   });
 
   describe('carriers and vehicle licence cards (#319)', () => {

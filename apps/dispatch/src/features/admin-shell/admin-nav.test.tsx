@@ -44,6 +44,17 @@ describe('AdminNav', () => {
     ).not.toHaveAttribute('aria-current');
   });
 
+  it('T18 marks only the config link on /admin/config (expected)', () => {
+    pathname.value = '/admin/config';
+    render(<AdminNav />);
+
+    const link = (key: 'admin.nav.config' | 'admin.nav.drivers' | 'admin.nav.vehicles') =>
+      screen.getByRole('link', { name: formatMessage('lv', key) });
+    expect(link('admin.nav.config')).toHaveAttribute('aria-current', 'page');
+    expect(link('admin.nav.drivers')).not.toHaveAttribute('aria-current');
+    expect(link('admin.nav.vehicles')).not.toHaveAttribute('aria-current');
+  });
+
   it('marks nothing current off a listed surface (edge)', () => {
     pathname.value = '/admin';
     render(<AdminNav />);
