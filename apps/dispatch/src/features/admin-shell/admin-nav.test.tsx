@@ -32,6 +32,18 @@ describe('AdminNav', () => {
     ).toHaveAttribute('aria-current', 'page');
   });
 
+  it('marks only the vehicles link on /admin/vehicles (expected)', () => {
+    pathname.value = '/admin/vehicles';
+    render(<AdminNav />);
+
+    expect(
+      screen.getByRole('link', { name: formatMessage('lv', 'admin.nav.vehicles') }),
+    ).toHaveAttribute('aria-current', 'page');
+    expect(
+      screen.getByRole('link', { name: formatMessage('lv', 'admin.nav.drivers') }),
+    ).not.toHaveAttribute('aria-current');
+  });
+
   it('marks nothing current off a listed surface (edge)', () => {
     pathname.value = '/admin';
     render(<AdminNav />);

@@ -325,8 +325,7 @@ export class AdminDriversRepository {
         createdAt: vehicles.createdAt,
       })
       .from(vehicles)
-      .innerJoin(drivers, eq(drivers.userId, vehicles.driverId))
-      .innerJoin(users, eq(users.id, drivers.userId))
+      .innerJoin(users, eq(users.id, vehicles.driverId))
       .leftJoin(carriers, eq(carriers.id, vehicles.carrierId))
       .where(
         and(

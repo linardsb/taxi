@@ -42,6 +42,21 @@ describe('DriversScreen', () => {
     );
   });
 
+  it.each([
+    ['vehicles', '/admin/vehicles', 'expected'],
+    ['https://example.com', '/admin/drivers?approval=pending', 'edge'],
+  ])('with from=%s, Back goes to %s (%s)', async (from, backHref) => {
+    search.value = `id=${DRIVER_A}&from=${from}`;
+    routeFetch([{ path: `/admin/drivers/${DRIVER_A}`, body: detail() }]);
+    render(<DriversScreen />);
+
+    await screen.findByRole('heading', { level: 1, name: 'Jānis Ozols' });
+    expect(screen.getByRole('link', { name: lv('admin.action.back') })).toHaveAttribute(
+      'href',
+      backHref,
+    );
+  });
+
   it('reads the filter from the URL, and a bad value falls back to pending (edge)', async () => {
     search.value = 'approval=rejected';
     routeFetch([{ path: '/admin/drivers?approval=rejected', body: [] }]);
