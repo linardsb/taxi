@@ -49,6 +49,8 @@ export const platformConfig = pgTable('platform_config', {
    * DEFAULT-then-DROP, the `driver_debt_limit_cents` precedent (0006).
    */
   dispatchPhone: text('dispatch_phone').notNull(),
+  /** Where riders send complaints (#326). No column default, for `dispatchPhone`'s reason. */
+  complaintsEmail: text('complaints_email').notNull(),
   /** DB-owned, like `rides.updatedAt` — see migration 0003. */
   updatedAt: timestamp('updated_at', { withTimezone: true })
     .notNull()

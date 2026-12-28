@@ -1,6 +1,7 @@
 import type { MessageKey } from './lv';
 import { ruAdmin } from './ru-admin';
 import { ruReasons } from './ru-reasons';
+import { ruTripCard } from './ru-trip-card';
 import { ruTrips } from './ru-trips';
 
 /**
@@ -449,4 +450,5 @@ export const ru = {
   ...ruAdmin,
   ...ruReasons,
   ...ruTrips,
+  ...ruTripCard,
 } as const satisfies Record<MessageKey, string>;

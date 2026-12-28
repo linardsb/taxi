@@ -19,3 +19,5 @@
  */
 export { PricingModule } from './pricing.module';
 export { PricingService } from './pricing.service';
+/** For the trip card (#326), which shows the rates and prices nothing. */
+export { TariffRepository } from './tariff.repository';

@@ -463,9 +463,9 @@ edit.
    Why once and never on deploy: `seedRiga()` is idempotent, but its
    `platform_config` upsert **re-asserts `commissionPct = 15` and the €50 debt
    limit** on conflict — so an automated re-seed would stomp an admin's edit the
-   day #20's config editor exists. `dispatchPhone` is deliberately excluded from
-   that conflict set for the same reason. Re-running by hand is fine and is the
-   documented way to correct a hand-edited row.
+   day #20's config editor exists. `dispatchPhone` and `complaintsEmail` are
+   deliberately excluded from that conflict set for the same reason. Re-running
+   by hand is fine and is the documented way to correct a hand-edited row.
 4. Verify with §8. Then set the `API_DOMAIN` repo variable so future runs
    check `/health` from the outside themselves.
 

@@ -5,7 +5,7 @@ import {
   userEvent,
   waitFor,
 } from '@testing-library/react-native';
-import { formatMessage } from '@taxi/shared';
+import { formatMessage, type TripCard } from '@taxi/shared';
 import { AccessibilityInfo, BackHandler } from 'react-native';
 import { ApiError } from '@/features/auth';
 import { StatusScreen } from './status-screen';
@@ -38,6 +38,30 @@ jest.mock('./use-ride-status', () => ({
   useRideStatus: () => mockStatus,
 }));
 
+const mockTripCard = { card: null as TripCard | null, failed: false };
+jest.mock('./use-trip-card', () => ({ useTripCard: () => mockTripCard }));
+
+const CARD: TripCard = {
+  pickup: 'Hanzas iela, Rīga',
+  destination: 'Teika, Rīga',
+  totalCents: 1240,
+  rates: {
+    baseCents: 200,
+    perKmCents: 80,
+    perMinuteCents: 15,
+    minimumFareCents: 350,
+  },
+  complaintsEmail: 'sudzibas@example.invalid',
+  assigned: {
+    driverId: '11111111-1111-4111-8111-111111111111',
+    carrierName: 'Saktas SIA',
+    carrierRegisterNumber: '40001234567',
+    driverName: 'Jānis Bērziņš',
+    driverRegisterNumber: 'TR-123456',
+    plate: 'AB1234',
+  },
+};
+
 const router = jest.requireMock<typeof import('expo-router')>('expo-router');
 const { replace } = router.useRouter();
 
@@ -66,6 +90,7 @@ describe('StatusScreen', () => {
       pickupPin: null,
       announceArrival: false,
     });
+    Object.assign(mockTripCard, { card: null, failed: false });
     announce = jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation();
@@ -617,5 +642,97 @@ describe('StatusScreen', () => {
 
     expect(screen.getByText(t('rider.status.completed'))).toBeTruthy();
     expect(screen.queryByText(t('rider.status.matched'))).toBeNull();
+  });
+
+  describe('rules and complaints (#326)', () => {
+    const open = () =>
+      userEvent.press(
+        screen.getByRole('button', { name: t('rider.rules.title') }),
+      );
+    const headers = () =>
+      screen.getAllByRole('header').map((h) => h.props.children as string);
+
+    it('T17 shows every text and the address, and both ways back return focus and repeat nothing (expected — a11y)', async () => {
+      const listen = jest
+        .spyOn(BackHandler, 'addEventListener')
+        .mockReturnValue({ remove: jest.fn() });
+      Object.assign(mockStatus, { connected: false, joined: false });
+      Object.assign(mockTripCard, { card: CARD });
+      await render(<StatusScreen />);
+      announce.mockClear();
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+
+      await open();
+
+      expect(headers()).toEqual([
+        t('rider.rules.title'),
+        t('rider.rules.passengers_title'),
+        t('rider.rules.complaints_title'),
+        t('rider.rules.disputes_title'),
+      ]);
+      for (const text of [
+        t('rider.rules.luggage'),
+        t('rider.rules.refusal'),
+        t('rider.rules.liability'),
+        t('rider.rules.complaints', { email: CARD.complaintsEmail }),
+        t('rider.rules.disputes_ptac'),
+        t('rider.rules.disputes_commission'),
+      ]) {
+        expect(screen.getByText(text)).toBeTruthy();
+      }
+      expect(screen.queryByTestId('trip-card')).toBeNull();
+      expect(focusSpy).toHaveBeenCalledTimes(2);
+
+      await userEvent.press(screen.getByTestId('rules-back'));
+      expect(headers()).toEqual([t('rider.status.title')]);
+      expect(focusSpy).toHaveBeenCalledTimes(3);
+
+      await open();
+      const [, onBack] = listen.mock.calls.at(-1)!;
+      await act(async () => {
+        expect(onBack({} as Parameters<typeof onBack>[0])).toBe(true);
+      });
+      expect(headers()).toEqual([t('rider.status.title')]);
+      expect(focusSpy).toHaveBeenCalledTimes(5);
+      // The status and the reconnecting line stayed mounted throughout.
+      expect(announce).not.toHaveBeenCalled();
+      listen.mockRestore();
+    });
+
+    it('T18 says the address has not loaded yet, beside the rest of the texts (failure)', async () => {
+      await render(<StatusScreen />);
+      await open();
+
+      expect(
+        screen.getByText(t('rider.rules.complaints_unavailable')),
+      ).toBeTruthy();
+      expect(screen.getByText(t('rider.rules.disputes_ptac'))).toBeTruthy();
+    });
+
+    it('T19 stays open when the ride is cancelled, and behind it the card is gone (edge)', async () => {
+      Object.assign(mockStatus, { status: 'accepted' });
+      Object.assign(mockTripCard, { card: CARD });
+      const { rerender } = await render(<StatusScreen />);
+      expect(screen.getByTestId('trip-card')).toBeTruthy();
+      await open();
+
+      Object.assign(mockStatus, { status: 'cancelled_by_driver' });
+      await rerender(<StatusScreen />);
+      expect(headers()[0]).toBe(t('rider.rules.title'));
+
+      await userEvent.press(screen.getByTestId('rules-back'));
+      expect(screen.queryByTestId('trip-card')).toBeNull();
+      expect(
+        screen.getAllByRole('button').map((b) => b.props.accessibilityLabel),
+      ).toEqual([t('rider.rules.title'), t('rider.status.book_again')]);
+    });
+
+    it('T20 keeps the card and its driver on a completed ride (expected)', async () => {
+      Object.assign(mockStatus, { status: 'completed' });
+      Object.assign(mockTripCard, { card: CARD });
+      await render(<StatusScreen />);
+
+      expect(screen.getByLabelText('Šoferis: Jānis Bērziņš')).toBeTruthy();
+    });
   });
 });

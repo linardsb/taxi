@@ -1,4 +1,6 @@
 import {
+  DRIVER_IDENTITY_VISIBLE_STATUSES,
+  isInStatusSet,
   RT,
   riderRideSchema,
   rideStatusEventSchema,
@@ -40,8 +42,8 @@ export const STILL_SEARCHING_MS = 60_000;
  * are recovering from the same outage, and there is no reason for one to hammer
  * while the other backs off.
  */
-const READ_RETRY_MS = 1_000;
-const READ_RETRY_MAX_MS = 30_000;
+export const READ_RETRY_MS = 1_000;
+export const READ_RETRY_MAX_MS = 30_000;
 
 export interface RideStatusState {
   status: RideStatus | null;
@@ -82,6 +84,23 @@ export interface RideStatusState {
    * the REST read's `request.options`. Like the PIN, it never changes.
    */
   announceArrival: boolean;
+  /** Counts every applied event and read, a repeated status included (#326). */
+  revision: number;
+  /**
+   * The `revision` at which the ride last had no driver to show. Counted here,
+   * where each event is handled: `accepted → requested → accepted` can land in
+   * one render, and then no reader of `status` sees the release (#326).
+   */
+  unassignedAt: number;
+  /**
+   * The driver named by the newest applied read, or null when the ride has
+   * none to show or no read has named one since it had none. Events carry no
+   * driver, so an event leaves it, and it can name a driver swapped out since
+   * (#326).
+   */
+  driverId: string | null;
+  /** The `revision` at which a read last set `driverId`: how old that name is. */
+  driverReadAt: number;
 }
 
 /**
@@ -142,19 +161,46 @@ export function useRideStatus(rideId: string | null): RideStatusState {
     linkAttempted: false,
     pickupPin: null,
     announceArrival: false,
+    revision: 0,
+    unassignedAt: 0,
+    driverId: null,
+    driverReadAt: 0,
   });
   const [elapsed, setElapsed] = useState(false);
 
   useEffect(() => {
     if (rideId === null || session === null) return;
 
-    // One update for all three: the reason set apart from its status would
-    // make the screen speak the cancel twice.
+    // One update for them all: the reason set apart from its status would
+    // make the screen speak the cancel twice. `readDriverId` is only passed by
+    // a read.
     const apply = (
       status: RideStatus,
       previousStatus: RideStatus | null,
       cancelReasonCode: CancelReasonCode | null,
-    ) => setState((s) => ({ ...s, status, previousStatus, cancelReasonCode }));
+      readDriverId?: string | null,
+    ) =>
+      setState((s) => {
+        const revision = s.revision + 1;
+        const hasDriver = isInStatusSet(
+          DRIVER_IDENTITY_VISIBLE_STATUSES,
+          status,
+        );
+        return {
+          ...s,
+          status,
+          previousStatus,
+          cancelReasonCode,
+          revision,
+          unassignedAt: hasDriver ? s.unassignedAt : revision,
+          driverId: !hasDriver
+            ? null
+            : readDriverId === undefined
+              ? s.driverId
+              : readDriverId,
+          driverReadAt: readDriverId === undefined ? s.driverReadAt : revision,
+        };
+      });
     const attempted = () =>
       setState((s) => (s.linkAttempted ? s : { ...s, linkAttempted: true }));
 
@@ -211,7 +257,7 @@ export function useRideStatus(rideId: string | null): RideStatusState {
           }
           if (applied !== at || id < newestRead) return;
           newestRead = id;
-          apply(ride.status, null, ride.cancelReasonCode);
+          apply(ride.status, null, ride.cancelReasonCode, ride.driverId);
         })
         .catch(() => {
           // A read from a superseded connection is not retried — the `connect`

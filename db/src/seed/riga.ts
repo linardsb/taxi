@@ -176,7 +176,8 @@ export async function seedRiga(db: Db): Promise<void> {
   // dispatchPhone is the number the tracking page's call button dials (#63).
   // PLACEHOLDER until the pilot has a real dispatch line — deliberately NOT in
   // the conflict set: once #20 lets an admin set the real number, a re-seed
-  // must not stomp it back to the placeholder.
+  // must not stomp it back to the placeholder. complaintsEmail (#326) is a
+  // placeholder under the same rule: `.invalid` never delivers mail.
   await db
     .insert(platformConfig)
     .values({
@@ -185,6 +186,7 @@ export async function seedRiga(db: Db): Promise<void> {
       commissionPct: 15,
       driverDebtLimitCents: 5000,
       dispatchPhone: '+37160000000',
+      complaintsEmail: 'placeholder-sudzibas@example.invalid',
     })
     .onConflictDoUpdate({
       target: platformConfig.cityId,

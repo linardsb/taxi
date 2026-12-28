@@ -39,6 +39,13 @@ export const ACTIVE_DRIVER_RIDE_STATUSES = [
   'in_progress',
 ] as const satisfies readonly RideStatus[];
 
+/** When a rider may see who drives them (#326): the api and the rider app both gate on this set. */
+export const DRIVER_IDENTITY_VISIBLE_STATUSES = [
+  ...ACTIVE_DRIVER_RIDE_STATUSES,
+  'completed',
+  'settled',
+] as const satisfies readonly RideStatus[];
+
 /**
  * When a driver may see the rider's phone (#261, D1): from acceptance until
  * the rider is in the car. Pre-pickup only — once `in_progress` the number
