@@ -932,7 +932,7 @@ Files written:   none
 Files never touched: .env, compose.prod.yml, Caddyfile
 Backup first:    BACKUP_RCLONE_REMOTE=r2crypt: scripts/backup-db.sh (note the time); also write down both values step 1 prints
 Rollback:        step 2 again with the old and the new value swapped
-Check after:     step 3: the row reads as intended and the count is 0
+Check after:     step 3: the row reads as intended and the log grep prints nothing
 ```
 
 The seed's values are placeholders. Riders see the first one in the app's
@@ -942,9 +942,12 @@ call button dials the second. No admin screen or api route edits either.
 
 **A badly formed value stops more than its own screen.** Every read checks the
 whole row, so a mistyped address or number also stops price quotes, dispatch
-and the tracking page, at once and without a restart. The address is a bare one
-(`name@domain`: no spaces, no `mailto:`, no `<>`); the phone is `+` and digits
-only. Do this with no ride in progress.
+and the tracking page, at once and without a restart, until step 2 puts the
+old value back. The address is a bare one (`name@domain`: no spaces, no
+`mailto:`, no `<>`), written in plain Latin letters only: no Latvian letters on
+either side of the `@`. `sudzibas@sakta.lv` is accepted; `sūdzības@sakta.lv`
+and `sudzibas@sūdzības.lv` are refused, so they stop all of the above. The
+phone is `+` and digits only. Do this with no ride in progress.
 
 1. Read the row (read-only). One row prints:
 
@@ -962,15 +965,17 @@ only. Do this with no ride in progress.
    ```
 
 3. Check (read-only). Run step 1's `SELECT` again and compare it letter by
-   letter. Wait 15 seconds, then count the failures of the dispatch loop, which
-   reads the row every second:
+   letter. Wait 15 seconds, then look for failures of the dispatch loop, which
+   reads the row every second. The command prints nothing when all is well:
 
    ```bash
-   dc logs --since 10s api | grep -c 'dispatch.sweep.pass_failed'   # → 0
+   dc logs --since 10s api | grep -A3 'dispatch.sweep.pass_failed'
    ```
 
-   Anything but 0: roll back at once, then read that log line's `reason`, which
-   names the bad field. Last, send a mail to the new address from outside,
+   A failure prints as four lines, repeated every second: the event, the loop
+   step (`pass`), the `reason`, which names the bad field (here
+   `complaintsEmail` or `dispatchPhone`), and the time. Any output: roll back
+   at once with step 2. Last, send a mail to the new address from outside,
    confirm that it arrives, and confirm who reads that mailbox.
 
 ## 6 · Backups and restore
