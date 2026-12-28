@@ -39,7 +39,8 @@ import { DispatchService } from './dispatch.service';
  * deadline is cancelled, not offered again. A ride with an offer out at the
  * deadline is cancelled on the tick after that offer expires: at worst 600 +
  * 20 + 1 = 621 s with the seeded settings (deadline + `offerTimeoutSeconds` +
- * one `SWEEP_INTERVAL_MS`). A phone ride waits for Dina, as before.
+ * one `SWEEP_INTERVAL_MS`), for a ride among the `AWAITING_BATCH_LIMIT`
+ * oldest waiting. A phone ride waits for Dina, as before.
  */
 @Injectable()
 export class DispatchSweeper implements OnModuleInit, OnModuleDestroy {

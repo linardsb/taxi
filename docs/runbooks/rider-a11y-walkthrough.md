@@ -130,7 +130,7 @@ Each step names the gesture, what should be spoken, and the pass condition.
   (600 s seeded); lower it for a shorter run, and put it back after.
 - **Expect after 60 s:** "Vēl meklējam auto." — announced once.
 - **Expect after the deadline:** "Brauciens ir atcelts. Iemesls: Šoferis netika
-  atrasts" — announced once, with no cancel button, and "Pasūtīt vēlreiz" works.
+  atrasts" — announced once, with no cancel button, and "Pasūtīt jaunu braucienu" works.
 - **Pass:** nothing else is said in between. `dispatch:unclaimed` goes to Dina's
   board, not to the rider (#326).
 
