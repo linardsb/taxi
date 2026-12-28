@@ -40,12 +40,13 @@ type RiderPushKind = 'driver_arrived' | 'driver_cancelled';
  * Send policy (rider-ux-evidence.md §3.3, amended by #135): the confirmation
  * goes to every channel and carries the tracking link; the driver-details AND
  * arrival messages go only to PHONE bookings (#63) — an app rider sees both
- * moments on the ride-status screen WHILE THE APP IS OPEN. Backgrounded, a push
- * tells them the car arrived (#17), or that the driver cancelled and why
- * (#326). A phone booking gets no message for a driver's cancel. Budget: 1
- * SMS/ride app channel, 3 phone channel. A phone ride booked with a pickup PIN
- * (#258) gets `sms.driver_arrived_pin` in place of the plain arrival text —
- * same moment, same budget line, and still one segment (`sms-budget.test.ts`).
+ * moments on the ride-status screen WHILE IT IS IN FRONT. A push tells them the
+ * car arrived (#17), or that the driver cancelled and why (#326); the app hides
+ * it only on that ride's own status screen. A phone booking gets no message for
+ * a driver's cancel. Budget: 1 SMS/ride app channel, 3 phone channel. A phone
+ * ride booked with a pickup PIN (#258) gets `sms.driver_arrived_pin` in place of
+ * the plain arrival text — same moment, same budget line, and still one segment
+ * (`sms-budget.test.ts`).
  *
  * NEVER THROWS, structurally: both entry points wrap their whole body — an
  * SMS failure never fails a booking. The `sms_send_failed` ERROR log is the

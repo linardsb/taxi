@@ -174,7 +174,7 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
   it('shows an UNRECOGNISED payload even in the foreground (edge)', async () => {
     // A future notification kind has no on-screen equivalent.
     AppState.currentState = 'active';
-    installNotificationHandling(jest.fn(), () => 'r-1');
+    installNotificationHandling(jest.fn(), () => null);
 
     const shown = await handler()(notification({ kind: 'something_new' }));
 

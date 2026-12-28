@@ -22,11 +22,11 @@ import { useRideStatus } from './use-ride-status';
  * is here"; every other status past requested is "a car has been found".
  *
  * `arrived` is called out on its own because #135 stopped sending the
- * `driver_arrived` SMS to app bookings — while the app is open this line is the
- * rider's only arrival signal, and `Banner` speaks it; a backgrounded rider gets
- * #17's push. The screen still ends there: the `arriving` / `in_progress` detail
- * is a later order's, and claiming it here would be a lie about what the app
- * knows.
+ * `driver_arrived` SMS to app bookings — while this screen is in front this line
+ * is the rider's only arrival signal, and `Banner` speaks it; everywhere else
+ * they get #17's push. The screen still ends there: the `arriving` /
+ * `in_progress` detail is a later order's, and claiming it here would be a lie
+ * about what the app knows.
  *
  * A driver's cancel says so and says why (#326), when the api sent a reason.
  */
