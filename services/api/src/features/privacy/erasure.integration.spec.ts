@@ -243,6 +243,7 @@ describe('rider erasure (#320, integration)', () => {
       geozoneId: ride.geozoneId,
       request: ride.request,
       createdAt: ride.createdAt,
+      bookingChannel: ride.bookingChannel,
     });
     const [offer] = await ctx.db
       .select()

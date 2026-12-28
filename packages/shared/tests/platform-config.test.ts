@@ -22,6 +22,7 @@ describe('platformConfigSchema', () => {
     expect(parsed.defaultDispatchMode).toBe('auto_match');
     expect(parsed.offerTimeoutSeconds).toBe(20);
     expect(parsed.unclaimedAlertSeconds).toBe(60);
+    expect(parsed.noDriverFoundSeconds).toBe(600);
     expect(parsed.updatedAt).toBeInstanceOf(Date);
   });
 
@@ -114,6 +115,7 @@ describe('platformConfigUpdateSchema (#20)', () => {
     defaultDispatchMode: 'geozone_queue',
     offerTimeoutSeconds: 25,
     unclaimedAlertSeconds: 90,
+    noDriverFoundSeconds: 700,
     dispatchPhone: '+37160000001',
   };
 
@@ -137,6 +139,7 @@ describe('platformConfigUpdateSchema (#20)', () => {
     'defaultDispatchMode',
     'offerTimeoutSeconds',
     'unclaimedAlertSeconds',
+    'noDriverFoundSeconds',
     'dispatchPhone',
   ])(
     'T2: refuses a body without %s instead of defaulting it (failure)',

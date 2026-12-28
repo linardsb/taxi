@@ -208,6 +208,7 @@ describe('arrival-announce protocol (integration, #259)', () => {
       geozoneId: ride.geozoneId,
       request: ride.request,
       createdAt: ride.createdAt,
+      bookingChannel: ride.bookingChannel,
     });
 
   async function acceptPending(rideId: string, driverAuth: string) {

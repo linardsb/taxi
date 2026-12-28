@@ -1,8 +1,8 @@
 /**
  * Dispatch policy. Constants and key builders only.
  *
- * WHAT DOES NOT BELONG HERE: `offerTimeoutSeconds`, `unclaimedAlertSeconds` and
- * `defaultDispatchMode`. Those are `platform_config` COLUMNS, read per city
+ * WHAT DOES NOT BELONG HERE: `offerTimeoutSeconds`, `unclaimedAlertSeconds`,
+ * `noDriverFoundSeconds` and `defaultDispatchMode`. Those are `platform_config` COLUMNS, read per city
  * through `PlatformConfigService` — they are business knobs Dina can change
  * without a deploy, and moving them here would break the config-not-constant
  * rule the whole codebase runs on. Do not "tidy" them in.

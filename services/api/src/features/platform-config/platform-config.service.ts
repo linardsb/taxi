@@ -9,8 +9,8 @@ import { PlatformConfigRepository } from './platform-config.repository';
 
 /**
  * The slice's public API. Thin on purpose: it exists so dispatch
- * (`offerTimeoutSeconds`, `defaultDispatchMode`, `unclaimedAlertSeconds`) and
- * the other readers depend on a service rather than a repository, and so a
+ * (`offerTimeoutSeconds`, `defaultDispatchMode`, `unclaimedAlertSeconds`,
+ * `noDriverFoundSeconds`) and the other readers depend on a service rather than a repository, and so a
  * cache can be added in ONE place later.
  *
  * Do not add that cache now — a per-request read of a single-row table in a

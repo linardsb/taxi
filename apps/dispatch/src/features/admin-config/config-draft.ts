@@ -38,6 +38,7 @@ export function toDraft(config: PlatformConfig): ConfigDraft {
     defaultDispatchMode: config.defaultDispatchMode,
     offerTimeoutSeconds: String(config.offerTimeoutSeconds),
     unclaimedAlertSeconds: String(config.unclaimedAlertSeconds),
+    noDriverFoundSeconds: String(config.noDriverFoundSeconds),
     dispatchPhone: config.dispatchPhone,
   };
 }
@@ -76,6 +77,7 @@ export function readDraft(draft: ConfigDraft) {
     defaultDispatchMode: draft.defaultDispatchMode,
     offerTimeoutSeconds: readSeconds(draft.offerTimeoutSeconds),
     unclaimedAlertSeconds: readSeconds(draft.unclaimedAlertSeconds),
+    noDriverFoundSeconds: readSeconds(draft.noDriverFoundSeconds),
     dispatchPhone: normalizePhone(draft.dispatchPhone),
   });
 }

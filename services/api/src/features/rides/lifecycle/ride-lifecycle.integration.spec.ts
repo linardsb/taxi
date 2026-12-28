@@ -228,6 +228,7 @@ describe('ride lifecycle (integration)', () => {
       geozoneId: ride.geozoneId,
       request: ride.request,
       createdAt: ride.createdAt,
+      bookingChannel: ride.bookingChannel,
     });
 
   const rideRow = async (rideId: string) =>

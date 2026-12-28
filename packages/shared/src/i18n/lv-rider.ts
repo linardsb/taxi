@@ -94,6 +94,8 @@ export const lvRider = {
   'rider.status.request_announce_hint': 'Šoferis skaļi sauks „Sakta”.',
   'rider.status.announce_sent': 'Pieprasījums nosūtīts šoferim.',
   'rider.status.cancelled': 'Brauciens ir atcelts',
+  'rider.status.cancelled_with_reason':
+    'Brauciens ir atcelts. Iemesls: {reason}',
   // `{reason}` is a `reason.driver_*` label (#326, MK 541 p. 7.3).
   'rider.status.cancelled_by_driver':
     'Šoferis atcēla braucienu. Iemesls: {reason}',

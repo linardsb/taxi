@@ -60,7 +60,7 @@ const HIDDEN = {
   shouldPlaySound: false,
 };
 
-describe.each(['ride_arrived', 'ride_cancelled_by_driver'])(
+describe.each(['ride_arrived', 'ride_cancelled'])(
   'a %s push while the app is open (#326)',
   (kind) => {
     beforeEach(() => {

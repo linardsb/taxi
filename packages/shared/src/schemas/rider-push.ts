@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * The `data` envelope of every push the api sends a RIDER: the arrival (#17)
- * and a driver's cancel (#326). One schema for both sides, for
+ * and a cancel whose reason the rider may read (#326). One schema for both sides, for
  * `offer-push.ts`'s reasons: a renamed or missing kind fails typecheck on the
  * api, and the app routes a tap only on a kind listed here.
  *
@@ -11,7 +11,7 @@ import { z } from 'zod';
  * app reads it back from the ride.
  */
 export const riderPushDataSchema = z.object({
-  kind: z.enum(['ride_arrived', 'ride_cancelled_by_driver']),
+  kind: z.enum(['ride_arrived', 'ride_cancelled']),
   rideId: z.string().min(1),
 });
 

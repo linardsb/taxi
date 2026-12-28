@@ -660,13 +660,34 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
           message: {
             title,
             body,
-            data: { kind: 'ride_cancelled_by_driver', rideId: RIDE_ID },
+            data: { kind: 'ride_cancelled', rideId: RIDE_ID },
           },
         },
       ]);
       expect(sent).toHaveLength(0);
     },
   );
+
+  it('says the ride was cancelled when no driver was found (expected)', async () => {
+    const { service, pushed } = build({
+      language: 'lv',
+      details: { ...byApp, status: 'cancelled_by_system' },
+    });
+
+    await service.onStatus(
+      transitioned('cancelled_by_system'),
+      'requested',
+      'system_no_driver_found',
+    );
+
+    expect(pushed.map((p) => p.message)).toEqual([
+      {
+        title: 'Brauciens ir atcelts',
+        body: 'Iemesls: Šoferis netika atrasts',
+        data: { kind: 'ride_cancelled', rideId: RIDE_ID },
+      },
+    ]);
+  });
 
   it('a phone booking gets no push and no SMS (edge)', async () => {
     const { service, sent, calls } = build();
@@ -695,7 +716,7 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
         expect.objectContaining({
           event: 'ride.notifications.push_failed',
           rideId: RIDE_ID,
-          kind: 'driver_cancelled',
+          kind: 'ride_cancelled',
           reason,
         }),
       );

@@ -2,6 +2,7 @@ import type { rides } from '@taxi/db';
 import {
   rideRequestSchema,
   rideSchema,
+  type BookingChannel,
   type FareQuote,
   type Ride,
   type RideRequest,
@@ -26,7 +27,8 @@ export type RideRow = typeof rides.$inferSelect;
  * Carries `request` and `createdAt` because the unclaimed alert
  * (`dispatchUnclaimedEventSchema`) needs `pickup` and an elapsed-seconds count,
  * and `TransitionedRide` deliberately omits both — without them `raiseUnclaimed`
- * would need a second read per ride per tick.
+ * would need a second read per ride per tick. `bookingChannel` because the
+ * no-driver deadline ends app rides only (#326).
  */
 export interface AwaitingRide {
   id: string;
@@ -34,6 +36,7 @@ export interface AwaitingRide {
   riderId: string;
   geozoneId: string | null;
   request: RideRequest;
+  bookingChannel: BookingChannel;
   createdAt: Date;
 }
 
@@ -45,6 +48,7 @@ export function toAwaiting(row: RideRow): AwaitingRide {
     riderId: row.riderId,
     geozoneId: row.geozoneId,
     request: rideRequestSchema.parse(row.request),
+    bookingChannel: row.bookingChannel,
     createdAt: row.createdAt,
   };
 }

@@ -152,7 +152,7 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
     installNotificationHandling(jest.fn(), () => 'r-1');
 
     const shown = await handler()(
-      notification({ kind: 'ride_cancelled_by_driver', rideId: 'r-1' }),
+      notification({ kind: 'ride_cancelled', rideId: 'r-1' }),
     );
 
     expect(shown.shouldShowBanner).toBe(false);
@@ -251,7 +251,7 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
       notification: {
         request: {
           identifier: 'rider-cold-junk',
-          content: { data: { kind: 'ride_cancelled', rideId: 'r-x' } },
+          content: { data: { kind: 'ride_refunded', rideId: 'r-x' } },
         },
       },
     });
@@ -269,16 +269,16 @@ describe('rideIdOf — remote payload, read defensively (#17)', () => {
     expect(rideIdOf({ kind: 'ride_arrived', rideId: 'r-1' })).toBe('r-1');
   });
 
-  it("reads the ride id out of the driver's cancel, so its tap opens that ride (expected — #326)", () => {
-    expect(rideIdOf({ kind: 'ride_cancelled_by_driver', rideId: 'r-2' })).toBe(
-      'r-2',
-    );
+  it('reads the ride id out of a cancel, so its tap opens that ride (expected — #326)', () => {
+    expect(rideIdOf({ kind: 'ride_cancelled', rideId: 'r-2' })).toBe('r-2');
   });
 
   it('routes nowhere for a kind it has never met (edge)', () => {
     // A future push kind must not open the status screen on a ride id that
-    // means something else.
-    expect(rideIdOf({ kind: 'ride_cancelled', rideId: 'r-1' })).toBeNull();
+    // means something else; nor a retired one.
+    expect(
+      rideIdOf({ kind: 'ride_cancelled_by_driver', rideId: 'r-1' }),
+    ).toBeNull();
   });
 
   it('refuses every shape that is not a usable id (failure)', () => {

@@ -85,14 +85,30 @@ export async function insertRideEvent(
 }
 
 /**
- * Whether a ride that ended this way tells the rider the stored reason (K2,
- * MK 541 p. 7.3): only when the driver cancelled. The one place that decides
- * it, for the read, the `ride:status` event and the push. A dispatcher's
- * reason code is audit-only and never reaches the rider. The "no driver
- * found" ending (#326) extends it here.
+ * Per cancelled status, which stored code the rider may read: any code of a
+ * driver's, and otherwise only "no driver": Dina's (or an admin's)
+ * `dispatcher_no_driver_available` and the platform's `system_no_driver_found`
+ * (#326). Every other dispatcher code is audit-only. No other status has one.
  */
-export function showsReasonToRider(status: RideStatus): boolean {
-  return status === 'cancelled_by_driver';
+const READABLE_BY_RIDER: Partial<Record<RideStatus, 'any' | CancelReasonCode>> =
+  {
+    cancelled_by_driver: 'any',
+    cancelled_by_dispatcher: 'dispatcher_no_driver_available',
+    cancelled_by_system: 'system_no_driver_found',
+  };
+
+/**
+ * The reason code a ride that ended this way tells the rider (K2, MK 541
+ * p. 7.3), or null. The one place that decides it, for the read, the
+ * `ride:status` event and the push.
+ */
+export function reasonShownToRider(
+  status: RideStatus,
+  code: CancelReasonCode | null,
+): CancelReasonCode | null {
+  const readable = READABLE_BY_RIDER[status];
+  if (code === null || readable === undefined) return null;
+  return readable === 'any' || readable === code ? code : null;
 }
 
 /**
@@ -104,7 +120,7 @@ export async function findRiderCancelReason(
   db: Db,
   ride: Pick<Ride, 'id' | 'status'>,
 ): Promise<CancelReasonCode | null> {
-  if (!showsReasonToRider(ride.status)) return null;
+  if (READABLE_BY_RIDER[ride.status] === undefined) return null;
   // At most one row: the status is terminal.
   const [row] = await db
     .select({ reasonCode: rideEvents.reasonCode })
@@ -117,5 +133,8 @@ export async function findRiderCancelReason(
       ),
     )
     .limit(1);
-  return CANCEL_REASON_CODES.find((code) => code === row?.reasonCode) ?? null;
+  return reasonShownToRider(
+    ride.status,
+    CANCEL_REASON_CODES.find((code) => code === row?.reasonCode) ?? null,
+  );
 }

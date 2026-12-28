@@ -60,6 +60,10 @@ export const enAdmin = {
     'Alert about an unclaimed order after, seconds',
   'admin.config.unclaimed_alert_hint':
     'If no driver is free, or several drivers were already offered the order, the alert comes at once.',
+  'admin.config.no_driver_found':
+    'Cancel an unclaimed app order after, seconds',
+  'admin.config.no_driver_found_hint':
+    'Counted from when the order entered the pool; set it longer than the alert. Phone orders are never cancelled.',
   'admin.config.dispatch_phone': 'Dispatch phone',
   'admin.config.dispatch_phone_hint':
     'Riders call this number from the ride tracking page.',

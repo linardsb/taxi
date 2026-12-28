@@ -493,9 +493,9 @@ describe('RideLifecycleService', () => {
 
   describe('cancel', () => {
     /**
-     * The ONLY coverage `cancelled_by_system` gets: there is deliberately no
-     * HTTP route for it — #12's payment-preauth failure is the caller that will
-     * use it.
+     * There is deliberately no HTTP route for `cancelled_by_system`: its caller
+     * is the dispatch sweeper's no-driver deadline (#326), tested in
+     * `dispatch.sweeper.spec.ts` and `dispatch.integration.spec.ts`.
      */
     it('cancels a requested ride as the system and clears the pending card (edge)', async () => {
       const { service, events, transitionInTx, emitToDriver, releaseFromRide } =

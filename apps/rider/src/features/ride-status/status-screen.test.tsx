@@ -625,6 +625,32 @@ describe('StatusScreen', () => {
     expect(announce.mock.calls).toEqual([[line]]);
   });
 
+  it.each([
+    [
+      'cancelled_by_system',
+      'system_no_driver_found',
+      'Brauciens ir atcelts. Iemesls: Šoferis netika atrasts',
+    ],
+    [
+      'cancelled_by_dispatcher',
+      'dispatcher_no_driver_available',
+      'Brauciens ir atcelts. Iemesls: Nav pieejama šofera',
+    ],
+  ])(
+    'says a %s ride was cancelled and why, spoken once (expected — #326)',
+    async (status, cancelReasonCode, line) => {
+      Object.assign(mockStatus, { status: 'requested' });
+      const { rerender } = await render(<StatusScreen />);
+      announce.mockClear();
+
+      Object.assign(mockStatus, { status, cancelReasonCode });
+      await rerender(<StatusScreen />);
+
+      expect(screen.getByTestId('status-line')).toHaveTextContent(line);
+      expect(announce.mock.calls).toEqual([[line]]);
+    },
+  );
+
   it.each(['cancelled_by_driver', 'cancelled_by_dispatcher'])(
     'a %s ride with no reason to show reads as cancelled (edge — #326)',
     async (status) => {

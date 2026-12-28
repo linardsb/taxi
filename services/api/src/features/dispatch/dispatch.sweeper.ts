@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -7,7 +8,11 @@ import {
 } from '@nestjs/common';
 import { APP_ENV, type Env } from '../../common/config/env.schema';
 import { PlatformConfigService } from '../platform-config';
-import { RidesRepository, type AwaitingRide } from '../rides';
+import {
+  RideLifecycleService,
+  RidesRepository,
+  type AwaitingRide,
+} from '../rides';
 import { DispatchRepository } from './dispatch.repository';
 import {
   AWAITING_BATCH_LIMIT,
@@ -27,6 +32,14 @@ import { DispatchService } from './dispatch.service';
  * public and awaitable, so a cascade test advances the world with no sleeping
  * and no fake clock. An offer seeded with a past `expires_at` is expired by
  * Postgres's own `now()`.
+ *
+ * An app ride nobody takes ends as no driver found (#326): once it has waited
+ * `noDriverFoundSeconds` since it last entered the pool, the platform cancels
+ * it. That pass runs after expiry and before dispatch, so a ride past its
+ * deadline is cancelled, not offered again. A ride with an offer out at the
+ * deadline is cancelled on the tick after that offer expires: at worst 600 +
+ * 20 + 1 = 621 s with the seeded settings (deadline + `offerTimeoutSeconds` +
+ * one `SWEEP_INTERVAL_MS`). A phone ride waits for Dina, as before.
  */
 @Injectable()
 export class DispatchSweeper implements OnModuleInit, OnModuleDestroy {
@@ -39,6 +52,7 @@ export class DispatchSweeper implements OnModuleInit, OnModuleDestroy {
     private readonly offers: DispatchRepository,
     private readonly rides: RidesRepository,
     private readonly config: PlatformConfigService,
+    private readonly lifecycle: RideLifecycleService,
     @Inject(APP_ENV) private readonly env: Env,
   ) {}
 
@@ -79,6 +93,7 @@ export class DispatchSweeper implements OnModuleInit, OnModuleDestroy {
 
     try {
       await this.runPass('expire_overdue', () => this.expireOverdueOffers());
+      await this.runPass('no_driver_found', () => this.cancelUnfound());
       await this.runPass('dispatch_awaiting', () =>
         this.dispatchAwaitingRides(),
       );
@@ -106,6 +121,35 @@ export class DispatchSweeper implements OnModuleInit, OnModuleDestroy {
     const overdue = await this.offers.findOverdue(AWAITING_BATCH_LIMIT);
     for (const offer of overdue) {
       await this.dispatch.expireOffer(offer);
+    }
+  }
+
+  /** App rides past the no-driver deadline → cancelled by the system (#326). */
+  private async cancelUnfound(): Promise<void> {
+    const config = await this.config.forCity(this.env.DEFAULT_CITY_ID);
+    const awaiting =
+      await this.rides.findAwaitingDispatch(AWAITING_BATCH_LIMIT);
+    const now = Date.now();
+
+    for (const ride of awaiting) {
+      if (ride.bookingChannel !== 'app') continue;
+      const pooledSince = await this.offers.findLastReleasedAt(ride.id);
+      if (pooledSeconds(ride, pooledSince, now) < config.noDriverFoundSeconds) {
+        continue;
+      }
+      try {
+        await this.lifecycle.cancel({
+          rideId: ride.id,
+          eventActor: 'system',
+          actorId: null,
+          reasonCode: 'system_no_driver_found',
+          reasonText: null,
+        });
+      } catch (error) {
+        // Somebody moved the ride first (a rider cancel, a force-assign); the
+        // lifecycle has logged it. Any other error fails the pass.
+        if (!(error instanceof ConflictException)) throw error;
+      }
     }
   }
 
@@ -161,8 +205,22 @@ export class DispatchSweeper implements OnModuleInit, OnModuleDestroy {
     nowMs: number,
     pooledSince: Date | null,
   ): boolean {
-    const waitedSeconds =
-      (nowMs - (pooledSince ?? ride.createdAt).getTime()) / 1000;
-    return waitedSeconds >= thresholdSeconds || attempts >= MAX_OFFER_ATTEMPTS;
+    return (
+      pooledSeconds(ride, pooledSince, nowMs) >= thresholdSeconds ||
+      attempts >= MAX_OFFER_ATTEMPTS
+    );
   }
+}
+
+/**
+ * How long a waiting ride has been in the pool: since a dispatcher last
+ * released it, else since booking. The unclaimed alert and the no-driver
+ * deadline both measure this.
+ */
+function pooledSeconds(
+  ride: AwaitingRide,
+  pooledSince: Date | null,
+  nowMs: number,
+): number {
+  return (nowMs - (pooledSince ?? ride.createdAt).getTime()) / 1000;
 }

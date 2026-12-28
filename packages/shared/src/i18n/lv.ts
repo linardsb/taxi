@@ -348,9 +348,10 @@ export const lv = {
   // so the two channels cannot drift into saying different things.
   'push.rider_arrived_title': 'Auto ir klāt',
   'push.rider_arrived_body': 'Jūsu taksometrs ({plate}) ir klāt.',
-  // The driver cancelled after accepting (#326); `{reason}` as on the screen.
+  // A cancel whose reason the rider may read (#326); `{reason}` as on the screen.
   'push.rider_cancelled_by_driver_title': 'Šoferis atcēla braucienu',
-  'push.rider_cancelled_by_driver_body': 'Iemesls: {reason}',
+  'push.rider_cancelled_title': 'Brauciens ir atcelts',
+  'push.rider_cancelled_body': 'Iemesls: {reason}',
   'push.announce_requested_title': 'Pasažieris jūs meklē',
   'push.announce_requested_body': 'Izkāpiet un skaļi sauciet „Sakta”.',
   'driver.offer.title': 'Jauns brauciens',

@@ -3,6 +3,7 @@ import {
   approvalDecisions,
   dispatchAuditLog,
   drivers,
+  rideEvents,
   rideOffers,
   rides,
   vehicles,
@@ -2018,5 +2019,42 @@ describe('dispatch (integration)', () => {
         expect(after.driverId).toBeNull();
       },
     );
+  });
+
+  it('ends an app ride nobody took as no driver found, never a phone ride (#326)', async () => {
+    const app = await bookRide(420, RIX_PICKUP);
+    const phone = await bookRide(421, RIX_PICKUP);
+    // Older than the seeded 600 s. The shared settings row stays as it is:
+    // every spec's tick() reads it.
+    const backdate = sql`now() - interval '601 seconds'`;
+    await ctx.db
+      .update(rides)
+      .set({ createdAt: backdate })
+      .where(eq(rides.id, app.id));
+    await ctx.db
+      .update(rides)
+      .set({ createdAt: backdate, bookingChannel: 'phone' })
+      .where(eq(rides.id, phone.id));
+
+    await sweeper.tick();
+
+    expect((await rideRow(app.id)).status).toBe('cancelled_by_system');
+    expect((await rideRow(phone.id)).status).not.toBe('cancelled_by_system');
+    const events = await ctx.db
+      .select()
+      .from(rideEvents)
+      .where(
+        and(
+          eq(rideEvents.rideId, app.id),
+          eq(rideEvents.toStatus, 'cancelled_by_system'),
+        ),
+      );
+    expect(events).toEqual([
+      expect.objectContaining({
+        actorKind: 'system',
+        actorId: null,
+        reasonCode: 'system_no_driver_found',
+      }),
+    ]);
   });
 });

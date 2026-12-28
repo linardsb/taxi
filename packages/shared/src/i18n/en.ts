@@ -280,7 +280,8 @@ export const en = {
   'push.rider_arrived_title': 'Your car is here',
   'push.rider_arrived_body': 'Your taxi ({plate}) has arrived.',
   'push.rider_cancelled_by_driver_title': 'The driver cancelled your ride',
-  'push.rider_cancelled_by_driver_body': 'Reason: {reason}',
+  'push.rider_cancelled_title': 'Your ride was cancelled',
+  'push.rider_cancelled_body': 'Reason: {reason}',
   'push.announce_requested_title': 'The rider is looking for you',
   'push.announce_requested_body': 'Get out and call "Sakta" aloud.',
   'driver.offer.title': 'New ride',
@@ -408,6 +409,7 @@ export const en = {
   'rider.status.request_announce_hint': 'The driver calls "Sakta" aloud.',
   'rider.status.announce_sent': 'Request sent to the driver.',
   'rider.status.cancelled': 'Ride cancelled',
+  'rider.status.cancelled_with_reason': 'Ride cancelled. Reason: {reason}',
   'rider.status.cancelled_by_driver':
     'The driver cancelled the ride. Reason: {reason}',
   'rider.status.completed': 'Ride complete',

@@ -73,7 +73,8 @@ export interface CancelInput {
    * comes from `lifecycleActorFor(eventActor)`.
    */
   eventActor: RideEventActorKind;
-  actorId: string;
+  /** Null only for the system, which is nobody. */
+  actorId: string | null;
   reasonCode: CancelReasonCode | null;
   /** Free text — never logged. */
   reasonText: string | null;

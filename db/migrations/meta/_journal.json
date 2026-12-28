@@ -281,6 +281,13 @@
       "when": 1798465825956,
       "tag": "0039_clean_silverclaw",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798494994157,
+      "tag": "0040_graceful_talos",
+      "breakpoints": true
     }
   ]
 }

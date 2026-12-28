@@ -253,6 +253,7 @@ describe('VID delivery sweeper (#327, integration)', () => {
       geozoneId: ride.geozoneId,
       request: ride.request,
       createdAt: ride.createdAt,
+      bookingChannel: ride.bookingChannel,
     });
     const [offer] = await ctx.db
       .select()

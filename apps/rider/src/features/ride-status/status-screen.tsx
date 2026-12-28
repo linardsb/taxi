@@ -32,7 +32,8 @@ import { useTripCard } from './use-trip-card';
  * `in_progress` detail is a later order's, and claiming it here would be a lie
  * about what the app knows.
  *
- * A driver's cancel says so and says why (#326), when the api sent a reason.
+ * A cancel says why when the api sent a reason (#326): it sends one only when
+ * the rider may read it, so this picks the wording and decides nothing.
  */
 function statusKey(
   status: RideStatus | null,
@@ -45,8 +46,10 @@ function statusKey(
       ? 'rider.status.still_searching'
       : 'rider.status.searching';
   }
-  if (status === 'cancelled_by_driver' && cancelReasonCode !== null) {
-    return 'rider.status.cancelled_by_driver';
+  if (status.startsWith('cancelled') && cancelReasonCode !== null) {
+    return status === 'cancelled_by_driver'
+      ? 'rider.status.cancelled_by_driver'
+      : 'rider.status.cancelled_with_reason';
   }
   if (status.startsWith('cancelled')) return 'rider.status.cancelled';
   if (isOver(status)) return 'rider.status.completed';

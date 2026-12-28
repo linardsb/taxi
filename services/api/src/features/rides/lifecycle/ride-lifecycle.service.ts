@@ -480,7 +480,7 @@ export class RideLifecycleService {
   private logApplied(
     ride: LoggableRide,
     actor: LifecycleActor,
-    actorId: string,
+    actorId: string | null,
     from: RideStatus,
     to: RideStatus,
     reason: TransitionReason | null = null,
@@ -491,7 +491,7 @@ export class RideLifecycleService {
   private logRejected(
     ride: LifecycleRide,
     actor: LifecycleActor,
-    actorId: string,
+    actorId: string | null,
     to: RideStatus,
     cause: RejectionCause,
   ): void {

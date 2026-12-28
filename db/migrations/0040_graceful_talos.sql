@@ -1,0 +1,1 @@
+ALTER TABLE "platform_config" ADD COLUMN "no_driver_found_seconds" integer DEFAULT 600 NOT NULL;
