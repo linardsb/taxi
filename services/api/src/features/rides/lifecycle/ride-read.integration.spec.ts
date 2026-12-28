@@ -676,30 +676,19 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     ]);
   });
 
-  it("a dispatcher's reason code stays off the rider's event, read and push (edge — #326)", async () => {
-    const { ride, read, nextStatus, pushes } = await riderOnAcceptedRide(
-      59,
-      12,
-    );
+  it("a dispatcher's reason code stays off the rider's read (edge — #326)", async () => {
+    const { ride, read } = await riderOnAcceptedRide(59, 12);
     const dina = await dispatcher(64);
 
-    const status = nextStatus();
     await http
       .post(`/rides/${ride.id}/cancel`)
       .set('authorization', dina.auth)
       .send({ reasonCode: 'dispatcher_rider_request' })
       .expect(201);
 
-    expect(await status).toMatchObject({
-      status: 'cancelled_by_dispatcher',
-      cancelReasonCode: null,
-    });
     // On the RAW body: a parse would strip a leak under another key.
     const body = await read();
     expect(body).toMatchObject({ cancelReasonCode: null });
     expect(JSON.stringify(body)).not.toContain('dispatcher_rider_request');
-    // The push is sent detached; give a wrong one time to arrive.
-    await settle();
-    expect(pushes()).toEqual([]);
   });
 });

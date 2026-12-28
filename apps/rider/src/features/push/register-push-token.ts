@@ -74,24 +74,29 @@ const routedColdStartTaps = new Set<string>();
 /**
  * Foreground presentation, taps, and the cold-start tap (#17).
  *
- * A push the api sends about the ride (`riderPushDataSchema`: the arrival, or
- * the driver's cancel) is suppressed while the app is ACTIVE: the rider is
- * already looking at `/book/status`, which reads «Auto ir klāt», or why the
- * driver cancelled, and has already been announced by `Banner`. Showing a
- * banner on top of the screen that just said the same thing is the
- * double-announcement the status screen was explicitly fixed to avoid.
+ * A push about a ride (`riderPushDataSchema`: the arrival, or the driver's
+ * cancel) is suppressed only while the app is ACTIVE with that ride's
+ * `/book/status` in front: the screen reads «Auto ir klāt», or why the driver
+ * cancelled, and `Banner` has announced it. Showing a banner on top of the
+ * screen that just said the same thing is the double-announcement the status
+ * screen was explicitly fixed to avoid. On any other screen the push is the
+ * rider's only signal, so it shows (#326): a relaunched app opens on `/book`,
+ * which says nothing about a ride under way.
+ *
+ * `rideOnScreen` answers which ride's status screen is in front, or null.
  */
 export function installNotificationHandling(
   onTap: (rideId: string) => void,
+  rideOnScreen: () => string | null,
 ): () => void {
   Notifications.setNotificationHandler({
     handleNotification: (notification) => {
-      // Only OUR ride pushes are suppressed, and only while the app is
-      // active. An unrecognised payload still shows: suppressing by app
-      // state alone would silence a future notification kind that has no
-      // on-screen equivalent.
+      // An unrecognised payload still shows: it has no ride id, so no screen
+      // can be saying the same thing.
+      const rideId = rideIdOf(notification.request.content.data);
       const quiet =
-        rideIdOf(notification.request.content.data) !== null &&
+        rideId !== null &&
+        rideId === rideOnScreen() &&
         AppState.currentState === 'active';
       return Promise.resolve({
         shouldShowBanner: !quiet,

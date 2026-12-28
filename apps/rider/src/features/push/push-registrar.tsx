@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useGlobalSearchParams, usePathname, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { useSession } from '@/features/auth';
 import { useT } from '@/features/i18n';
@@ -10,7 +10,9 @@ import {
 /**
  * Renders nothing. Registers the token once per sign-in, forgets it
  * server-side before sign-out, and routes a tapped ride push (the arrival, or
- * the driver's cancel) to that ride's status screen (#17, #326).
+ * the driver's cancel) to that ride's status screen (#17, #326). It also knows
+ * which screen is in front, so a push is hidden only where it repeats that
+ * screen.
  *
  * **Clearing on sign-out is not housekeeping.** A phone handed on, or a rider
  * signing out of a shared device, would otherwise keep receiving a stranger's
@@ -32,13 +34,24 @@ export function PushRegistrar() {
     tRef.current = t;
   }, [t]);
 
+  const pathname = usePathname();
+  const { rideId } = useGlobalSearchParams<{ rideId?: string }>();
+  const rideOnScreen = pathname === '/book/status' ? (rideId ?? null) : null;
+  // A ref for the same reason: the handler outlives every navigation.
+  const rideOnScreenRef = useRef(rideOnScreen);
+  useEffect(() => {
+    rideOnScreenRef.current = rideOnScreen;
+  }, [rideOnScreen]);
+
   useEffect(
     () =>
-      installNotificationHandling((rideId) =>
-        router.navigate({
-          pathname: '/book/status',
-          params: { rideId },
-        }),
+      installNotificationHandling(
+        (tapped) =>
+          router.navigate({
+            pathname: '/book/status',
+            params: { rideId: tapped },
+          }),
+        () => rideOnScreenRef.current,
       ),
     [router],
   );

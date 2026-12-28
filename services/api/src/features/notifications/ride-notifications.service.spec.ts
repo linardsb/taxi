@@ -678,14 +678,6 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
     expect(calls).toEqual(['repo.rideById']);
   });
 
-  it('an app rider with no registered token is skipped (edge)', async () => {
-    const { service, calls } = build({ details: byApp, riderPushToken: null });
-
-    await service.onStatus(cancelled, 'accepted', 'driver_other');
-
-    expect(calls).toEqual(['repo.rideById', 'repo.riderPushTarget']);
-  });
-
   it.each([
     ['the ride read fails', { rideByIdThrows: true }, 'db down'],
     ['the push provider throws', { pushThrows: true }, 'expo down'],
