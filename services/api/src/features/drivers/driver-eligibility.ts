@@ -23,8 +23,9 @@ import { vehicleCounts } from '../approval-decisions';
  * branch. An expiry is compared only through `licenceInForce`
  * (`common/business-day.ts`): the last valid day in `BUSINESS_DAY_TIMEZONE`.
  *
- * Nothing here writes: an expiry changes no status and no decision, and
- * correcting the date makes the driver eligible again.
+ * Nothing here writes: an expiry changes no approval status and no decision,
+ * and correcting the date makes the driver eligible again. What takes an
+ * online driver who stopped passing offline is `DriverPresenceSweeper` (#364).
  */
 export const ELIGIBILITY_ITEMS = [
   'approved',

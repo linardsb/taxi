@@ -45,8 +45,8 @@ export function toCandidates(
     if (a.status !== 'online') continue;
 
     // `driver-eligibility.ts` (#319), read from Postgres each round: a licence
-    // that expired at midnight changes neither `status` nor Redis, so an
-    // online driver can stop being eligible without going offline.
+    // that expired at midnight changes neither `status` nor Redis until the
+    // presence sweep (#364), so an online driver can be ineligible for a while.
     if (a.eligibility.length > 0) continue;
 
     if (!vehicleMatches(a, request)) continue;

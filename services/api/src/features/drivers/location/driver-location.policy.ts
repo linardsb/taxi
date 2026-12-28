@@ -46,7 +46,7 @@ export const PRESENCE_DARK_AFTER_SECONDS = DRIVER_LOCATION_TTL_SECONDS;
 export const PRESENCE_SWEEP_INTERVAL_MS = 15_000;
 
 /**
- * Nudge delay after a server-initiated offline. A reconnect inside it cancels
+ * Nudge delay after a disconnect or dark offline. A reconnect inside it cancels
  * the push — a bridge or a Wi-Fi handover is not a reason to buzz a phone.
  */
 export const OFFLINE_NUDGE_DELAY_SECONDS = 30;

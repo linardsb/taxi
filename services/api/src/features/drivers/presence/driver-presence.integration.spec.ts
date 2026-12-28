@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import { drivers } from '@taxi/db';
+import { carriers, drivers, users, vehicles } from '@taxi/db';
 import { authSessionSchema, formatMessage, RT } from '@taxi/shared';
 import { eq } from 'drizzle-orm';
 import type { AddressInfo } from 'node:net';
@@ -9,10 +9,12 @@ import {
   closeClients,
   connectClient,
   createTestApp,
+  insertUser,
   phoneFor,
   type TestApp,
 } from '../../../../test/harness';
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
+import { CarriersRepository } from '../../carriers/carriers.repository';
 import { DriversService } from '../drivers.service';
 import {
   OFFLINE_NUDGE_DELAY_SECONDS,
@@ -121,6 +123,75 @@ describe('driver presence: dark detection + nudge (integration, #14)', () => {
       });
     expect(ack).toEqual({ accepted: true });
     return { socket, T: Date.now() };
+  }
+
+  type Driver = Awaited<ReturnType<typeof driver>>;
+  const nextPlate = () => `PN${String(++plateSeq).padStart(4, '0')}`;
+
+  /** The id of the one car `driver()` gave them: read it before adding another. */
+  async function onlyCar(d: Driver): Promise<string> {
+    const cars = await ctx.db
+      .select({ id: vehicles.id })
+      .from(vehicles)
+      .where(eq(vehicles.driverId, d.id));
+    expect(cars).toHaveLength(1);
+    return cars[0]!.id;
+  }
+
+  /** A further car, with no licence card until `approveDriver` runs again. */
+  async function addCar(d: Driver): Promise<void> {
+    await http
+      .post('/drivers/me/vehicles')
+      .set('authorization', d.auth)
+      .send({
+        plate: nextPlate(),
+        make: 'Toyota',
+        model: 'Corolla',
+        year: 2020,
+        passengerSeats: 4,
+      })
+      .expect(201);
+  }
+
+  /** A new plate through the driver's own route, which clears the car's card. */
+  async function changePlate(d: Driver, carId: string): Promise<void> {
+    const res = await http
+      .patch(`/drivers/me/vehicles/${carId}`)
+      .set('authorization', d.auth)
+      .send({ plate: nextPlate() })
+      .expect(200);
+    expect((res.body as { licenceCard: unknown }).licenceCard).toBeNull();
+  }
+
+  /** The stored date moves, not the tick's clock: Postgres compares it with its own today. */
+  const expireCards = (d: Driver) =>
+    ctx.db
+      .update(vehicles)
+      .set({ licenceCardExpiresOn: '2020-01-01' })
+      .where(eq(vehicles.driverId, d.id));
+
+  /** Offline by the licence gate. The null nudge is what tells it from the dark pass. */
+  async function expectOffline(d: Driver): Promise<void> {
+    const row = await d.row();
+    expect(row.status).toBe('offline');
+    expect(row.offlineNudgeDueAt).toBeNull();
+    expect(ctx.locations.isOnline(cityId, d.id)).toBe(false);
+  }
+
+  async function expectPresent(
+    d: Driver,
+    status: 'online' | 'on_ride',
+  ): Promise<void> {
+    expect((await d.row()).status).toBe(status);
+    expect(ctx.locations.isOnline(cityId, d.id)).toBe(true);
+  }
+
+  async function cleanUp(d: Driver): Promise<void> {
+    await ctx.db
+      .update(drivers)
+      .set({ status: 'offline', offlineNudgeDueAt: null })
+      .where(eq(drivers.userId, d.id));
+    await ctx.locations.markOffline(cityId, d.id);
   }
 
   it('marks a silent-but-connected driver dark, then nudges once the delay passes (expected)', async () => {
@@ -446,6 +517,169 @@ describe('driver presence: dark detection + nudge (integration, #14)', () => {
         await ctx.locations.markOffline(cityId, d.id);
       }
     }
+  });
+
+  // Every tick below is at `T + 1000`, well inside the dark window, so only
+  // the licence gate can take these drivers offline.
+
+  it('licence gate T1 (#364): a plate change takes the driver offline, and the app gets the reason (expected)', async () => {
+    const d = await driver(13);
+    const { socket, T } = await onlineAndPinged(d);
+    await changePlate(d, await onlyCar(d));
+    const log = jest.spyOn(Logger.prototype, 'log');
+
+    try {
+      await sweeper.tick(T + 1000);
+
+      await expectOffline(d);
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'driver.presence.status_changed',
+          driverId: d.id,
+          to: 'offline',
+          reason: 'ineligible',
+        }),
+      );
+    } finally {
+      log.mockRestore();
+    }
+
+    // What the app does next: its fix is refused, so it re-asserts `online`
+    // once, and that 409 carries the reason it shows.
+    const ack: unknown = await socket
+      .timeout(1000)
+      .emitWithAck(RT.driverLocation, {
+        location: RIGA,
+        at: new Date().toISOString(),
+      });
+    expect(ack).toEqual({ accepted: false, reason: 'not_online' });
+    const res = await http
+      .put('/drivers/me/status')
+      .set('authorization', d.auth)
+      .send({ status: 'online' })
+      .expect(409);
+    expect((res.body as { message: string }).message).toBe('licence_invalid');
+    await expectOffline(d);
+  });
+
+  it.each([
+    { what: "the car's licence card", n: 14, expire: expireCards },
+    {
+      what: "the carrier's licence",
+      n: 15,
+      expire: async (d: Driver) =>
+        ctx.db
+          .update(carriers)
+          .set({ licenceExpiresOn: '2020-01-01' })
+          .where(eq(carriers.id, (await d.row()).carrierId!)),
+    },
+  ])(
+    'licence gate T2 (#364): $what expiring while online takes the driver offline (edge)',
+    async ({ n, expire }) => {
+      const d = await driver(n);
+      const { T } = await onlineAndPinged(d);
+      await expire(d);
+
+      await sweeper.tick(T + 1000);
+
+      await expectOffline(d);
+    },
+  );
+
+  it('licence gate T3 (#364): suspending the carrier takes its online driver offline (edge)', async () => {
+    const d = await driver(16);
+    const admin = await insertUser(ctx.db, { phone: p(17), role: 'admin' });
+    const { T } = await onlineAndPinged(d);
+    const decided = await ctx.app
+      .get(CarriersRepository)
+      .decide((await d.row()).carrierId!, admin.id, {
+        decision: 'suspend',
+        reasonCode: 'suspend_safety_concern',
+        reasonText: null,
+      });
+    expect(decided.outcome).toBe('ok');
+
+    await sweeper.tick(T + 1000);
+
+    await expectOffline(d);
+  });
+
+  it('licence gate T4 (#364): a second car with a valid card keeps the driver online (edge)', async () => {
+    const d = await driver(18);
+    const firstCar = await onlyCar(d);
+    await addCar(d);
+    await approveDriver(ctx.db, d.id); // gives the second car its card
+    const { T } = await onlineAndPinged(d);
+
+    try {
+      await changePlate(d, firstCar);
+
+      await sweeper.tick(T + 1000);
+
+      await expectPresent(d, 'online');
+    } finally {
+      await cleanUp(d);
+    }
+  });
+
+  it('licence gate T5 (#364): a card expiring mid-ride interrupts nothing until the ride ends (edge)', async () => {
+    const d = await driver(19);
+    const { T } = await onlineAndPinged(d);
+    await ctx.db
+      .update(drivers)
+      .set({ status: 'on_ride' })
+      .where(eq(drivers.userId, d.id));
+
+    try {
+      await expireCards(d);
+      await sweeper.tick(T + 1000);
+      await expectPresent(d, 'on_ride');
+
+      expect(await ctx.app.get(DriversService).releaseFromRide(d.id)).toBe(
+        true,
+      );
+      await sweeper.tick(T + 2000);
+      await expectOffline(d);
+    } finally {
+      await cleanUp(d);
+    }
+  });
+
+  it('licence gate T8 (#364): drops a fresh Redis member whose row already says offline (edge)', async () => {
+    const d = await driver(21);
+    const { T } = await onlineAndPinged(d);
+    await expireCards(d);
+    await ctx.db
+      .update(drivers)
+      .set({ status: 'offline' })
+      .where(eq(drivers.userId, d.id));
+    expect(ctx.locations.isOnline(cityId, d.id)).toBe(true);
+
+    await sweeper.tick(T + 1000);
+
+    await expectOffline(d);
+  });
+
+  it('licence gate T11 (#364): the driver is pushed the reason once, in their language, and never the come-back nudge (expected)', async () => {
+    const d = await driver(20, { pushToken: true });
+    await ctx.db
+      .update(users)
+      .set({ language: 'ru' })
+      .where(eq(users.id, d.id));
+    const { T } = await onlineAndPinged(d);
+    await expireCards(d);
+
+    await sweeper.tick(T + 1000);
+    await waitFor(() => d.sentTo().length > 0); // the pass does not await it
+    await sweeper.tick(T + 1000 + NUDGE_MS + 1000);
+
+    expect(d.sentTo().map((s) => s.message)).toEqual([
+      {
+        title: formatMessage('ru', 'push.offline_nudge_title'),
+        body: formatMessage('ru', 'driver.error.licence_invalid'),
+        data: { kind: 'licence_invalid' },
+      },
+    ]);
   });
 });
 

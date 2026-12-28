@@ -5,9 +5,14 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import { formatMessage } from '@taxi/shared';
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
 import { DriversService } from '../drivers.service';
 import { PRESENCE_SWEEP_INTERVAL_MS } from '../location/driver-location.policy';
+import {
+  DRIVER_LOCATION_STORE,
+  type DriverLocationStore,
+} from '../location/driver-location.store';
 
 /**
  * Dark detection + the offline nudge (#14), mirroring `DispatchSweeper`: a
@@ -15,8 +20,9 @@ import { PRESENCE_SWEEP_INTERVAL_MS } from '../location/driver-location.policy';
  * rather than a timer, so a restart strands nothing and `tick(nowMs)` is
  * awaitable from a spec with no sleeping and no fake clock.
  *
- * Two passes, in this order: mark dark first, so a driver who went dark just
- * over 30 s ago is nudged on the same tick the delay allows.
+ * Three passes, in this order: mark dark first, so a driver who went dark just
+ * over 30 s ago is nudged on the same tick the delay allows; then take offline
+ * whoever stopped passing the licence gate (#364); then send the due nudges.
  */
 @Injectable()
 export class DriverPresenceSweeper implements OnModuleInit, OnModuleDestroy {
@@ -26,6 +32,8 @@ export class DriverPresenceSweeper implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly drivers: DriversService,
+    @Inject(DRIVER_LOCATION_STORE)
+    private readonly locations: DriverLocationStore,
     @Inject(APP_ENV) private readonly env: Env,
   ) {}
 
@@ -62,11 +70,51 @@ export class DriverPresenceSweeper implements OnModuleInit, OnModuleDestroy {
       await this.runPass('mark_dark', () =>
         this.drivers.markDarkDrivers(nowMs),
       );
+      await this.runPass('mark_ineligible', () =>
+        this.markIneligibleDrivers(nowMs),
+      );
       await this.runPass('send_nudges', () =>
         this.drivers.sendDueNudges(new Date(nowMs)),
       );
     } finally {
       this.running = false;
+    }
+  }
+
+  /**
+   * Every member of the online set who no longer passes `driver-eligibility.ts`
+   * goes offline (#364), judged by the read that already denies them offers. A
+   * sweep, not a step in each write: an expiry has no write to hook. The app's
+   * next fix is then refused, and its re-assert gets the 409 it shows as the
+   * reason. `on_ride` members fall out inside `markOfflineByServer`.
+   *
+   * A push carries the same text, for a driver who is not looking at the app.
+   * Fire-and-forget, as the offer push: taking the next driver offline must not
+   * wait on Expo, and `sendPush` logs every outcome. Unlike the nudge it has no
+   * row behind it, so a restart in between loses it; the banner still shows.
+   */
+  private async markIneligibleDrivers(nowMs: number): Promise<void> {
+    const online = await this.locations.listOnline(this.env.DEFAULT_CITY_ID);
+    const attributes = await this.drivers.findMatchAttributes(
+      online.map((driver) => driver.driverId),
+    );
+    for (const { driverId, eligibility } of attributes) {
+      if (eligibility.length === 0) continue;
+      if (
+        !(await this.drivers.markOfflineByServer(driverId, 'ineligible', nowMs))
+      )
+        continue;
+      void this.drivers
+        .sendPush(
+          driverId,
+          (language) => ({
+            title: formatMessage(language, 'push.offline_nudge_title'),
+            body: formatMessage(language, 'driver.error.licence_invalid'),
+            data: { kind: 'licence_invalid' },
+          }),
+          'driver.push.licence_invalid',
+        )
+        .catch(() => undefined);
     }
   }
 
