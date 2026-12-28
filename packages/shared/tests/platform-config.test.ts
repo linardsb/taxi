@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { platformConfigSchema } from '../src/schemas/platform-config';
+import {
+  platformConfigSchema,
+  platformConfigUpdateSchema,
+} from '../src/schemas/platform-config';
 
 const base = {
   id: '8d1f2c3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f',
@@ -100,4 +103,73 @@ describe('platformConfigSchema', () => {
       ]);
     },
   );
+});
+
+describe('platformConfigUpdateSchema (#20)', () => {
+  const body = {
+    commissionPct: 18,
+    hourlyGuaranteeCents: 1500,
+    weeklyGuaranteeCents: 50000,
+    driverDebtLimitCents: 7500,
+    defaultDispatchMode: 'geozone_queue',
+    offerTimeoutSeconds: 25,
+    unclaimedAlertSeconds: 90,
+    dispatchPhone: '+37160000001',
+  };
+
+  const issuesOf = (input: unknown) => {
+    const result = platformConfigUpdateSchema.safeParse(input);
+    return result.success ? [] : result.error.issues;
+  };
+
+  it('T1: accepts a full body, a guarantee switched off and a 0% commission (expected)', () => {
+    expect(platformConfigUpdateSchema.parse(body)).toEqual(body);
+    const off = { ...body, hourlyGuaranteeCents: null, commissionPct: 0 };
+    expect(platformConfigUpdateSchema.parse(off)).toEqual(off);
+  });
+
+  // Listed by hand: read from the schema, a dropped field would go unnoticed.
+  it.each([
+    'commissionPct',
+    'hourlyGuaranteeCents',
+    'weeklyGuaranteeCents',
+    'driverDebtLimitCents',
+    'defaultDispatchMode',
+    'offerTimeoutSeconds',
+    'unclaimedAlertSeconds',
+    'dispatchPhone',
+  ])(
+    'T2: refuses a body without %s instead of defaulting it (failure)',
+    (field) => {
+      const partial = Object.fromEntries(
+        Object.entries(body).filter(([key]) => key !== field),
+      );
+      expect(issuesOf(partial).map((issue) => issue.path)).toEqual([[field]]);
+    },
+  );
+
+  it('T2: refuses a body that names a city (failure)', () => {
+    expect(issuesOf({ ...body, cityId: base.cityId })).toMatchObject([
+      { code: 'unrecognized_keys', keys: ['cityId'] },
+    ]);
+  });
+
+  it.each([
+    ['commissionPct', 100.5],
+    ['driverDebtLimitCents', 2147483648],
+    ['offerTimeoutSeconds', 0],
+  ])('T3: refuses %s = %d and names that field (failure)', (field, value) => {
+    expect(
+      issuesOf({ ...body, [field]: value }).map((issue) => issue.path),
+    ).toEqual([[field]]);
+  });
+
+  it('T3: accepts the largest number a Postgres integer holds (edge)', () => {
+    expect(
+      platformConfigUpdateSchema.parse({
+        ...body,
+        driverDebtLimitCents: 2147483647,
+      }).driverDebtLimitCents,
+    ).toBe(2147483647);
+  });
 });

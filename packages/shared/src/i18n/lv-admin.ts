@@ -41,6 +41,43 @@ export const lvAdmin = {
   'admin.vehicles.empty': 'Neviens auto negaida apstiprinājumu',
   'admin.vehicles.col_added': 'Pievienots',
   'admin.vehicles.added_unknown': 'Nav zināms',
+  'admin.config.title': 'Platformas iestatījumi',
+  'admin.config.load_failed': 'Neizdevās ielādēt iestatījumus',
+  'admin.config.commission': 'Platformas komisija, %',
+  'admin.config.commission_hint': 'Ja šoferim ir sava likme, lieto to.',
+  'admin.config.hourly_guarantee': 'Stundas garantija, EUR',
+  'admin.config.no_hourly_guarantee': 'Bez stundas garantijas',
+  'admin.config.weekly_guarantee': 'Nedēļas garantija, EUR',
+  'admin.config.no_weekly_guarantee': 'Bez nedēļas garantijas',
+  'admin.config.guarantee_hint':
+    'Pagaidām tikai saglabā: garantijas vēl neaprēķina un neizmaksā.',
+  'admin.config.debt_limit': 'Šofera parāda limits, EUR',
+  'admin.config.debt_limit_hint':
+    'Ja parāds ir lielāks, šoferim braucienus nepiedāvā.',
+  'admin.config.dispatch_mode': 'Sadales kārtība',
+  'admin.config.mode_auto_match': 'Tuvākais šoferis',
+  'admin.config.dispatch_mode_hint':
+    'Attiecas uz zonām bez savas rindas. Ārpus zonām vienmēr izvēlas tuvāko.',
+  'admin.config.offer_timeout': 'Laiks piedāvājuma pieņemšanai, sekundēs',
+  'admin.config.unclaimed_alert':
+    'Brīdināt par nepieņemtu pasūtījumu pēc, sekundēs',
+  'admin.config.unclaimed_alert_hint':
+    'Ja nav brīva šofera vai pasūtījumu jau piedāvāja vairākiem šoferiem, brīdina uzreiz.',
+  'admin.config.dispatch_phone': 'Dispečera tālrunis',
+  'admin.config.dispatch_phone_hint':
+    'Uz šo numuru pasažieris zvana no brauciena lapas.',
+  'admin.config.saved':
+    'Saglabāts. Jaunie piedāvājumi izmanto šos iestatījumus, jau nosūtītie nemainās.',
+  'admin.config.error_commission':
+    'Ievadiet skaitli no 0 līdz 100, piemēram, 12.5.',
+  'admin.config.error_amount':
+    'Ievadiet summu no 0 līdz {max} EUR, ne vairāk kā 2 cipari aiz komata, piemēram, 50.00.',
+  'admin.config.error_guarantee':
+    'Ievadiet summu no 0 līdz {max} EUR, ne vairāk kā 2 cipari aiz komata, piemēram, 50.00. Ja garantijas nav, atzīmējiet «{box}».',
+  'admin.config.error_seconds':
+    'Ievadiet veselu sekunžu skaitu no 1 līdz {max}.',
+  'admin.config.error_phone':
+    'Ievadiet numuru ar valsts kodu, no 7 līdz 15 cipariem, piemēram, +37120000000.',
   'admin.driver.display_name': 'Vārds',
   'admin.driver.languages': 'Valodas',
   'admin.driver.is_female': 'Šofere (sieviete)',

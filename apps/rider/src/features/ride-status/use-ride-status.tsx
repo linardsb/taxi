@@ -16,7 +16,7 @@ import { createRiderSocket } from './socket';
  *
  * `derived`, at HEAD: the cascade is `MAX_OFFER_ATTEMPTS = 5`
  * (`dispatch.policy.ts:35`) × `offerTimeoutSeconds`, whose configured default is
- * 20 s (`platform-config.ts:40`) — so a ride can sit in `requested` for up to
+ * 20 s (`platformConfigSchema`) — so a ride can sit in `requested` for up to
  * 5 × 20 = **100 s** before every driver has been asked. 60 s is three whole
  * offer windows (3 × 20), so by the time this fires at least three drivers have
  * already been asked and passed or timed out.

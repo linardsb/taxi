@@ -9,7 +9,7 @@ async function main(): Promise<void> {
   try {
     await seedRiga(db);
     console.log(
-      `Seeded Rīga: ${RIGA_PILOT_DISTRICTS.join(', ')}, commissionPct=15`,
+      `Seeded Rīga: ${RIGA_PILOT_DISTRICTS.join(', ')} (existing platform settings are kept)`,
     );
   } finally {
     await pool.end();

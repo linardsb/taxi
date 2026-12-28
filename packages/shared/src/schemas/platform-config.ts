@@ -4,8 +4,15 @@ import { commissionPctSchema, nonNegativeCentsSchema } from '../money';
 import { phoneSchema } from './user';
 
 /**
+ * The most a Postgres `integer` column holds, and every whole-number setting is
+ * one. A storage limit, not a business one: a larger number is refused as input
+ * instead of failing in the database.
+ */
+export const PLATFORM_CONFIG_INT_MAX = 2_147_483_647;
+
+/**
  * The per-city knobs the platform runs on. One row per city; #6 owns the table
- * and its seed, #20 edits it from the admin panel.
+ * and its first-run seed, the admin edits it at `/admin/config` (#20).
  */
 export const platformConfigSchema = z.object({
   id: z.string().uuid(),
@@ -18,8 +25,14 @@ export const platformConfigSchema = z.object({
    */
   commissionPct: commissionPctSchema,
   /** Pilot guarantee placeholders — €15/h (S2-9d) and €500/week (S2-10). null = no guarantee in force. */
-  hourlyGuaranteeCents: nonNegativeCentsSchema.nullable().default(null),
-  weeklyGuaranteeCents: nonNegativeCentsSchema.nullable().default(null),
+  hourlyGuaranteeCents: nonNegativeCentsSchema
+    .max(PLATFORM_CONFIG_INT_MAX)
+    .nullable()
+    .default(null),
+  weeklyGuaranteeCents: nonNegativeCentsSchema
+    .max(PLATFORM_CONFIG_INT_MAX)
+    .nullable()
+    .default(null),
   /**
    * How much commission a driver may owe before dispatch stops offering them
    * rides. A POSITIVE magnitude of allowed debt: a driver is blocked when
@@ -33,13 +46,23 @@ export const platformConfigSchema = z.object({
    * No zod default, for `commissionPct`'s reason: every caller must read a real
    * row.
    */
-  driverDebtLimitCents: nonNegativeCentsSchema,
+  driverDebtLimitCents: nonNegativeCentsSchema.max(PLATFORM_CONFIG_INT_MAX),
   /** Fallback when a geozone does not set `queueModeEnabled` (dispatch-strategies.md). */
   defaultDispatchMode: z.enum(DISPATCH_MODES).default('auto_match'),
   /** How long a driver has to accept before the cascade re-offers (`offered → requested`). */
-  offerTimeoutSeconds: z.number().int().positive().default(20),
+  offerTimeoutSeconds: z
+    .number()
+    .int()
+    .positive()
+    .max(PLATFORM_CONFIG_INT_MAX)
+    .default(20),
   /** Unclaimed-order alert threshold to Dina's board (S9-4). */
-  unclaimedAlertSeconds: z.number().int().positive().default(60),
+  unclaimedAlertSeconds: z
+    .number()
+    .int()
+    .positive()
+    .max(PLATFORM_CONFIG_INT_MAX)
+    .default(60),
   /**
    * The number the tracking page's "call dispatch" button dials (#63).
    * CONFIG, NOT CONSTANT — no zod default, seeded by the db workspace,
@@ -55,3 +78,25 @@ export const platformConfigSchema = z.object({
   updatedAt: z.coerce.date(),
 });
 export type PlatformConfig = z.infer<typeof platformConfigSchema>;
+
+const editable = platformConfigSchema.shape;
+
+/**
+ * `PUT /admin/platform-config` (#20): the whole set of settings an admin edits,
+ * every field required. The bounds are the row's own. `removeDefault()` is what
+ * keeps a missing field an error: with the row's defaults, a body that left out
+ * a guarantee would switch it off. Strict, so a body cannot name a city.
+ */
+export const platformConfigUpdateSchema = z
+  .object({
+    commissionPct: editable.commissionPct,
+    hourlyGuaranteeCents: editable.hourlyGuaranteeCents.removeDefault(),
+    weeklyGuaranteeCents: editable.weeklyGuaranteeCents.removeDefault(),
+    driverDebtLimitCents: editable.driverDebtLimitCents,
+    defaultDispatchMode: editable.defaultDispatchMode.removeDefault(),
+    offerTimeoutSeconds: editable.offerTimeoutSeconds.removeDefault(),
+    unclaimedAlertSeconds: editable.unclaimedAlertSeconds.removeDefault(),
+    dispatchPhone: editable.dispatchPhone,
+  })
+  .strict();
+export type PlatformConfigUpdate = z.infer<typeof platformConfigUpdateSchema>;

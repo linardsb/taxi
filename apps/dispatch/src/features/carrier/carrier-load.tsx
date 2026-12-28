@@ -2,7 +2,7 @@
 
 import { formatMessage, type MessageKey } from '@taxi/shared';
 import { useCallback, useEffect, useState, type RefObject } from 'react';
-import type { ZodType } from 'zod';
+import type { ZodType, ZodTypeDef } from 'zod';
 import { alertStyle } from '@/features/admin-drivers';
 import {
   AdminApiError,
@@ -17,8 +17,9 @@ type Result<T> =
   { nonce: number; value: T } | { nonce: number; error: MessageKey };
 
 /**
- * One GET for a carrier screen that loads once (#323): home, drivers,
- * vehicles, the Add vehicle form's drivers, and licences. State is written only in the promise callback
+ * One GET for a screen that loads once (#323): the carrier's home, drivers,
+ * vehicles, the Add vehicle form's drivers, and licences; and for the admin's
+ * settings screen (#20). State is written only in the promise callback
  * (`react-hooks/set-state-in-effect`), so `pending` is derived: no result
  * for the current attempt yet. `data` is there only when the current attempt
  * succeeded; `error` is the last failure, kept while its retry runs so
@@ -31,7 +32,7 @@ type Result<T> =
  */
 export function useCarrierLoad<T>(
   path: string,
-  schema: ZodType<T>,
+  schema: ZodType<T, ZodTypeDef, unknown>,
   failedKey: MessageKey,
   onSignOut: () => void,
   heading: RefObject<HTMLElement | null>,
