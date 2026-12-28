@@ -140,7 +140,7 @@ app booking ──┐                      dispatcher phone booking
 
 ### K8 Rider trip card and receipt (MK 541 p. 8)
 
-One read model serves the rider status screen and the public tracking page: carrier name + register number, driver name + register number, plate, €/km and €/min rates with "no extras", estimate, start and destination, wheelchair option, passenger/luggage rules text, complaints and out-of-court dispute text (LV/RU/EN static), and after completion a receipt (start/end time from `ride_events`, payment confirmation). Wheelchair (R5.8) is folded in: vehicle flag + ride option + candidate-filter condition + booking toggle.
+One read model serves the rider status screen and the public tracking page: carrier name + register number, driver name + register number, plate, €/km and €/min rates with "no extras", estimate, start and destination, wheelchair option, passenger/luggage rules text, complaints and out-of-court dispute text (LV/RU/EN static), and after completion a receipt (start/end time from `ride_events`, payment confirmation). Wheelchair (R5.8) is folded in: vehicle flag + ride option + candidate-filter condition + booking toggle. **Built (#326 piece 2): the read and the rider card.**
 
 ### K9 VID reporting seam and outbox (one-way door)
 

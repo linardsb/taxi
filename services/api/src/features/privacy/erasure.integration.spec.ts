@@ -35,6 +35,7 @@ import {
 import { APP_ENV, type Env } from '../../common/config/env.schema';
 import { AuthTokenService } from '../auth';
 import { DispatchService } from '../dispatch';
+import { TripCardService } from '../trip-card';
 import { eraseRider } from './erase-rider';
 import { reapplyErasures } from './reapply-erasures';
 
@@ -580,7 +581,7 @@ describe('rider erasure (#320, integration)', () => {
 
   // ---- T7 ----
 
-  it('T7 answers 410 ride_erased to the driver read and the public tracking page of an erased ride (expected)', async () => {
+  it('T7 answers 410 ride_erased to the driver read, the public tracking page and the trip card of an erased ride (expected)', async () => {
     const admin = await actor('admin');
     const r = await rider();
     const { ride, driver } = await settledRide(r.auth);
@@ -606,6 +607,11 @@ describe('rider erasure (#320, integration)', () => {
     expect(driverRead.body).toMatchObject({ message: 'ride_erased' });
     const track = await http.get(`/track/${token}`).expect(410);
     expect(track.body).toMatchObject({ message: 'ride_erased' });
+    // The trip card (#326) has no caller that reaches it for an erased rider,
+    // whose token is refused, so its service is asked directly.
+    await expect(
+      ctx.app.get(TripCardService).forRider(r.id, ride.id),
+    ).rejects.toMatchObject({ status: 410, message: 'ride_erased' });
   });
 
   // ---- T8 ----

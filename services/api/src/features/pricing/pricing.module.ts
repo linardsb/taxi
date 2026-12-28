@@ -18,6 +18,6 @@ import { UpfrontFixedPricingStrategy } from './upfront-fixed.strategy';
     TariffRepository,
     { provide: PRICING_STRATEGY, useClass: UpfrontFixedPricingStrategy },
   ],
-  exports: [PricingService],
+  exports: [PricingService, TariffRepository],
 })
 export class PricingModule {}

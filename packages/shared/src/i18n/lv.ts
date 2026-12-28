@@ -1,6 +1,7 @@
 import { lvAdmin } from './lv-admin';
 import { lvReasons } from './lv-reasons';
 import { lvRider } from './lv-rider';
+import { lvTripCard } from './lv-trip-card';
 import { lvTrips } from './lv-trips';
 
 /**
@@ -427,6 +428,7 @@ export const lv = {
   ...lvAdmin,
   ...lvReasons,
   ...lvTrips,
+  ...lvTripCard,
 } as const;
 
 /**

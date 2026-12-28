@@ -14,8 +14,11 @@ import { Banner, Button, Screen, useScreenFocus } from '@/components';
 import { ApiError, useSession } from '@/features/auth';
 import { errorMessageKey, useT } from '@/features/i18n';
 import { CancelSheet } from './cancel-sheet';
+import { RulesSheet } from './rules-sheet';
+import { spaced, TripCardView } from './trip-card';
 import { useAnnounceRequest } from './use-announce-request';
 import { useRideStatus } from './use-ride-status';
+import { useTripCard } from './use-trip-card';
 
 /**
  * Status → catalog copy. `requested` is "finding a car"; `arrived` is "the car
@@ -64,17 +67,9 @@ function isOver(status: RideStatus): boolean {
 }
 
 /**
- * `4821` → `4 8 2 1`, so a screen reader says four digits rather than «četri
- * tūkstoši astoņi simti…» — and a rider reads it out the same way (#258).
- */
-function spaced(pin: string): string {
-  return pin.split('').join(' ');
-}
-
-/**
  * The screen's header, in its own component so that focus returns to it when
- * the cancel sheet closes: `useScreenFocus` runs once per mount, and the
- * sheet's closing remounts this (#326).
+ * the cancel or the rules sheet closes: `useScreenFocus` runs once per mount,
+ * and a sheet's closing remounts this (#326).
  */
 function StatusTitle() {
   const t = useT();
@@ -107,10 +102,10 @@ function StatusTitle() {
  * «Auto ir klāt» (T24, `observed` on Android). The status line speaks from the
  * first real status; the reconnecting line once the link has been tried.
  *
- * THE CANCEL SHEET OPENS INSIDE THIS SCREEN, below the two live lines (#326).
- * They stay mounted while it opens and closes, so `Banner` speaks each change
- * and repeats nothing. A second `return` for the sheet, or a changing `key`,
- * would remount them and speak the same line again.
+ * THE CANCEL AND RULES SHEETS OPEN INSIDE THIS SCREEN, below the two live
+ * lines (#326). Those stay mounted while a sheet opens and closes, so `Banner`
+ * speaks each change and repeats nothing. A second `return` for a sheet, or a
+ * changing `key`, would remount them and speak the same line again.
  */
 export function StatusScreen() {
   const t = useT();
@@ -127,12 +122,23 @@ export function StatusScreen() {
     linkAttempted,
     pickupPin,
     announceArrival,
+    revision,
+    unassignedAt,
+    driverId,
+    driverReadAt,
   } = useRideStatus(rideId);
+  const { card, failed } = useTripCard(rideId, {
+    revision,
+    unassignedAt,
+    driverId,
+    driverReadAt,
+  });
   const announce = useAnnounceRequest(rideId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
   // [Cancel ride] opens the reason sheet; only its [Confirm] sends (#326).
-  const [choosing, setChoosing] = useState(false);
+  // [Rules and complaints] opens the texts.
+  const [sheet, setSheet] = useState<'cancel' | 'rules' | null>(null);
 
   const key = statusKey(
     status,
@@ -156,8 +162,10 @@ export function StatusScreen() {
   // is a button whose only possible outcome is a 409.
   const over =
     status !== null && (status.startsWith('cancelled') || isOver(status));
-  // A ride that ends while the sheet is open closes it: [Book again] shows.
-  const sheetOpen = choosing && !over;
+  // A ride that ends while the cancel sheet is open closes it: [Book again]
+  // shows. The rules sheet stays: a rider may complain about an ended ride.
+  const cancelOpen = sheet === 'cancel' && !over;
+  const sheetOpen = cancelOpen || sheet === 'rules';
   // Shown from booking until the driver starts the ride — the one moment it is
   // for. No announcement of its own: the arrival line above already speaks it.
   const pinText =
@@ -225,15 +233,20 @@ export function StatusScreen() {
           announce={linkAttempted}
         />
       ) : null}
-      {sheetOpen ? (
+      {cancelOpen ? (
         <CancelSheet
           busy={busy}
           errorKey={error}
           onSubmit={(reason) => void cancel(reason)}
           onClose={() => {
-            setChoosing(false);
+            setSheet(null);
             setError(null);
           }}
+        />
+      ) : sheet === 'rules' ? (
+        <RulesSheet
+          email={card?.complaintsEmail ?? null}
+          onClose={() => setSheet(null)}
         />
       ) : (
         <>
@@ -262,6 +275,17 @@ export function StatusScreen() {
               testID="request-announce"
             />
           ) : null}
+          {/* A cancelled ride is nobody's trip any more. A completed one keeps
+              its card, and the rules stay reachable after both. */}
+          {status?.startsWith('cancelled') ? null : (
+            <TripCardView card={card} failed={failed} />
+          )}
+          <Button
+            label={t('rider.rules.title')}
+            onPress={() => setSheet('rules')}
+            variant="secondary"
+            testID="open-rules"
+          />
           {over ? (
             <Button
               label={t('rider.status.book_again')}
@@ -270,7 +294,7 @@ export function StatusScreen() {
           ) : (
             <Button
               label={t('rider.status.cancel')}
-              onPress={() => setChoosing(true)}
+              onPress={() => setSheet('cancel')}
               variant="danger"
               disabled={rideId === null}
             />

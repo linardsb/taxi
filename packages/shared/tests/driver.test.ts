@@ -21,6 +21,7 @@ const config15 = platformConfigSchema.parse({
   commissionPct: 15,
   driverDebtLimitCents: 5000,
   dispatchPhone: '+37160000000',
+  complaintsEmail: 'sudzibas@example.invalid',
   updatedAt: '2026-08-03T09:00:00.000Z',
 });
 

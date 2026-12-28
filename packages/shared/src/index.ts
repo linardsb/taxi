@@ -32,6 +32,7 @@ export * from './schemas/announce-push';
 export * from './schemas/rider-push';
 export * from './schemas/push-token';
 export * from './schemas/tariff';
+export * from './schemas/trip-card';
 export * from './schemas/tracking';
 export * from './schemas/api-error';
 export * from './format-message';

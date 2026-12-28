@@ -36,6 +36,7 @@ const row = {
   id: 'a0000000-0000-4000-8000-00000000000a',
   cityId: 'b0000000-0000-4000-8000-00000000000b',
   ...settings,
+  complaintsEmail: 'sudzibas@example.invalid',
   updatedAt: '2026-12-01T10:00:00.000Z',
 };
 

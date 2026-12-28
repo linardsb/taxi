@@ -9,6 +9,7 @@ const base = {
   cityId: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d',
   driverDebtLimitCents: 5000,
   dispatchPhone: '+37160000000',
+  complaintsEmail: 'sudzibas@example.invalid',
   updatedAt: '2026-08-03T09:00:00.000Z',
 };
 
@@ -85,6 +86,23 @@ describe('platformConfigSchema', () => {
       ).toBe(true);
     }
   });
+
+  it.each([
+    ['missing', undefined],
+    ['not an email address', 'sudzibas'],
+  ])(
+    'refuses a complaintsEmail that is %s — config, not constant (failure)',
+    (_label, complaintsEmail) => {
+      const result = platformConfigSchema.safeParse({
+        ...base,
+        commissionPct: 15,
+        complaintsEmail,
+      });
+      expect(result.error?.issues.map((issue) => issue.path)).toEqual([
+        ['complaintsEmail'],
+      ]);
+    },
+  );
 });
 
 describe('platformConfigUpdateSchema (#20)', () => {

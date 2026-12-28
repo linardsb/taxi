@@ -238,4 +238,23 @@ The rider asks, per booking, for the driver to get out at the kerb and call
   - «Pasūtīt jaunu braucienu» returns to the booking screen.
 - **Failure leg:** with airplane mode on, open the list: «Nav savienojuma ar
   serveri.» is spoken, and «Mēģināt vēlreiz» speaks it again.
+
+### 16 — Trip card and rules sheet (#326)
+
+Who drives, for which carrier, in which car and at what rates, and the rules and
+complaints texts. Proven only by RNTL (`trip-card.test.tsx`,
+`status-screen.test.tsx`); no screen reader has heard either.
+
+- **Gesture:** book, and on `/book/status` swipe through the card before a
+  driver accepts and again after; then open «Noteikumi un sūdzības», swipe
+  through it, and go back once with the button and once with the system back.
+- **Pass (TalkBack and VoiceOver):**
+  - before a driver, the card's first stop says «Šofera un auto dati vēl nav
+    pieejami» and the price;
+  - after, it says the driver, the plate letter by letter and the price; then
+    each of the nine fields is one stop, both register numbers digit by digit;
+  - when the driver accepts, «Auto ir atrasts» is spoken once and the card adds
+    nothing to it;
+  - the sheet opens on its title, its three sections are reachable as headings,
+    and both ways back land on the screen's title without repeating the status.
 - **Record the answer here.**
