@@ -184,7 +184,7 @@ Provenance key: **statute** = a figure printed in the law (article cited) · **r
 | SMS gateway: BulkGate (CZ) or BudgetSMS (NL) or Twilio (US); one is bound via `SMS_PROVIDER` | processor | EU for the first two; US for Twilio | Twilio needs DPF or SCCs | `services/api/src/features/auth/auth.module.ts:79` |
 | Expo push service (650 Industries, US) → FCM (Google) / APNs (Apple) | processor (Expo says tokens are not stored, S22); Google and Apple are onward recipients | US | DPF per Expo's statement; verify on the DPF list | `PUSH_PROVIDER=expo` |
 | Google Places (address autocomplete / geocoding) | processor or independent controller per Google Maps Platform terms (Q8) | US | DPF or SCCs | `services/api/src/features/geo/google-places.provider.ts` |
-| OpenStreetMap tile servers (dispatch console and public tracking page load `tile.openstreetmap.org`) | recipient of viewer IP plus tile coordinates near the ride, under no contract | OSMF, location not verified | **open** (Q11) | `apps/dispatch/src/features/tracking/tracking-map.tsx:142` |
+| OpenStreetMap tile servers (dispatch console and public tracking page load `tile.openstreetmap.org`) | recipient of viewer IP plus tile coordinates near the ride, under no contract | OSMF, location not verified | **open** (Q11) | `apps/dispatch/src/features/tracking/tracking-map.tsx:145` |
 | OSRM | none: self-hosted on the compose network | — | — | `compose.prod.yml` |
 | VID, ATD, the carrier | **recipients**, not processors | LV | 6(1)(c) | S2, S3 |
 

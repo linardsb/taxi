@@ -132,20 +132,44 @@ export function TrackingLive({
       const L = (await import('leaflet')).default;
       if (cancelled || !mapNode.current) return;
       if (!map.current) {
-        map.current = L.map(mapNode.current, { zoomControl: false }).setView(
-          [position.lat, position.lng],
-          15,
-        );
-        // No focusable <a> inside an aria-hidden container — leaflet's default
+        // `keyboard: false` here and on the pin: Tab must not stop inside an
+        // aria-hidden container, where there is nothing to read.
+        map.current = L.map(mapNode.current, {
+          zoomControl: false,
+          keyboard: false,
+        }).setView([position.lat, position.lng], 15);
+        // No focusable <a> in there either — leaflet's default
         // prefix links to leafletjs.com and would be reachable by Tab while
         // absent from the accessibility tree. The © credit below is unaffected.
         map.current.attributionControl.setPrefix(false);
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
           attribution: '© OpenStreetMap',
         }).addTo(map.current);
-        marker.current = L.marker([position.lat, position.lng]).addTo(
-          map.current,
-        );
+        marker.current = L.marker([position.lat, position.lng], {
+          keyboard: false,
+          // Leaflet's own pin and sizes, with the addresses the build gave the
+          // images: leaflet by itself asks for the plain file names, and the
+          // build puts a hash in them. Not `import pin from '….png'`: for an
+          // image in node_modules Turbopack returns a string, while the type
+          // says an object with `src`.
+          icon: L.icon({
+            iconUrl: new URL(
+              'leaflet/dist/images/marker-icon.png',
+              import.meta.url,
+            ).href,
+            iconRetinaUrl: new URL(
+              'leaflet/dist/images/marker-icon-2x.png',
+              import.meta.url,
+            ).href,
+            shadowUrl: new URL(
+              'leaflet/dist/images/marker-shadow.png',
+              import.meta.url,
+            ).href,
+            iconSize: [25, 41],
+            iconAnchor: [12, 41],
+            shadowSize: [41, 41],
+          }),
+        }).addTo(map.current);
       } else {
         marker.current?.setLatLng([position.lat, position.lng]);
         map.current.setView([position.lat, position.lng]);

@@ -19,6 +19,7 @@ vi.mock('leaflet', () => ({
     map: () => mapStub,
     tileLayer: () => ({ addTo: vi.fn() }),
     marker: () => markerStub,
+    icon: vi.fn(),
   },
 }));
 
