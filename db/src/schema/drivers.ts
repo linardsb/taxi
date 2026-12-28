@@ -79,10 +79,11 @@ export const drivers = pgTable(
      */
     pushToken: text('push_token'),
     /**
-     * When to send the "you've gone offline" nudge. Stamped ONLY by the two
-     * server-initiated offline paths (disconnect cleanup, dark sweep), cleared
-     * by going online and by the send itself. A row, not a timer: restart-safe,
-     * and a phone that reconnects inside the delay is never nudged (#14).
+     * When to send the "you've gone offline" nudge. Stamped ONLY by two of the
+     * three server-initiated offline paths (disconnect cleanup, dark sweep; not
+     * the ineligible sweep, #364), cleared by going online and by the send
+     * itself. A row, not a timer: restart-safe, and a phone that reconnects
+     * inside the delay is never nudged (#14).
      */
     offlineNudgeDueAt: timestamp('offline_nudge_due_at', {
       withTimezone: true,

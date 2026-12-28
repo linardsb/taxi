@@ -411,7 +411,8 @@ export class DriversRepository {
    * cascade ends up calling this per offer, move the aggregation into SQL.
    *
    * Re-read from Postgres each round because a licence expiring at midnight
-   * changes neither `status` nor Redis (#319). Only licensed cars count towards
+   * changes neither `status` nor Redis (#319) until the presence sweep, which
+   * judges by this same read (#364). Only licensed cars count towards
    * categories, seats and child seat.
    */
   async findMatchAttributes(

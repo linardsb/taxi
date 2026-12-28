@@ -26,13 +26,14 @@ export class DriverPresenceRepository {
   constructor(@Inject(DRIZZLE) private readonly db: Db) {}
 
   /**
-   * `online → offline` with the nudge stamped, only while still online.
+   * `online → offline`, only while still online, with the nudge stamped;
+   * `nudgeDueAt: null` means no nudge and clears a stale stamp (#364).
    * `false` = was not online, nothing happened — a claim to `on_ride` that
    * landed first wins, and #11's status is never overwritten.
    */
   async markOfflineByServer(
     userId: string,
-    nudgeDueAt: Date,
+    nudgeDueAt: Date | null,
   ): Promise<boolean> {
     const [row] = await this.db
       .update(drivers)

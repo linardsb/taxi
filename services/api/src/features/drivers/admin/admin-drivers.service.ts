@@ -99,8 +99,8 @@ export class AdminDriversService {
    * leaves a Redis member whose row says offline and not approved, which
    * `candidate-filter` rejects on both counts — still undispatchable.
    *
-   * Not `markOfflineByServer`: that stamps the "you've gone offline, come
-   * back" nudge, the wrong push for a suspended or rejected driver.
+   * Not `markOfflineByServer`: that clears Redis before Postgres, the wrong
+   * order here for the reason above.
    *
    * A move `ALLOWED_DECISIONS` does not list, a repeat included, is a 409 and
    * records nothing. Every branch below reads the move's RESULT, not the

@@ -8,6 +8,10 @@ import {
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
 import { DriversService } from '../drivers.service';
 import { PRESENCE_SWEEP_INTERVAL_MS } from '../location/driver-location.policy';
+import {
+  DRIVER_LOCATION_STORE,
+  type DriverLocationStore,
+} from '../location/driver-location.store';
 
 /**
  * Dark detection + the offline nudge (#14), mirroring `DispatchSweeper`: a
@@ -15,8 +19,9 @@ import { PRESENCE_SWEEP_INTERVAL_MS } from '../location/driver-location.policy';
  * rather than a timer, so a restart strands nothing and `tick(nowMs)` is
  * awaitable from a spec with no sleeping and no fake clock.
  *
- * Two passes, in this order: mark dark first, so a driver who went dark just
- * over 30 s ago is nudged on the same tick the delay allows.
+ * Three passes, in this order: mark dark first, so a driver who went dark just
+ * over 30 s ago is nudged on the same tick the delay allows; then take offline
+ * whoever stopped passing the licence gate (#364); then send the due nudges.
  */
 @Injectable()
 export class DriverPresenceSweeper implements OnModuleInit, OnModuleDestroy {
@@ -26,6 +31,8 @@ export class DriverPresenceSweeper implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     private readonly drivers: DriversService,
+    @Inject(DRIVER_LOCATION_STORE)
+    private readonly locations: DriverLocationStore,
     @Inject(APP_ENV) private readonly env: Env,
   ) {}
 
@@ -62,11 +69,32 @@ export class DriverPresenceSweeper implements OnModuleInit, OnModuleDestroy {
       await this.runPass('mark_dark', () =>
         this.drivers.markDarkDrivers(nowMs),
       );
+      await this.runPass('mark_ineligible', () =>
+        this.markIneligibleDrivers(nowMs),
+      );
       await this.runPass('send_nudges', () =>
         this.drivers.sendDueNudges(new Date(nowMs)),
       );
     } finally {
       this.running = false;
+    }
+  }
+
+  /**
+   * Every member of the online set who no longer passes `driver-eligibility.ts`
+   * goes offline (#364), judged by the read that already denies them offers. A
+   * sweep, not a step in each write: an expiry has no write to hook. The app's
+   * next fix is then refused, and its re-assert gets the 409 it shows as the
+   * reason. `on_ride` members fall out inside `markOfflineByServer`.
+   */
+  private async markIneligibleDrivers(nowMs: number): Promise<void> {
+    const online = await this.locations.listOnline(this.env.DEFAULT_CITY_ID);
+    const attributes = await this.drivers.findMatchAttributes(
+      online.map((driver) => driver.driverId),
+    );
+    for (const { driverId, eligibility } of attributes) {
+      if (eligibility.length === 0) continue;
+      await this.drivers.markOfflineByServer(driverId, 'ineligible', nowMs);
     }
   }
 

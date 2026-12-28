@@ -2,25 +2,38 @@ import { Logger } from '@nestjs/common';
 import type { Env } from '../../../common/config/env.schema';
 import type { DriversService } from '../drivers.service';
 import { PRESENCE_SWEEP_INTERVAL_MS } from '../location/driver-location.policy';
+import type { DriverLocationStore } from '../location/driver-location.store';
 import { DriverPresenceSweeper } from './driver-presence.sweeper';
 
 const env = (NODE_ENV: Env['NODE_ENV']) => ({ NODE_ENV }) as Env;
 
 function build(
-  over: Partial<{ markDarkDrivers: jest.Mock; sendDueNudges: jest.Mock }> = {},
+  over: Partial<{
+    markDarkDrivers: jest.Mock;
+    sendDueNudges: jest.Mock;
+    findMatchAttributes: jest.Mock;
+  }> = {},
   nodeEnv: Env['NODE_ENV'] = 'test',
 ) {
   const markDarkDrivers =
     over.markDarkDrivers ?? jest.fn(() => Promise.resolve(0));
   const sendDueNudges = over.sendDueNudges ?? jest.fn(() => Promise.resolve());
+  const markOfflineByServer = jest.fn(() => Promise.resolve(true));
   const drivers = {
     markDarkDrivers,
     sendDueNudges,
+    findMatchAttributes:
+      over.findMatchAttributes ?? jest.fn(() => Promise.resolve([])),
+    markOfflineByServer,
   } as unknown as DriversService;
+  const locations = {
+    listOnline: jest.fn(() => Promise.resolve([])),
+  } as unknown as DriverLocationStore;
   return {
-    sweeper: new DriverPresenceSweeper(drivers, env(nodeEnv)),
+    sweeper: new DriverPresenceSweeper(drivers, locations, env(nodeEnv)),
     markDarkDrivers,
     sendDueNudges,
+    markOfflineByServer,
   };
 }
 
@@ -59,6 +72,31 @@ describe('DriverPresenceSweeper (#14)', () => {
       }),
     );
     error.mockRestore();
+  });
+
+  it('licence gate T7 (#364): a failing eligibility read takes nobody offline, still runs the nudge pass and logs sweep_pass_failed (failure)', async () => {
+    const error = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+    const { sweeper, sendDueNudges, markOfflineByServer } = build({
+      findMatchAttributes: jest.fn(() =>
+        Promise.reject(new Error('pg blinked')),
+      ),
+    });
+
+    try {
+      await expect(sweeper.tick(T)).resolves.toBeUndefined();
+
+      expect(markOfflineByServer).not.toHaveBeenCalled();
+      expect(sendDueNudges).toHaveBeenCalledTimes(1);
+      expect(error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'driver.presence.sweep_pass_failed',
+          pass: 'mark_ineligible',
+          reason: 'pg blinked',
+        }),
+      );
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it('an in-flight tick makes the overlapping one a no-op (edge)', async () => {

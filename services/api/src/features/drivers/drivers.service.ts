@@ -37,7 +37,7 @@ import { DriverPresenceRepository } from './presence/driver-presence.repository'
 import { VehiclesRepository } from './vehicles.repository';
 
 /** Why the SERVER took a driver offline — never the driver's own toggle. */
-export type ServerOfflineReason = 'socket_disconnected' | 'dark';
+export type ServerOfflineReason = 'socket_disconnected' | 'dark' | 'ineligible';
 
 @Injectable()
 export class DriversService {
@@ -248,18 +248,17 @@ export class DriversService {
   }
 
   /**
-   * The SERVER taking a driver offline — the two paths that are not a toggle.
+   * The SERVER taking a driver offline — the three paths that are not a toggle.
    * `socket_disconnected` is the last socket going away (#38): before it, a
-   * force-quit left them `online` in Postgres and in all three
-   * `drivers:*:<city>` keys forever. `dark` is #14's: the socket is up but
-   * there has been no proof of life — an accepted fix or a `PUT status online`
-   * re-assert — for `PRESENCE_DARK_AFTER_SECONDS`: permission revoked,
-   * location services off, the task crashed.
+   * force-quit left them `online` in Postgres and Redis forever. `dark` is
+   * #14's: the socket is up but there has been no proof of life — an accepted
+   * fix or a `PUT status online` re-assert — for `PRESENCE_DARK_AFTER_SECONDS`.
+   * `ineligible` is #364's: they stopped passing `driver-eligibility.ts`.
    *
-   * Both stamp `offline_nudge_due_at = now + OFFLINE_NUDGE_DELAY_SECONDS`, and
-   * the sweeper sends ONE push when it comes due unless the driver is back
-   * online by then (`setOnlineIfEligible` nulls the column). State is a row,
-   * never a timer. A voluntary offline stamps nothing.
+   * The first two stamp `offline_nudge_due_at` (a row, never a timer), and the
+   * sweeper sends ONE push when it comes due unless the driver is back online
+   * by then. `ineligible` stamps nothing, since opening the app would not bring
+   * rides back; nor does a voluntary offline.
    *
    * Same Redis-then-Postgres order as `setPresence`'s offline branch, and for
    * the same reason — a failure between the two must leave the driver
@@ -292,7 +291,9 @@ export class DriversService {
     await this.locations.markOffline(cityId, userId);
     const marked = await this.presence.markOfflineByServer(
       userId,
-      new Date(nowMs + OFFLINE_NUDGE_DELAY_SECONDS * 1000),
+      reason === 'ineligible'
+        ? null
+        : new Date(nowMs + OFFLINE_NUDGE_DELAY_SECONDS * 1000),
     );
     if (!marked) {
       // The read said `online`; the conditional UPDATE found otherwise. A
