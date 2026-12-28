@@ -404,6 +404,7 @@ describe('admin drivers (#20, integration)', () => {
           .put(`/admin/vehicles/${UNKNOWN_ID}/approval`)
           .send({ decision: 'approve', reasonCode: 'approve_checks_passed' }),
       () => http.post(`/admin/vehicles/${UNKNOWN_ID}/retire`),
+      () => http.get('/admin/vehicles/pending'),
     ];
     for (const route of routes) {
       // The message, not the status: `insufficient_role` is only the guard's.

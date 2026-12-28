@@ -3,11 +3,13 @@
 import {
   adminDriverDetailSchema,
   adminDriverSummarySchema,
+  adminPendingVehicleSchema,
   adminVehicleSchema,
   carrierSchema,
   type AdminDriverDetail,
   type AdminDriverSummary,
   type AdminDriverUpdate,
+  type AdminPendingVehicle,
   type AdminVehicle,
   type AdminVehicleUpdate,
   type ApprovalDecisionBody,
@@ -63,6 +65,11 @@ export function setApproval(
     adminDriverDetailSchema,
     { method: 'PUT', body: JSON.stringify(body) },
   );
+}
+
+/** The cars waiting for an admin's decision (#391), longest wait first. */
+export function listPendingVehicles(): Promise<AdminPendingVehicle[]> {
+  return adminFetch('/admin/vehicles/pending', z.array(adminPendingVehicleSchema));
 }
 
 export function updateVehicle(

@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { drivers, rides, users, vehicles, type Db } from '@taxi/db';
+import { carriers, drivers, rides, users, vehicles, type Db } from '@taxi/db';
 import {
   ACTIVE_DRIVER_RIDE_STATUSES,
   driverApprovalMove,
@@ -10,19 +10,22 @@ import {
   type AdminDriverLicence,
   type AdminDriverSummary,
   type AdminDriverUpdate,
+  type AdminPendingVehicle,
   type AdminVehicleUpdate,
   type ApprovalDecisionBody,
+  type CarrierVehicleStatus,
   type DriverApprovalStatus,
   type DriverStatus,
   type LicenceEntry,
   type Vehicle,
 } from '@taxi/shared';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DRIZZLE } from '../../../common/db/db.module';
 import { violatesConstraint } from '../../../common/db/pg-error';
 import {
   insertApprovalDecision,
   listDecisions,
+  vehicleStanding,
   type ApprovalSubject,
 } from '../../approval-decisions';
 import { adminLicence } from '../../carriers';
@@ -297,6 +300,44 @@ export class AdminDriversRepository {
         approval: to,
       };
     });
+  }
+
+  /**
+   * Every car in service that waits for an admin's decision (#391), longest
+   * wait first; a car from before migration 0038 has no date and waited longer
+   * than any dated one. Who waits is `vehicleStanding`'s to say. The driver's
+   * own approval is not a filter: a pending driver cannot be approved without
+   * a car that counts, so their car is listed too. No limit: a cut list would
+   * hide the car it exists to show.
+   */
+  async pendingVehicles(): Promise<AdminPendingVehicle[]> {
+    const rows = await this.db
+      .select({
+        vehicleId: vehicles.id,
+        plate: vehicles.plate,
+        make: vehicles.make,
+        model: vehicles.model,
+        year: vehicles.year,
+        // The car's carrier, which can differ from its driver's.
+        carrierName: carriers.legalName,
+        driverId: vehicles.driverId,
+        driverName: users.displayName,
+        createdAt: vehicles.createdAt,
+      })
+      .from(vehicles)
+      .innerJoin(users, eq(users.id, vehicles.driverId))
+      .leftJoin(carriers, eq(carriers.id, vehicles.carrierId))
+      .where(
+        and(
+          isNull(vehicles.retiredAt),
+          eq(vehicleStanding(), 'pending' satisfies CarrierVehicleStatus),
+        ),
+      )
+      .orderBy(sql`${vehicles.createdAt} asc nulls first`, asc(vehicles.plate));
+    return rows.map((r) => ({
+      ...r,
+      driverName: readDisplayName(r.driverName),
+    }));
   }
 
   /** Owner of an ACTIVE car — a retired one reads as not found (#316). */

@@ -15,6 +15,7 @@ import { DecisionHistory } from './decision-history';
 import { alertStyle, fieldsetStyle, statusStyle } from './form-styles';
 import { ProfileForm } from './profile-form';
 import { useDriverDetail } from './use-drivers';
+import { vehicleApprovalHeadingId } from './vehicle-approval';
 import { VehicleEditor } from './vehicle-editor';
 
 const LANG: Language = 'lv';
@@ -29,7 +30,14 @@ const sectionHeading: React.CSSProperties = {
 export function DriverDetail({
   id,
   backHref,
-}: Readonly<{ id: string; /** The list, with the filter the admin came from. */ backHref: string }>) {
+  vehicleId = null,
+}: Readonly<{
+  id: string;
+  /** The list the admin came from. */
+  backHref: string;
+  /** The car the admin came to decide on: the page opens at its approval (#391). */
+  vehicleId?: string | null;
+}>) {
   const {
     detail,
     carriers,
@@ -58,6 +66,18 @@ export function DriverDetail({
     focusOnRender.current = null;
     target.focus();
   }, [detail, decision, saved]);
+
+  // Cleared by the first load that succeeds, so a later refresh never moves the
+  // admin. Centred: the licence card to check is above the heading and the
+  // decision buttons are below it. A car no longer here leaves the page at the top.
+  const openAt = useRef(vehicleId);
+  useEffect(() => {
+    if (openAt.current === null || detail === 'loading' || 'error' in detail) return;
+    const target = document.getElementById(vehicleApprovalHeadingId(openAt.current));
+    openAt.current = null;
+    target?.scrollIntoView({ block: 'center' });
+    target?.focus({ preventScroll: true });
+  }, [detail]);
 
   const back = (
     <Link

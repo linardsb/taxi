@@ -11,6 +11,7 @@ import {
   type AdminDriverDetail,
   type AdminDriverSummary,
   type AdminDriverUpdate,
+  type AdminPendingVehicle,
   type AdminVehicle,
   type AdminVehicleUpdate,
   type ApprovalDecisionBody,
@@ -49,6 +50,11 @@ export class AdminDriversService {
 
   list(approval?: DriverApprovalStatus): Promise<AdminDriverSummary[]> {
     return this.admin.list(approval);
+  }
+
+  /** The cars waiting for an admin's decision (#391). */
+  pendingVehicles(): Promise<AdminPendingVehicle[]> {
+    return this.admin.pendingVehicles();
   }
 
   async detail(userId: string): Promise<AdminDriverDetail> {

@@ -244,6 +244,18 @@ const carsOf = async (
       .expect(200)
   ).body as CarrierVehicle[];
 
+/** The raw `GET /admin/vehicles/pending` body: every spec's waiting cars, so assert on your own. */
+const waitingCars = async (
+  http: ReturnType<typeof request>,
+  auth: string,
+): Promise<{ vehicleId: string }[]> =>
+  (
+    await http
+      .get('/admin/vehicles/pending')
+      .set('authorization', auth)
+      .expect(200)
+  ).body as { vehicleId: string }[];
+
 /** Every `vehicles` row with `plate`, in any case, retired ones included. */
 const carRowsOf = (db: Db, plate: string) =>
   db
@@ -1459,6 +1471,109 @@ describe('carrier portal (#323, integration)', () => {
           ['no card, approved', 'no_card', 'none'],
           ['no card, rejected', 'rejected', 'none'],
           ['rejected, card expired', 'rejected', 'expired'],
+        ]);
+      });
+
+      it('T86d: lists to an admin only the cars in service that wait for a decision, each until it is decided (expected)', async () => {
+        const retired = await added();
+        await ctx.db
+          .update(vehicles)
+          .set({ retiredAt: new Date() })
+          .where(eq(vehicles.id, retired));
+        const waiting = await added();
+        const mine = [
+          ...cars,
+          { id: retired, name: 'retired' },
+          { id: waiting, name: 'waiting' },
+        ];
+        const listed = async () => {
+          const ids = (await waitingCars(http, adminAuth)).map(
+            (v) => v.vehicleId,
+          );
+          return mine.filter((c) => ids.includes(c.id)).map((c) => c.name);
+        };
+
+        expect(await listed()).toEqual([
+          'card by carrier, undecided',
+          'waiting',
+        ]);
+        await decide(waiting, APPROVE).expect(200);
+        expect(await listed()).toEqual(['card by carrier, undecided']);
+      });
+
+      it('T86e: a row names the car’s own carrier, not its driver’s, also for an approved driver (edge)', async () => {
+        const driver = await addDriver(http, auth, p(77));
+        // The status alone: `approveDriver` would also card the car as an admin.
+        await ctx.db
+          .update(drivers)
+          .set({ approvalStatus: 'approved' })
+          .where(eq(drivers.userId, driver.userId));
+        const plate = plateOf('W');
+        const { vehicleId } = await addCar(http, auth, {
+          ...carBody(driver.userId, plate),
+          make: 'Toyota',
+          model: 'Prius',
+          year: 2021,
+        });
+        const setCar = (set: Partial<typeof vehicles.$inferInsert>) =>
+          ctx.db.update(vehicles).set(set).where(eq(vehicles.id, vehicleId));
+        const rowOf = async () =>
+          (await waitingCars(http, adminAuth)).find(
+            (v) => v.vehicleId === vehicleId,
+          );
+
+        await setCar({
+          carrierId: b.id,
+          createdAt: new Date('2026-12-01T10:00:00Z'),
+        });
+        const row = {
+          vehicleId,
+          plate,
+          make: 'Toyota',
+          model: 'Prius',
+          year: 2021,
+          carrierName: 'SIA Pārvadātājs B',
+          driverId: driver.userId,
+          driverName: 'Jānis Bērziņš',
+          createdAt: '2026-12-01T10:00:00.000Z',
+        };
+        expect(await rowOf()).toEqual(row);
+
+        await setCar({ carrierId: null });
+        expect(await rowOf()).toEqual({ ...row, carrierName: null });
+      });
+
+      it('T86f: lists the undated cars first, by plate, then the longest wait (edge)', async () => {
+        const driver = await addDriver(http, auth, p(78));
+        const ids = new Map<string, string>();
+        // Neither the insert order nor the plate order is the one expected.
+        // Four undated: two would often be in plate order without the sort.
+        for (const [name, prefix, createdAt] of [
+          ['5 December', 'A', new Date('2026-12-05T10:00:00Z')],
+          ['undated Z', 'Z', null],
+          ['undated W', 'W', null],
+          ['1 December', 'B', new Date('2026-12-01T10:00:00Z')],
+          ['undated Y', 'Y', null],
+          ['undated V', 'V', null],
+        ] as const) {
+          const body = carBody(driver.userId, plateOf(prefix));
+          const { vehicleId } = await addCar(http, auth, body);
+          await ctx.db
+            .update(vehicles)
+            .set({ createdAt })
+            .where(eq(vehicles.id, vehicleId));
+          ids.set(vehicleId, name);
+        }
+
+        const list = await waitingCars(http, adminAuth);
+
+        expect(list.flatMap((v) => ids.get(v.vehicleId) ?? [])).toEqual([
+          'undated V',
+          'undated W',
+          'undated Y',
+          'undated Z',
+          '1 December',
+          '5 December',
         ]);
       });
     });
