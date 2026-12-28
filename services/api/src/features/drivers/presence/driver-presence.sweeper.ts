@@ -90,7 +90,8 @@ export class DriverPresenceSweeper implements OnModuleInit, OnModuleDestroy {
    *
    * A push carries the same text, for a driver who is not looking at the app.
    * Fire-and-forget, as the offer push: taking the next driver offline must not
-   * wait on Expo, and `sendPush` logs every outcome.
+   * wait on Expo, and `sendPush` logs every outcome. Unlike the nudge it has no
+   * row behind it, so a restart in between loses it; the banner still shows.
    */
   private async markIneligibleDrivers(nowMs: number): Promise<void> {
     const online = await this.locations.listOnline(this.env.DEFAULT_CITY_ID);

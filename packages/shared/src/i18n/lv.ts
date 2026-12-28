@@ -254,7 +254,8 @@ export const lv = {
   'console.booking_error_too_many_requests':
     'Pārāk daudz pasūtījumu pēc kārtas — mēģiniet pēc {retry} s',
   // Driver app (#14). `push.*` are the server-sent nudge; everything under
-  // `driver.*` is rendered by apps/driver. Error keys are the api's snake
+  // `driver.*` is rendered by apps/driver, and the api also pushes
+  // `driver.error.licence_invalid` (#364). Error keys are the api's snake
   // codes verbatim, so a screen renders `driver.error.<code>` and falls back
   // to `driver.error.generic` for one it has never met.
   'push.offline_nudge_title': 'Sakta Cab',
