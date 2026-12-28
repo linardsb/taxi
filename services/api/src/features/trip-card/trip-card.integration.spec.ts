@@ -130,6 +130,7 @@ describe('GET /rides/:rideId/trip-card (#326, integration)', () => {
         carrierName,
         carrierRegisterNumber: record!.carrierRegisterNumber,
         driverName: displayName,
+        driverPhotoUrl: null,
         driverRegisterNumber: record!.registerNumber!,
         plate,
       },

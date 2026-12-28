@@ -6,6 +6,7 @@ import { GeoModule } from '../geo';
 import { PlatformConfigModule } from '../platform-config';
 import { PushModule } from '../push';
 import { RealtimeModule } from '../realtime';
+import { TripCardModule } from '../trip-card';
 import { NotificationsRepository } from './notifications.repository';
 import { RideNotificationsService } from './ride-notifications.service';
 import { TrackingController } from './tracking/tracking.controller';
@@ -38,6 +39,9 @@ import { TrackingService } from './tracking/tracking.service';
  * same provider-only slice the drivers nudge uses, imported rather than
  * re-bound so one `PUSH_PROVIDER=expo` switch covers both senders.
  *
+ * `TripCardModule` supplies the tracking view's driver, car, carrier, price and
+ * rates (#326, K8). It must never import this module or `rides`: a cycle.
+ *
  * No `imports` entry for `KV_STORE` (the view throttle): `KvModule` is
  * `@Global()`.
  */
@@ -48,6 +52,7 @@ import { TrackingService } from './tracking/tracking.service';
     PlatformConfigModule,
     PushModule,
     RealtimeModule,
+    TripCardModule,
   ],
   controllers: [TrackingController],
   providers: [

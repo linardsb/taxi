@@ -14,7 +14,8 @@ export default function TrackingLayout({
       <style>{themeCssVars()}</style>
       {/* Visible focus on every interactive element — a hard launch rule. */}
       <style>{`
-        .tracking a:focus-visible, .tracking button:focus-visible {
+        .tracking a:focus-visible, .tracking button:focus-visible,
+        .tracking summary:focus-visible {
           outline: 3px solid var(--color-accent);
           outline-offset: 2px;
         }

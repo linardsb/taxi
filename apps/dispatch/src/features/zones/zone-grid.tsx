@@ -7,6 +7,7 @@ import {
   type Language,
   type MessageKey,
 } from '@taxi/shared';
+import { visuallyHidden } from '@/visually-hidden';
 
 const LANG: Language = 'lv';
 
@@ -30,23 +31,6 @@ const cell: React.CSSProperties = {
   borderBottom: '1px solid var(--color-border)',
   verticalAlign: 'top',
   textAlign: 'left',
-};
-
-/**
- * Off-screen but IN the accessibility tree — the clip-rect idiom, not
- * `display: none` (which removes it from the tree) and not `visibility:
- * hidden` (same).
- */
-const visuallyHidden: React.CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  padding: 0,
-  margin: -1,
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  whiteSpace: 'nowrap',
-  border: 0,
 };
 
 /**

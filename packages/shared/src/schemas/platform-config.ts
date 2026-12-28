@@ -70,7 +70,8 @@ export const platformConfigSchema = z.object({
    */
   dispatchPhone: phoneSchema,
   /**
-   * Where riders send complaints (#326), shown in the rider app's rules sheet.
+   * Where riders send complaints (#326), shown in the rider app's rules sheet
+   * and on the public tracking page.
    * CONFIG, NOT CONSTANT — no zod default; the seed holds a placeholder until
    * the pilot has a real address.
    */

@@ -36,6 +36,7 @@ export * from './schemas/trip-card';
 export * from './schemas/tracking';
 export * from './schemas/api-error';
 export * from './format-message';
+export * from './spaced';
 export * from './i18n';
 export * from './theme';
 export * from './theme-css';

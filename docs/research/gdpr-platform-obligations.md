@@ -110,7 +110,7 @@ Type: **E** = engineering (code, config, infrastructure) · **L** = legal docume
 | P28 | Children: info-society consent age is 13 in Latvia | S4 FPDAL 33 | rider sign-up | L (Q10; rides are a contract, so consent may not be the basis) |
 | P29 | Access requests: recipients disclosed for the **last two years** | S4 FPDAL 27(3) | DSAR output | E |
 | P30 | Where an audit log is legally required, keep it **no longer than 1 year** unless law or the nature of processing says otherwise; no duty to keep logs just to answer a DSAR | S4 FPDAL 37(2), (4) | staff access logs | E (R8) |
-| P31 | Public tracking link (`t/[token]`): unguessable token, dead after the ride, shows only what MK 541 p.8 requires the rider to see (driver name, plate) and the live position; no rider name or phone on the page; `noindex` | S1 Art. 5(1)(c), 25(2) ("not made accessible … to an indefinite number of natural persons"); S3 MK 541 p.8 | tracking page, SMS link | E |
+| P31 | Public tracking link (`t/[token]`): unguessable token, dead after the ride, shows only what MK 541 p.8 requires the rider to see and the live position. Every ride: driver's first name, photo and register number, plate, carrier, rates, complaints address. Only a ride booked by phone, whose rider has no app: also the driver's surname, both addresses and the price (Linards, 28 Dec 2026, #326). No rider name or phone on the page; `noindex` | S1 Art. 5(1)(c), 25(2) ("not made accessible … to an indefinite number of natural persons"); S3 MK 541 p.8 | tracking page, SMS link | E |
 
 ### 3.1 Staff access and audit (question 5)
 
@@ -184,7 +184,7 @@ Provenance key: **statute** = a figure printed in the law (article cited) · **r
 | SMS gateway: BulkGate (CZ) or BudgetSMS (NL) or Twilio (US); one is bound via `SMS_PROVIDER` | processor | EU for the first two; US for Twilio | Twilio needs DPF or SCCs | `services/api/src/features/auth/auth.module.ts:79` |
 | Expo push service (650 Industries, US) → FCM (Google) / APNs (Apple) | processor (Expo says tokens are not stored, S22); Google and Apple are onward recipients | US | DPF per Expo's statement; verify on the DPF list | `PUSH_PROVIDER=expo` |
 | Google Places (address autocomplete / geocoding) | processor or independent controller per Google Maps Platform terms (Q8) | US | DPF or SCCs | `services/api/src/features/geo/google-places.provider.ts` |
-| OpenStreetMap tile servers (dispatch console and public tracking page load `tile.openstreetmap.org`) | recipient of viewer IP plus tile coordinates near the ride, under no contract | OSMF, location not verified | **open** (Q11) | `apps/dispatch/src/features/tracking/tracking-map.tsx:142` |
+| OpenStreetMap tile servers (dispatch console and public tracking page load `tile.openstreetmap.org`) | recipient of viewer IP plus tile coordinates near the ride, under no contract | OSMF, location not verified | **open** (Q11) | `apps/dispatch/src/features/tracking/tracking-map.tsx:145` |
 | OSRM | none: self-hosted on the compose network | — | — | `compose.prod.yml` |
 | VID, ATD, the carrier | **recipients**, not processors | LV | 6(1)(c) | S2, S3 |
 

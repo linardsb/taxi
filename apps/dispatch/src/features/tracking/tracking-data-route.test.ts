@@ -5,9 +5,6 @@ import { GET } from '@/app/t/[token]/data/route';
 const TOKEN = 'Ab3_-6qhTGplK0vw';
 const baseView = {
   state: 'arriving',
-  driverName: 'Jānis',
-  driverPhotoUrl: null,
-  vehiclePlate: 'AB-1234',
   position: { lat: 56.95, lng: 24.1, at: '2026-08-11T09:00:00.000Z' },
   etaMinutes: 4,
   dispatchPhone: '+37160000000',

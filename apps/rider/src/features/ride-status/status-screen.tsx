@@ -2,6 +2,7 @@ import {
   colors,
   fontSize,
   REASON_LABEL_KEYS,
+  spaced,
   type CancelReasonCode,
   type MessageKey,
   type RideCancel,
@@ -15,7 +16,7 @@ import { ApiError, useSession } from '@/features/auth';
 import { errorMessageKey, useT } from '@/features/i18n';
 import { CancelSheet } from './cancel-sheet';
 import { RulesSheet } from './rules-sheet';
-import { spaced, TripCardView } from './trip-card';
+import { TripCardView } from './trip-card';
 import { useAnnounceRequest } from './use-announce-request';
 import { useRideStatus } from './use-ride-status';
 import { useTripCard } from './use-trip-card';

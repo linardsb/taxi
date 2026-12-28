@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { tripCardSchema } from './trip-card';
 import { phoneSchema } from './user';
 
 /**
@@ -57,18 +58,36 @@ export const TRACKING_PAGE_STATES = [
 ] as const;
 export type TrackingPageState = (typeof TRACKING_PAGE_STATES)[number];
 
+const card = tripCardSchema.shape;
+
 /**
  * WIRE schema (realtime-events.ts rule): timestamps are ISO strings, not
- * `Date` — the page consumes this over plain fetch/JSON. Deliberately exposes
- * NO rider PII: driver, vehicle, position, ETA and the dispatch phone are the
- * whole payload.
+ * `Date` — the page consumes this over plain fetch/JSON.
+ *
+ * Anyone who holds the link can read this, so it NEVER carries the rider's name
+ * or phone, nor the driver's id. `card` is the rider's own trip card (#326, K8)
+ * cut down for that: a rider who booked by phone has no app, so their page is
+ * where MK 541 p. 8 is met and it shows the addresses, the price and the
+ * driver's surname. Every other ride's page leaves those three out.
+ *
+ * Unknown keys are stripped, which is what keeps `driverId` off this route.
  */
 export const trackingViewSchema = z.object({
   state: z.enum(TRACKING_PAGE_STATES),
-  /** Driver first name only — null until a driver is assigned. */
-  driverName: z.string().nullable(),
-  driverPhotoUrl: z.string().nullable(),
-  vehiclePlate: z.string().nullable(),
+  card: z.object({
+    /** Null unless the ride was booked by phone. */
+    trip: z
+      .object({
+        pickup: card.pickup,
+        destination: card.destination,
+        totalCents: card.totalCents,
+      })
+      .nullable(),
+    rates: card.rates,
+    complaintsEmail: card.complaintsEmail,
+    /** `driverName` is the first name only unless the ride was booked by phone. */
+    assigned: card.assigned.unwrap().omit({ driverId: true }).nullable(),
+  }),
   /** Last known driver position; null before assignment or when GPS is silent. */
   position: z
     .object({

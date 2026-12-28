@@ -53,6 +53,7 @@ export class TripCardService {
             carrierName: row.carrierName,
             carrierRegisterNumber: row.carrierRegisterNumber,
             driverName: readDisplayName(row.driverName),
+            driverPhotoUrl: row.driverPhotoUrl,
             driverRegisterNumber: row.driverRegisterNumber,
             plate: row.plate,
           }

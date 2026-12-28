@@ -1,5 +1,12 @@
 import { Logger } from '@nestjs/common';
-import { drivers, rideOffers, rides, users, vehicles } from '@taxi/db';
+import {
+  carriers,
+  drivers,
+  rideOffers,
+  rides,
+  users,
+  vehicles,
+} from '@taxi/db';
 import {
   authSessionSchema,
   IDEMPOTENCY_KEY_HEADER,
@@ -7,6 +14,7 @@ import {
   rideRequestSchema,
   trackingViewSchema,
   type LatLng,
+  type Ride,
   type RideRequestBody,
 } from '@taxi/shared';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -174,6 +182,18 @@ describe('tracking + ride SMS (integration)', () => {
     return ride;
   }
 
+  async function bookInApp(riderAuth: string) {
+    const res = await http
+      .post('/rides')
+      .set('authorization', riderAuth)
+      .set(IDEMPOTENCY_KEY_HEADER, randomUUID())
+      .send(BODY)
+      .expect(201);
+    const { ride } = rideCreatedSchema.parse(res.body);
+    createdRides.push(ride.id);
+    return ride;
+  }
+
   async function acceptBy(rideId: string, driverAuth: string) {
     const [row] = await ctx.db.select().from(rides).where(eq(rides.id, rideId));
     await dispatch.offerNext({
@@ -273,6 +293,68 @@ describe('tracking + ride SMS (integration)', () => {
     return trackingViewSchema.parse(res.body);
   };
 
+  /**
+   * The answer as it went out, without the three fields that move. NOT through
+   * `view()`: the schema strips unknown keys, so a leaked `driverId` or address
+   * would not show there.
+   */
+  const rawView = async (token: string) => {
+    const res = await track(token).expect(200);
+    const { position, etaMinutes, updatedAt, ...rest } = res.body as Record<
+      string,
+      unknown
+    >;
+    return { position, etaMinutes, updatedAt, rest };
+  };
+
+  /** What the seed and the booking put on every ride's page. */
+  const pageOf = (state: string, trip: object | null, assigned: unknown) => ({
+    state,
+    card: {
+      trip,
+      rates: {
+        baseCents: 200,
+        perKmCents: 80,
+        perMinuteCents: 15,
+        minimumFareCents: 350,
+      },
+      complaintsEmail: 'placeholder-sudzibas@example.invalid',
+      assigned,
+    },
+    dispatchPhone: '+37160000000',
+  });
+
+  const tripOf = (ride: Ride) => ({
+    pickup: CENTRE_PICKUP.address,
+    destination: DESTINATION.address,
+    totalCents: ride.quote!.totalCents,
+  });
+
+  /** The driver as the page should name them, read from the rows. */
+  async function assignedOf(d: { id: string; plate: string }, name: string) {
+    const [record] = await ctx.db
+      .select({
+        carrierName: carriers.legalName,
+        carrierRegisterNumber: carriers.registerNumber,
+        driverRegisterNumber: drivers.taxiRegisterNumber,
+      })
+      .from(drivers)
+      .innerJoin(carriers, eq(carriers.id, drivers.carrierId))
+      .where(eq(drivers.userId, d.id));
+    expect(record!.driverRegisterNumber).not.toBeNull();
+    return {
+      ...record!,
+      driverName: name,
+      driverPhotoUrl: PHOTO_URL,
+      plate: d.plate,
+    };
+  }
+
+  const NEAR_PICKUP = {
+    lat: CENTRE_PICKUP.location.lat + 0.001,
+    lng: CENTRE_PICKUP.location.lng,
+  };
+
   it('phone booking: 3 SMS with the link, page follows the full lifecycle (expected — AC #1, #2, budget)', async () => {
     const d = await onlineDriver(1, {
       lat: CENTRE_PICKUP.location.lat + 0.001,
@@ -289,11 +371,9 @@ describe('tracking + ride SMS (integration)', () => {
     await waitForSms(p(50), 1);
     expect(smsTo(p(50))[0]).toContain(`/t/${token}`);
 
-    // Before any driver: searching, and nothing to show but the dispatch phone.
+    // Before any driver: searching, and no position.
     const searching = await view(token);
     expect(searching.state).toBe('searching');
-    expect(searching.driverName).toBeNull();
-    expect(searching.vehiclePlate).toBeNull();
     expect(searching.position).toBeNull();
     expect(searching.dispatchPhone).toMatch(/^\+/);
 
@@ -307,12 +387,9 @@ describe('tracking + ride SMS (integration)', () => {
     expect(assigned).toMatch(/~\d+ min/);
     expect(assigned).toContain(`/t/${token}`);
 
-    // AC #2: plate + driver + live position while active.
+    // AC #2: live position while active.
     const active = await view(token);
     expect(active.state).toBe('assigned');
-    expect(active.driverName).toBe('Jānis');
-    expect(active.driverPhotoUrl).toBe(PHOTO_URL);
-    expect(active.vehiclePlate).toBe(d.plate);
     expect(active.position).not.toBeNull();
     expect(active.position!.lat).toBeCloseTo(
       CENTRE_PICKUP.location.lat + 0.001,
@@ -361,14 +438,7 @@ describe('tracking + ride SMS (integration)', () => {
     });
     const r = await rider(51);
 
-    const res = await http
-      .post('/rides')
-      .set('authorization', r.auth)
-      .set(IDEMPOTENCY_KEY_HEADER, randomUUID())
-      .send(BODY)
-      .expect(201);
-    const { ride } = rideCreatedSchema.parse(res.body);
-    createdRides.push(ride.id);
+    const ride = await bookInApp(r.auth);
 
     await waitForSms(p(51), 1);
     expect(smsTo(p(51))[0]).not.toContain('/t/');
@@ -430,6 +500,71 @@ describe('tracking + ride SMS (integration)', () => {
       kind: 'ride_arrived',
       rideId: ride.id,
     });
+  });
+
+  it('a phone-booked ride shows carrier, driver, car, price, rates and addresses, and nothing else (expected — #326)', async () => {
+    const d = await onlineDriver(10, NEAR_PICKUP);
+    const ride = await bookByPhone((await rider(62)).id);
+    await acceptBy(ride.id, d.auth);
+
+    const { position, rest } = await rawView(ride.trackingToken!);
+
+    expect(position).not.toBeNull();
+    expect(rest).toEqual(
+      pageOf('assigned', tripOf(ride), await assignedOf(d, 'Jānis Bērziņš')),
+    );
+  });
+
+  it('an app-booked ride leaves out the addresses, the price and the surname (edge — #326)', async () => {
+    const d = await onlineDriver(11, NEAR_PICKUP);
+    const ride = await bookInApp((await rider(63)).auth);
+    await acceptBy(ride.id, d.auth);
+
+    const { rest } = await rawView(ride.trackingToken!);
+
+    expect(rest).toEqual(
+      pageOf('assigned', null, await assignedOf(d, 'Jānis')),
+    );
+  });
+
+  it('a phone-booked ride with no driver yet shows everything but the driver (edge — #326)', async () => {
+    const ride = await bookByPhone((await rider(64)).id);
+
+    const { position, rest } = await rawView(ride.trackingToken!);
+
+    expect(position).toBeNull();
+    expect(rest).toEqual(pageOf('searching', tripOf(ride), null));
+  });
+
+  it('the driver leaves the page once they cancel (failure — #326)', async () => {
+    const d = await onlineDriver(12, NEAR_PICKUP);
+    const ride = await bookByPhone((await rider(65)).id);
+    await acceptBy(ride.id, d.auth);
+    await http
+      .post(`/rides/${ride.id}/cancel`)
+      .set('authorization', d.auth)
+      .send({ reasonCode: 'driver_vehicle_problem' })
+      .expect(201);
+
+    const { position, rest } = await rawView(ride.trackingToken!);
+
+    expect(position).toBeNull();
+    expect(rest).toEqual(pageOf('cancelled', tripOf(ride), null));
+  });
+
+  it('a driver nobody named stays null beside their plate, never a dash (edge — #326)', async () => {
+    const d = await onlineDriver(13, NEAR_PICKUP);
+    await ctx.db
+      .update(users)
+      .set({ displayName: null })
+      .where(eq(users.id, d.id));
+    const ride = await bookInApp((await rider(66)).auth);
+    await acceptBy(ride.id, d.auth);
+
+    const { assigned } = (await view(ride.trackingToken!)).card;
+
+    expect(assigned?.driverName).toBeNull();
+    expect(assigned?.plate).toBe(d.plate);
   });
 
   it('terminal ride outliving the 24 h grace answers 410 (edge — AC #3)', async () => {
@@ -550,7 +685,7 @@ describe('tracking + ride SMS (integration)', () => {
 
     // AC #2: page and SMS read the stamp — the limo plate, not the standard one.
     const assigned = await view(token);
-    expect(assigned.vehiclePlate).toBe(limo.plate);
+    expect(assigned.card.assigned?.plate).toBe(limo.plate);
     await waitForSms(p(55), 2);
     const sms = smsTo(p(55))[1]!;
     expect(sms).toContain(limo.plate);
@@ -612,8 +747,8 @@ describe('tracking + ride SMS (integration)', () => {
 
     // The rider-visible half, which the row assertion alone never pinned.
     const assigned = await view(token);
-    expect(assigned.vehiclePlate).toBe(limo.plate);
-    expect(assigned.vehiclePlate).not.toBe(d.plate);
+    expect(assigned.card.assigned?.plate).toBe(limo.plate);
+    expect(assigned.card.assigned?.plate).not.toBe(d.plate);
   });
 
   it('force-assigning a vehicle-less driver is refused and the ride stays unassigned (failure — #319, was #86 AC #1 "stamps NULL")', async () => {
@@ -661,7 +796,7 @@ describe('tracking + ride SMS (integration)', () => {
 
     const pooled = await view(ride.trackingToken!);
     expect(pooled.state).not.toBe('assigned');
-    expect(pooled.vehiclePlate).toBeNull();
+    expect(pooled.card.assigned).toBeNull();
   });
 
   it('vehicle retired after the ride: the ride keeps its car and the receipt keeps the plate (#86 AC #3, inverted by #316 — G2)', async () => {
@@ -709,7 +844,7 @@ describe('tracking + ride SMS (integration)', () => {
     // Within the terminal grace the receipt still shows the car's plate.
     const receipt = await view(token);
     expect(receipt.state).toBe('completed');
-    expect(receipt.vehiclePlate).toBe(car!.plate);
+    expect(receipt.card.assigned?.plate).toBe(car!.plate);
   });
 
   // #87 — the ETA below the map. One InMemoryKeyValueStore serves this whole

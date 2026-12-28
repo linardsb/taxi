@@ -1,4 +1,4 @@
-import { formatMessage, type TrackingView } from '@taxi/shared';
+import { formatMessage, LANGUAGES, type TrackingView } from '@taxi/shared';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import TrackingPage, { generateMetadata } from '@/app/t/[token]/page';
@@ -19,15 +19,35 @@ vi.mock('leaflet', () => ({
     map: () => mapStub,
     tileLayer: () => ({ addTo: vi.fn() }),
     marker: () => markerStub,
+    icon: vi.fn(),
   },
 }));
 
 const TOKEN = 'Ab3_-6qhTGplK0vw';
 const baseView: TrackingView = {
   state: 'arriving',
-  driverName: 'Jānis',
-  driverPhotoUrl: null,
-  vehiclePlate: 'AB-1234',
+  card: {
+    trip: {
+      pickup: 'Hanzas iela, Rīga',
+      destination: 'Teika, Rīga',
+      totalCents: 1240,
+    },
+    rates: {
+      baseCents: 200,
+      perKmCents: 80,
+      perMinuteCents: 15,
+      minimumFareCents: 350,
+    },
+    complaintsEmail: 'sudzibas@example.invalid',
+    assigned: {
+      carrierName: 'Saktas SIA',
+      carrierRegisterNumber: '40001234567',
+      driverName: 'Jānis Bērziņš',
+      driverPhotoUrl: null,
+      driverRegisterNumber: 'TR-123456',
+      plate: 'AB1234',
+    },
+  },
   position: { lat: 56.95, lng: 24.1, at: '2026-08-11T09:00:00.000Z' },
   etaMinutes: 4,
   dispatchPhone: '+37160000000',
@@ -166,6 +186,66 @@ describe('TrackingPage', () => {
     expect(
       screen.getByRole('heading', { name: formatMessage('lv', 'page.expired') }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('the rules and complaints on the page (#326)', () => {
+  const rulesIn = () => document.querySelector('details')!;
+
+  it.each(LANGUAGES)('carries every approved text in %s, with the complaints address (expected)', async (lang) => {
+    vi.mocked(fetch).mockResolvedValue(okJson(baseView) as never);
+    await renderPage({ lang });
+
+    // In the page itself, closed or open: no JavaScript is needed to read them.
+    const email = 'sudzibas@example.invalid';
+    const texts = [...rulesIn().querySelectorAll('summary, h2, p')].map(
+      (node) => node.textContent,
+    );
+    expect(texts).toEqual([
+      formatMessage(lang, 'rider.rules.title'),
+      formatMessage(lang, 'rider.rules.passengers_title'),
+      formatMessage(lang, 'rider.rules.luggage'),
+      formatMessage(lang, 'rider.rules.refusal'),
+      formatMessage(lang, 'rider.rules.liability'),
+      formatMessage(lang, 'rider.rules.complaints_title'),
+      formatMessage(lang, 'rider.rules.complaints', { email }),
+      formatMessage(lang, 'rider.rules.disputes_title'),
+      formatMessage(lang, 'rider.rules.disputes_ptac'),
+      formatMessage(lang, 'rider.rules.disputes_commission'),
+    ]);
+    expect(texts[6]).toContain(email);
+    expect(rulesIn().querySelector('summary')).toHaveStyle({
+      minHeight: '44px',
+    });
+  });
+
+  it('keeps the rules when the ride is cancelled (edge)', async () => {
+    vi.mocked(fetch).mockResolvedValue(
+      okJson({ ...baseView, state: 'cancelled' }) as never,
+    );
+    await renderPage();
+
+    expect(rulesIn()).toBeInTheDocument();
+  });
+
+  it('puts the ETA first, then the card, the call and the rules (expected)', async () => {
+    vi.mocked(fetch).mockResolvedValue(okJson(baseView) as never);
+    await renderPage();
+
+    const inOrder = [
+      screen.getByText(formatMessage('lv', 'page.eta_minutes', { eta: 4 })),
+      screen.getByRole('heading', { name: /^Brauciena dati/ }),
+      screen.getByRole('link', {
+        name: formatMessage('lv', 'page.call_dispatch'),
+      }),
+      rulesIn(),
+    ];
+    for (const [i, node] of inOrder.slice(1).entries()) {
+      expect(
+        inOrder[i]!.compareDocumentPosition(node) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
   });
 });
 

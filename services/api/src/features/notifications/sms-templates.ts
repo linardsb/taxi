@@ -11,9 +11,10 @@ import { SMS_DRIVER_NAME_MAX_CHARS } from '@taxi/shared';
  */
 
 /**
- * First word only ("Jānis", never "Jānis Bērziņš") — the SMS and the page
- * identify the driver, they do not dox them. `—` when onboarding (#20) has
- * not set a name yet.
+ * First word only ("Jānis", never "Jānis Bērziņš"): every SMS, and the tracking
+ * page of a ride that was not booked by phone. A phone-booked ride's page shows
+ * the full name (#326, MK 541 p. 8). `—` when onboarding (#20) has not set a
+ * name yet.
  *
  * DELIBERATELY UNBOUNDED, and left that way: the tracking page renders this
  * and has no character budget. `smsDriverName` is the bounded sibling.
