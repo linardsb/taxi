@@ -463,9 +463,10 @@ edit.
    Why once and never on deploy: `seedRiga()` is idempotent, but its
    `platform_config` upsert **re-asserts `commissionPct = 15` and the €50 debt
    limit** on conflict — so an automated re-seed would stomp an admin's edit the
-   day #20's config editor exists. `dispatchPhone` and `complaintsEmail` are
-   deliberately excluded from that conflict set for the same reason. Re-running
-   by hand is fine and is the documented way to correct a hand-edited row.
+   day #20's config editor exists. Re-running by hand is fine and is the
+   documented way to put those two values back. It never changes
+   `dispatchPhone` or `complaintsEmail`: the seed writes them once, as
+   placeholders, and §5.6 replaces them.
 4. Verify with §8. Then set the `API_DOMAIN` repo variable so future runs
    check `/health` from the outside themselves.
 
@@ -920,6 +921,57 @@ docker run --rm -v "$PWD:/data" $I osrm-partition /data/latvia.osrm
 docker run --rm -v "$PWD:/data" $I osrm-customize /data/latvia.osrm
 docker run -d --name osrm -p 5000:5000 -v "$PWD:/data:ro" $I osrm-routed --algorithm mld /data/latvia.osrm
 ```
+
+### 5.6 Set the complaints address and the dispatch phone (before the pilot opens)
+
+```
+LIVE CHANGE
+Site / system:   Hetzner box, Postgres: the one row of platform_config
+Target folder:   none — no files are written; /opt/taxi is only where the commands run
+Files written:   none
+Files never touched: .env, compose.prod.yml, Caddyfile
+Backup first:    BACKUP_RCLONE_REMOTE=r2crypt: scripts/backup-db.sh (note the time); also write down both values step 1 prints
+Rollback:        step 2 again with the old and the new value swapped
+Check after:     step 3: the row reads as intended and the count is 0
+```
+
+The seed's values are placeholders. Riders see the first one in the app's
+«Noteikumi un sūdzības» sheet (#326), beside a promise of a reply within 15
+working days, and mail to `.invalid` is never delivered. The tracking page's
+call button dials the second. No admin screen or api route edits either.
+
+**A badly formed value stops more than its own screen.** Every read checks the
+whole row, so a mistyped address or number also stops price quotes, dispatch
+and the tracking page, at once and without a restart. The address is a bare one
+(`name@domain`: no spaces, no `mailto:`, no `<>`); the phone is `+` and digits
+only. Do this with no ride in progress.
+
+1. Read the row (read-only). One row prints:
+
+   ```bash
+   cd /opt/taxi && alias dc='docker compose -f docker-compose.yml -f compose.prod.yml'
+   dc exec -T db psql -U taxi -d taxi -c 'SET default_transaction_read_only = on' -c 'SELECT complaints_email, dispatch_phone FROM platform_config'
+   ```
+
+2. Replace each value, naming the old one. Each command answers `UPDATE 1`;
+   `UPDATE 0` means the old value did not match and nothing changed:
+
+   ```bash
+   dc exec -T db psql -U taxi -d taxi -c "UPDATE platform_config SET complaints_email = '<new address>' WHERE complaints_email = 'placeholder-sudzibas@example.invalid'"
+   dc exec -T db psql -U taxi -d taxi -c "UPDATE platform_config SET dispatch_phone = '<new number>' WHERE dispatch_phone = '+37160000000'"
+   ```
+
+3. Check (read-only). Run step 1's `SELECT` again and compare it letter by
+   letter. Wait 15 seconds, then count the failures of the dispatch loop, which
+   reads the row every second:
+
+   ```bash
+   dc logs --since 10s api | grep -c 'dispatch.sweep.pass_failed'   # → 0
+   ```
+
+   Anything but 0: roll back at once, then read that log line's `reason`, which
+   names the bad field. Last, send a mail to the new address from outside,
+   confirm that it arrives, and confirm who reads that mailbox.
 
 ## 6 · Backups and restore
 
@@ -1480,6 +1532,7 @@ once one has — never 201. See §9.
 | **No ride reaches VID** | While the `VID_*` group is unset (every host until A1 and #328, §3), the api binds `UnconfiguredVidProvider`, which sends nothing and answers `blocked` (`vid_not_configured`). The first completed ride's delivery turns `blocked` and pauses the VID queue, logged once as `ride.vid.delivery_blocked` with `reason: "vid_not_configured"`; every later ride waits `pending` behind it. `ride.vid.queue_stalled` then repeats at error level every 15 min, and that is expected. While this row stands, every stall has this cause, since no other provider is bound. `queue_stalled` itself carries no reason. Once `HttpVidProvider` is bound, the latest `ride.vid.delivery_blocked` line still names `vid_not_configured`, because the probe's new cause changes only its `last_response`: read that with §3.2's query, and the code with §3.2's table. The records are kept, encrypted, and are sent in order once `HttpVidProvider` is bound. | `VID_*` set (A1, #328) |
 | Phone form promises an SMS pay link nothing sends | `console.payment_card_sms` ("Card — the caller pays by SMS link", LV/RU/EN) ships with #317; the link itself is #324. Harmless while the console is undeployed (row above). **Do not deploy the console before #324.** | #324 |
 | SMS reaches verified numbers only | Twilio trial | #137 |
+| **A rider's complaint reaches nobody**, and the tracking page's call button dials a placeholder | The seed writes placeholders to `platform_config.complaints_email` (#326) and `dispatch_phone`. Only §5.6, by hand, replaces them; a re-seed does not | before the pilot opens |
 | Direct-to-IP requests bypass Cloudflare | §2.3 | before the pilot opens |
 | No uptime monitoring, no alerting | Uptime Kuma / GlitchTip are the intended €0 answers (architecture amendment) and are not installed here | when someone other than Linards needs to know it is down |
 | A `read:packages` PAT sits at rest on the box | `docker login` persists `GHCR_TOKEN` to `deploy`'s `~/.docker/config.json`; the deploy does not log out because §5.2's rollback pull depends on it. Read-only, but **account-wide** — a classic PAT's `read:packages` covers every package the account can see, not just this repo's; one private package exists today. On a key-only box behind a 22/80/443 firewall. A repo-scoped fine-grained token, or `docker logout` plus a documented rollback login, are the two ways out if that reads worse written down | a registry the box can read with its own identity |

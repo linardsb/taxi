@@ -342,4 +342,13 @@ describe('the trip card on the status screen (#326)', () => {
 
     expect(announce.mock.calls).toEqual([['Auto ir atrasts']]);
   });
+
+  it('T20 keeps the card and its driver once the ride is completed (expected)', async () => {
+    await openWithA();
+
+    await act(async () => emit('completed', 'in_progress'));
+
+    expect(screen.getByText(t('rider.status.completed'))).toBeTruthy();
+    expect(screen.getByText(A.driverName!)).toBeTruthy();
+  });
 });

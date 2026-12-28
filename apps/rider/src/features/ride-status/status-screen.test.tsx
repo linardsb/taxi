@@ -726,13 +726,5 @@ describe('StatusScreen', () => {
         screen.getAllByRole('button').map((b) => b.props.accessibilityLabel),
       ).toEqual([t('rider.rules.title'), t('rider.status.book_again')]);
     });
-
-    it('T20 keeps the card and its driver on a completed ride (expected)', async () => {
-      Object.assign(mockStatus, { status: 'completed' });
-      Object.assign(mockTripCard, { card: CARD });
-      await render(<StatusScreen />);
-
-      expect(screen.getByLabelText('Šoferis: Jānis Bērziņš')).toBeTruthy();
-    });
   });
 });
