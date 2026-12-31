@@ -25,6 +25,7 @@ import {
   type RideOfferRevokedEvent,
   type DispatchUnclaimedEvent,
   type RideCategory,
+  orderProgressFor,
   rideOfferSchema,
 } from '@taxi/shared';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -240,10 +241,16 @@ describe('dispatch (integration)', () => {
     if (!usedDrivers.includes(driverId)) usedDrivers.push(driverId);
   }
 
+  /**
+   * Books for rider `riderN`. With `vehicleCount` above 1 (#22) the booking is
+   * an order: `legs` holds every ride of it, and the ride itself is the
+   * lowest-id leg. `token` is the rider's access token.
+   */
   async function bookRide(
     riderN: number,
     pickup: typeof RIX_PICKUP,
     options?: { childSeat?: boolean; femaleDriver?: boolean },
+    vehicleCount?: number,
   ) {
     const session = await signIn(p(riderN), 'rider');
     const res = await http
@@ -255,11 +262,13 @@ describe('dispatch (integration)', () => {
         destination: DESTINATION,
         paymentMethod: 'card',
         ...(options ? { options } : {}),
+        ...(vehicleCount ? { vehicleCount } : {}),
       })
       .expect(201);
-    const { ride } = rideCreatedSchema.parse(res.body);
-    createdRides.push(ride.id);
-    return ride;
+    const { ride, order } = rideCreatedSchema.parse(res.body);
+    const legs = order?.legs ?? [ride];
+    createdRides.push(...legs.map((leg) => leg.id));
+    return { ...ride, legs, token: session.accessToken };
   }
 
   const offersFor = (rideId: string) =>
@@ -2056,5 +2065,196 @@ describe('dispatch (integration)', () => {
         reasonCode: 'system_no_driver_found',
       }),
     ]);
+  });
+
+  describe('multi-car orders (#22)', () => {
+    /** Each leg's pending offer, in leg order; `undefined` for a leg with none. */
+    const offersOf = (legs: readonly { id: string }[]) =>
+      Promise.all(legs.map((leg) => pendingOffer(leg.id)));
+
+    const progressOf = async (legs: readonly { id: string }[]) =>
+      orderProgressFor(
+        await Promise.all(
+          legs.map(async (leg) => (await rideRow(leg.id)).status),
+        ),
+      );
+
+    /** Three drivers near the centre pickup, a 3-car order there, one tick. */
+    async function offeredOrder(base: number) {
+      const ds = [
+        await onlineDriver(base, near(CENTRE_PICKUP.location, 0.001, 0)),
+        await onlineDriver(base + 1, near(CENTRE_PICKUP.location, 0, 0.001)),
+        await onlineDriver(
+          base + 2,
+          near(CENTRE_PICKUP.location, 0.001, 0.001),
+        ),
+      ];
+      const order = await bookRide(base + 3, CENTRE_PICKUP, undefined, 3);
+      await sweeper.tick();
+      const offers = await offersOf(order.legs);
+      return { ds, order, offers };
+    }
+
+    /**
+     * T14's set-up: two drivers for a 3-car order. Both accept the legs they
+     * are offered, then the leg nobody was offered is backdated past the
+     * seeded 600 s no-driver deadline and a second tick ends it. Which leg goes
+     * unoffered is not deterministic (every leg shares one `created_at`), so
+     * it is found as the leg with no pending offer after the first tick.
+     */
+    async function partlyServedOrder(
+      base: number,
+      beforeBook?: (riderN: number) => Promise<void>,
+    ) {
+      const ds = [
+        await onlineDriver(base, near(CENTRE_PICKUP.location, 0.001, 0)),
+        await onlineDriver(base + 1, near(CENTRE_PICKUP.location, 0, 0.001)),
+      ];
+      if (beforeBook) await beforeBook(base + 2);
+      const order = await bookRide(base + 2, CENTRE_PICKUP, undefined, 3);
+      await sweeper.tick();
+
+      const offers = await offersOf(order.legs);
+      const offered = order.legs.filter((_, i) => offers[i]);
+      const unoffered = order.legs.filter((_, i) => !offers[i]);
+      expect(offered).toHaveLength(2);
+      expect(unoffered).toHaveLength(1);
+      const live = offers.filter((o) => o !== undefined);
+      expect(new Set(live.map((o) => o.driverId)).size).toBe(2);
+
+      const accepted: { legId: string; auth: string }[] = [];
+      for (const offer of live) {
+        const d = ds.find((x) => x.id === offer.driverId)!;
+        await http
+          .post(`/dispatch/offers/${offer.id}/accept`)
+          .set('authorization', d.auth)
+          .expect(201);
+        accepted.push({ legId: offer.rideId, auth: d.auth });
+      }
+
+      await ctx.db
+        .update(rides)
+        .set({ createdAt: sql`now() - interval '601 seconds'` })
+        .where(eq(rides.id, unoffered[0]!.id));
+      await sweeper.tick();
+
+      return { order, unoffered: unoffered[0]!, accepted };
+    }
+
+    it('offers each leg to its own driver in one tick (expected)', async () => {
+      const { ds, order, offers } = await offeredOrder(430);
+
+      expect(order.legs).toHaveLength(3);
+      expect(offers.every((o) => o !== undefined)).toBe(true);
+      expect(new Set(offers.map((o) => o?.rideId)).size).toBe(3);
+      const drivers = new Set(offers.map((o) => o?.driverId));
+      expect(drivers.size).toBe(3);
+      for (const d of ds) expect(drivers).toContain(d.id);
+    });
+
+    it('is completed with no missing car once every leg is driven to the end (expected)', async () => {
+      const { ds, order, offers } = await offeredOrder(434);
+      expect(offers.every((o) => o !== undefined)).toBe(true);
+
+      for (const offer of offers) {
+        const d = ds.find((x) => x.id === offer!.driverId)!;
+        await http
+          .post(`/dispatch/offers/${offer!.id}/accept`)
+          .set('authorization', d.auth)
+          .expect(201);
+        for (const step of ['arriving', 'arrived', 'start', 'complete']) {
+          await http
+            .post(`/rides/${offer!.rideId}/${step}`)
+            .set('authorization', d.auth)
+            .expect(201);
+        }
+      }
+
+      expect(await progressOf(order.legs)).toEqual({
+        status: 'completed',
+        missingCars: 0,
+      });
+    });
+
+    it('ends only the leg no driver took, and the order stays active one car short (edge)', async () => {
+      const { order, unoffered, accepted } = await partlyServedOrder(438);
+
+      const ended = await rideRow(unoffered.id);
+      expect(ended.status).toBe('cancelled_by_system');
+      const events = await ctx.db
+        .select()
+        .from(rideEvents)
+        .where(
+          and(
+            eq(rideEvents.rideId, unoffered.id),
+            eq(rideEvents.toStatus, 'cancelled_by_system'),
+          ),
+        );
+      expect(events).toEqual([
+        expect.objectContaining({ reasonCode: 'system_no_driver_found' }),
+      ]);
+      for (const { legId } of accepted) {
+        expect((await rideRow(legId)).status).toBe('accepted');
+      }
+      expect(await progressOf(order.legs)).toEqual({
+        status: 'active',
+        missingCars: 1,
+      });
+    });
+
+    it("counts a driver's cancel as a second missing car (failure)", async () => {
+      const { order, accepted } = await partlyServedOrder(441);
+      const [dropped, kept] = accepted;
+
+      await http
+        .post(`/rides/${dropped!.legId}/cancel`)
+        .set('authorization', dropped!.auth)
+        .send({
+          reasonCode: 'driver_vehicle_problem',
+          reasonText: 'car trouble',
+        })
+        .expect(201);
+
+      expect((await rideRow(dropped!.legId)).status).toBe(
+        'cancelled_by_driver',
+      );
+      expect((await rideRow(kept!.legId)).status).toBe('accepted');
+      expect(await progressOf(order.legs)).toEqual({
+        status: 'active',
+        missingCars: 2,
+      });
+    });
+
+    it("tells the rider's socket which leg found no driver (edge)", async () => {
+      const seen: {
+        rideId: string;
+        orderId: string;
+        status: string;
+        cancelReasonCode: string | null;
+      }[] = [];
+      const { order, unoffered } = await partlyServedOrder(444, async (n) => {
+        // BEFORE the booking: `joinRideRoom` reaches only sockets that exist
+        // at that instant.
+        const session = await signIn(p(n), 'rider');
+        const sock = await connectClient(port, session.accessToken);
+        sock.on(RT.rideStatus, (e: (typeof seen)[number]) => seen.push(e));
+      });
+
+      const match = () =>
+        seen.find(
+          (e) =>
+            e.rideId === unoffered.id && e.status === 'cancelled_by_system',
+        );
+      const deadline = Date.now() + 2_000;
+      while (!match() && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+
+      expect(match()).toMatchObject({
+        rideId: unoffered.id,
+        orderId: order.orderId,
+        cancelReasonCode: 'system_no_driver_found',
+      });
+    });
   });
 });

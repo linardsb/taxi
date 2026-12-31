@@ -15,6 +15,7 @@ import {
   nonPositiveCentsSchema,
   positiveCentsSchema,
 } from '../money';
+import { orderProgressSchema } from '../order-status';
 import { CANCEL_REASON_CODES } from '../reasons';
 import { RIDE_STATUSES } from '../ride-state-machine';
 import { addressPointSchema } from './geo';
@@ -152,11 +153,11 @@ export type RideRequestBody = z.infer<typeof rideRequestBodySchema>;
  * DO NOT ADD `vehicleCount` OR `scheduledFor` HERE — and this is the coupling
  * the next field added to this list has to answer to. The preview path calls
  * `PricingService.quote()` directly and therefore skips `RidesService.request`'s
- * guards, so `multi_taxi_not_supported` and `scheduled_in_past` are unreachable
- * on a preview. `vehicleCount` defaults to 1 and `scheduledFor` is absent, so
- * the two paths agree today. A field added here would let the preview happily
- * price an order the booking path refuses, and the rider would see a quote for a
- * ride they cannot book.
+ * guards, so `scheduled_in_past` is unreachable on a preview. The preview prices
+ * ONE car: a booking with `vehicleCount` N charges that price per car (#22), so
+ * the count never changes the quote. A field added here would let the preview
+ * happily price an order the booking path refuses, and the rider would see a
+ * quote for a ride they cannot book.
  */
 export const rideQuoteBodySchema = rideRequestBodySchema.pick({
   pickup: true,
@@ -478,5 +479,13 @@ export type RiderRide = z.infer<typeof riderRideSchema>;
 export const rideCreatedSchema = z.object({
   ride: rideSchema,
   split: fareSplitSchema,
+  /**
+   * Present only for `vehicleCount > 1` (#22): every leg (one ride per car,
+   * sharing `ride.orderId`) in ascending id order, and the order's status from
+   * `orderProgressFor`. `ride` is the lowest-id leg and is also in `legs`.
+   */
+  order: z
+    .object({ progress: orderProgressSchema, legs: z.array(rideSchema) })
+    .optional(),
 });
 export type RideCreated = z.infer<typeof rideCreatedSchema>;

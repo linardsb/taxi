@@ -6,6 +6,7 @@ export * from './ride-state-machine';
 export * from './reasons';
 export * from './approval';
 export * from './trip-status';
+export * from './order-status';
 export * from './schemas/platform-config';
 export * from './commission';
 export * from './idempotency';

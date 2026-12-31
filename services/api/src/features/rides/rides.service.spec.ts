@@ -1,4 +1,4 @@
-import { BadRequestException, Logger, NotFoundException } from '@nestjs/common';
+import { HttpException, Logger, NotFoundException } from '@nestjs/common';
 import {
   RT,
   type FareQuote,
@@ -59,6 +59,16 @@ const split = {
   driverNetCents: 1_105,
 } as FareSplit;
 
+/** What the fake `rides.create` reads off each input. */
+interface CreateInput {
+  orderId: string;
+  status: string;
+  trackingToken: string;
+  request?: { riderId?: string; vehicleCount?: number };
+  trip?: unknown;
+  createdBy?: unknown;
+}
+
 /** A priced route, as `PricingService.quote` returns it (#260). */
 const TRIP = { distanceMeters: 11_655, durationSeconds: 1_049 };
 
@@ -75,7 +85,7 @@ function build(
   /** One shared log, so ORDER is assertable and not just occurrence. */
   const calls: string[] = [];
   const emitted: { event: string; payload: Record<string, unknown> }[] = [];
-  let created: { status: string; trip?: unknown } | undefined;
+  let created: CreateInput | undefined;
 
   /** What the fake repository has "committed", by id — what a replay reads. */
   const committed = new Map<string, { ride: Ride; quote: FareQuote }>();
@@ -98,28 +108,43 @@ function build(
     },
   } as unknown as PricingService;
 
+  /** Every `rides.create` call's inputs, and every ride the fake made. */
+  const createCalls: CreateInput[][] = [];
+  const madeRides: Ride[] = [];
+
   const rides = {
-    create: (input: {
-      status: string;
-      request?: { riderId?: string };
-      trip?: unknown;
-    }) => {
+    create: (inputs: CreateInput[]) => {
       calls.push('rides.create');
-      created = input;
-      // A FRESH id per call, deliberately: with a constant, "the repeat
+      createCalls.push(inputs);
+      created = inputs[0];
+      // A FRESH id per ride, deliberately: with a constant, "the repeat
       // returned the same ride id" would hold whether or not the replay path
       // ever ran, and every idempotency test below would pass on the bug.
-      const ride = {
-        id: randomUUID(),
-        orderId: randomUUID(),
-        // Carried through so `findForRider`'s ownership check has something to
-        // compare; without it every rider read here is a 404.
-        riderId: input.request?.riderId,
-        status: input.status,
-        createdAt: CREATED_AT,
-      } as unknown as Ride;
-      committed.set(ride.id, { ride, quote });
-      return Promise.resolve(ride);
+      const made = inputs.map((input) => {
+        const ride = {
+          id: randomUUID(),
+          orderId: input.orderId,
+          // Carried through so `findForRider`'s ownership check has something
+          // to compare; without it every rider read here is a 404.
+          riderId: input.request?.riderId,
+          // The replay reads `request.vehicleCount` to decide on the legs.
+          request: input.request,
+          status: input.status,
+          createdAt: CREATED_AT,
+        } as unknown as Ride;
+        committed.set(ride.id, { ride, quote });
+        madeRides.push(ride);
+        return ride;
+      });
+      return Promise.resolve(made);
+    },
+    findOrderLegs: (orderId: string) => {
+      calls.push('rides.findOrderLegs');
+      return Promise.resolve(
+        [...committed.values()]
+          .map((entry) => entry.ride)
+          .filter((ride) => ride.orderId === orderId),
+      );
     },
     findWithQuote: (rideId: string) => {
       calls.push('rides.findWithQuote');
@@ -187,6 +212,8 @@ function build(
     createdStatus: () => created?.status,
     createdTrip: () => created?.trip,
     countOf: (call: string) => calls.filter((c) => c === call).length,
+    createCalls,
+    madeRides,
   };
 }
 
@@ -238,15 +265,103 @@ describe('RidesService', () => {
     expect(createdStatus()).toBe('scheduled');
   });
 
-  it('rejects a multi-taxi order before spending a maps call (failure)', async () => {
-    const { service, calls } = build();
+  describe('multi-car orders (#22)', () => {
+    const three = { ...body, vehicleCount: 3 } as RideRequestBody;
 
-    await expect(req(service, { ...body, vehicleCount: 3 })).rejects.toThrow(
-      BadRequestException,
-    );
+    it('writes three legs under one orderId from ONE quote, in ONE create (expected)', async () => {
+      const { service, countOf, createCalls } = build();
 
-    // An unsupported request must not burn a (paid) route lookup or write a row.
-    expect(calls).toEqual([]);
+      await req(service, three);
+
+      // One paid Routes call for the order, not one per car.
+      expect(countOf('pricing.quote')).toBe(1);
+      // One call is one transaction: a list of three inputs, not three calls.
+      expect(createCalls).toHaveLength(1);
+      const inputs = createCalls[0]!;
+      expect(inputs).toHaveLength(3);
+      expect(new Set(inputs.map((i) => i.orderId)).size).toBe(1);
+      // Each car gets its own tracking link.
+      expect(new Set(inputs.map((i) => i.trackingToken)).size).toBe(3);
+    });
+
+    it('returns every leg, the lowest id as ride, and notifies once per leg (expected)', async () => {
+      const { service, calls, emitted, madeRides, countOf } = build();
+
+      const result = await req(service, three);
+
+      expect(result.order?.legs).toHaveLength(3);
+      expect(result.order?.progress).toEqual({
+        status: 'pending',
+        missingCars: 0,
+      });
+      // The lowest id the FAKE minted, not read back off `order.legs`: that
+      // would check the production sort against itself.
+      const lowest = madeRides.map((r) => r.id).sort()[0];
+      expect(result.ride.id).toBe(lowest);
+
+      expect(countOf('emitToRide')).toBe(3);
+      expect(new Set(emitted.map((e) => e.payload.rideId)).size).toBe(3);
+      expect(
+        calls.filter((c) => c === 'notifications.onRideCreated'),
+      ).toHaveLength(3);
+    });
+
+    it('replays the same legs in the same order for a repeated key (edge)', async () => {
+      const { service, countOf } = build();
+      const key = randomUUID();
+
+      const first = await req(service, three, key);
+      const second = await req(service, three, key);
+
+      expect(second.order?.legs.map((l) => l.id)).toEqual(
+        first.order?.legs.map((l) => l.id),
+      );
+      expect(second.order?.legs).toHaveLength(3);
+      expect(countOf('rides.create')).toBe(1);
+      expect(countOf('pricing.quote')).toBe(1);
+    });
+
+    it('counts bookings, not cars, against the rider cap (failure)', async () => {
+      const { service } = build();
+
+      for (let i = 0; i < RIDE_REQUEST_MAX_PER_WINDOW; i += 1) {
+        await expect(req(service, three)).resolves.toBeDefined();
+      }
+
+      const error: unknown = await req(service, three).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(HttpException);
+      expect((error as HttpException).getStatus()).toBe(429);
+    });
+
+    it('answers a one-car booking with no order key and one input (edge)', async () => {
+      const { service, createCalls } = build();
+
+      const result = await req(service, { ...body, vehicleCount: 1 });
+
+      expect(result).not.toHaveProperty('order');
+      expect(createCalls).toHaveLength(1);
+      expect(createCalls[0]).toHaveLength(1);
+    });
+
+    it('resolves the phone caller once and stamps every leg with the dispatcher (expected)', async () => {
+      const { service, createCalls } = build();
+      const resolveRiderId = jest.fn(() => Promise.resolve(RIDER_ID));
+      const createdBy = { kind: 'dispatcher' as const, id: DISPATCHER_ID };
+
+      await service.requestForCaller(
+        { phone: '+37120000000', resolveRiderId, createdBy },
+        randomUUID(),
+        three,
+        DISPATCHER_ID,
+        null,
+      );
+
+      expect(resolveRiderId).toHaveBeenCalledTimes(1);
+      const inputs = createCalls[0]!;
+      expect(inputs).toHaveLength(3);
+      expect(new Set(inputs.map((i) => i.orderId)).size).toBe(1);
+      for (const input of inputs) expect(input.createdBy).toEqual(createdBy);
+    });
   });
 
   it('rejects a scheduled pickup in the past (failure)', async () => {
@@ -345,9 +460,9 @@ describe('RidesService', () => {
     const { service, calls } = build();
 
     for (let i = 0; i <= RIDE_REQUEST_MAX_PER_WINDOW; i += 1) {
-      await expect(req(service, { ...body, vehicleCount: 3 })).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(
+        req(service, { ...body, scheduledFor: new Date(Date.now() - 60_000) }),
+      ).rejects.toThrow(/scheduled_in_past/);
     }
 
     expect(calls).toEqual([]);

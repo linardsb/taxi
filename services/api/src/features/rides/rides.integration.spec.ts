@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createTestApp, phoneFor, type TestApp } from '../../../test/harness';
 import { StubMapsProvider } from '../geo/stub-maps.provider';
+import { mintTrackingToken } from '../notifications';
 import { RIDE_QUOTE_MAX_PER_WINDOW } from './rides.policy';
 import { RidesRepository } from './rides.repository';
 
@@ -73,6 +74,16 @@ const IMANTA = {
 const MEZAPARKS = {
   location: { lat: 57.001, lng: 24.15 },
   address: 'Mežaparks, Rīga',
+};
+
+/** #22's own corridor, routed by nothing else in this file. */
+const ZIEPNIEKKALNS = {
+  location: { lat: 56.905, lng: 24.11 },
+  address: 'Ziepniekkalns, Rīga',
+};
+const BOLDERAJA = {
+  location: { lat: 57.03, lng: 24.04 },
+  address: 'Bolderāja, Rīga',
 };
 
 describe('rides (integration)', () => {
@@ -284,25 +295,17 @@ describe('rides (integration)', () => {
     expect(ride.request.riderId).toBe(attacker.id);
   });
 
-  it('rejects multi-taxi orders, past pickups and malformed bodies (failure)', async () => {
+  it('rejects past pickups and malformed bodies (failure)', async () => {
     const r = await rider(6);
     const base = { pickup: CENTRE, destination: RIX, paymentMethod: 'card' };
 
     const codeOf = (res: { body: unknown }) =>
       (res.body as { message: string }).message;
 
-    // A VALID key on all three. The header pipe is declared before `@Body` and
-    // so runs first: omit it and the `malformed` case still returns
+    // A VALID key on every case. The header pipe is declared before `@Body`
+    // and so runs first: omit it and the `malformed` case still returns
     // `validation_failed` — from the HEADER — and the body assertion it was
     // written for never runs.
-    const multi = await http
-      .post('/rides')
-      .set('authorization', r.auth)
-      .set(IDEMPOTENCY_KEY_HEADER, idem())
-      .send({ ...base, vehicleCount: 3 })
-      .expect(400);
-    expect(codeOf(multi)).toBe('multi_taxi_not_supported');
-
     const past = await http
       .post('/rides')
       .set('authorization', r.auth)
@@ -328,6 +331,122 @@ describe('rides (integration)', () => {
       .send({ ...base, paymentMethod: 'cash' })
       .expect(400);
     expect(codeOf(cash)).toBe('validation_failed');
+  });
+
+  describe('multi-car orders (#22)', () => {
+    const base = { pickup: CENTRE, destination: RIX, paymentMethod: 'card' };
+
+    async function bookOrder(
+      auth: string,
+      key: string = idem(),
+      payload: Record<string, unknown> = base,
+    ) {
+      const res = await http
+        .post('/rides')
+        .set('authorization', auth)
+        .set(IDEMPOTENCY_KEY_HEADER, key)
+        .send({ ...payload, vehicleCount: 3 })
+        .expect(201);
+      return rideCreatedSchema.parse(res.body);
+    }
+
+    const rowsOfOrder = (orderId: string) =>
+      ctx.db.select().from(rides).where(eq(rides.orderId, orderId));
+
+    it('books three legs under one orderId from one Routes call (expected)', async () => {
+      const r = await rider(50);
+      // A corridor nothing else in this file routes, so the delta is the
+      // order's own call and not 0 from a warm cache.
+      const before = ctx.maps.routeCalls;
+
+      const created = await bookOrder(r.auth, idem(), {
+        pickup: ZIEPNIEKKALNS,
+        destination: BOLDERAJA,
+        paymentMethod: 'card',
+      });
+
+      const legs = created.order!.legs;
+      expect(legs).toHaveLength(3);
+      expect(new Set(legs.map((l) => l.orderId)).size).toBe(1);
+      expect(new Set(legs.map((l) => l.id)).size).toBe(3);
+      expect(legs.every((l) => l.status === 'requested')).toBe(true);
+      expect(new Set(legs.map((l) => l.quote!.totalCents)).size).toBe(1);
+      expect(legs.map((l) => l.id)).toContain(created.ride.id);
+      expect(ctx.maps.routeCalls - before).toBe(1);
+
+      const rows = await rowsOfOrder(created.ride.orderId);
+      expect(rows).toHaveLength(3);
+      expect(new Set(rows.map((row) => row.trackingToken)).size).toBe(3);
+      expect(rows.every((row) => row.trackingToken !== null)).toBe(true);
+    });
+
+    it('writes each leg its own fare lines, summing to three fares in integer cents (expected)', async () => {
+      const r = await rider(51);
+
+      const created = await bookOrder(r.auth);
+
+      const ids = created.order!.legs.map((l) => l.id);
+      const lines = await ctx.db
+        .select()
+        .from(rideFareLines)
+        .where(inArray(rideFareLines.rideId, ids));
+      const sum = lines.reduce((acc, l) => acc + l.amountCents, 0);
+      expect(Number.isInteger(sum)).toBe(true);
+      expect(sum).toBe(3 * created.ride.quote!.totalCents);
+    });
+
+    it('replays the same three legs and writes no more rows for a repeated key (edge)', async () => {
+      const r = await rider(52);
+      const key = idem();
+
+      const first = await bookOrder(r.auth, key);
+      const second = await bookOrder(r.auth, key);
+
+      expect(second.order!.legs.map((l) => l.id)).toEqual(
+        first.order!.legs.map((l) => l.id),
+      );
+      expect(await rowsOfOrder(first.ride.orderId)).toHaveLength(3);
+    });
+
+    it('writes no leg when one leg of the order fails to insert (failure)', async () => {
+      const r = await rider(53);
+      const res = await http
+        .post('/rides')
+        .set('authorization', r.auth)
+        .set(IDEMPOTENCY_KEY_HEADER, idem())
+        .send(base)
+        .expect(201);
+      const existing = rideCreatedSchema.parse(res.body).ride;
+      const [taken] = await ctx.db
+        .select({ token: rides.trackingToken })
+        .from(rides)
+        .where(eq(rides.id, existing.id));
+      if (!taken?.token) throw new Error('the ride has no tracking token');
+
+      const orderId = randomUUID();
+      const input = {
+        orderId,
+        status: 'requested' as const,
+        request: existing.request,
+        quote: existing.quote!,
+        bookingChannel: 'app' as const,
+        trackingToken: mintTrackingToken(),
+        pickupPin: null,
+        trip: { distanceMeters: 1_000, durationSeconds: 120 },
+        dispatcherNote: null,
+        createdBy: { kind: 'rider' as const, id: r.id },
+      };
+
+      // The second leg reuses a live ride's token: Postgres refuses it with a
+      // unique violation AFTER the first leg's insert has run.
+      await expect(
+        ctx.app
+          .get(RidesRepository)
+          .create([input, { ...input, trackingToken: taken.token }]),
+      ).rejects.toMatchObject({ cause: { code: '23505' } });
+
+      expect(await rowsOfOrder(orderId)).toHaveLength(0);
+    });
   });
 
   it('returns the same ride — and writes ONE row — for a repeated key (expected)', async () => {

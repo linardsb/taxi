@@ -333,8 +333,8 @@ describe('POST /dispatch/bookings (#19)', () => {
     const create = repo.create.bind(repo);
     const clash = jest
       .spyOn(repo, 'create')
-      .mockImplementation((input) =>
-        create({ ...input, trackingToken: token }),
+      .mockImplementation((inputs) =>
+        create(inputs.map((input) => ({ ...input, trackingToken: token }))),
       );
     const levels = [
       'log',
