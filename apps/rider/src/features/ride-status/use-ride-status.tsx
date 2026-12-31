@@ -85,6 +85,12 @@ export interface RideStatusState {
    * the REST read's `request.options`. Like the PIN, it never changes.
    */
   announceArrival: boolean;
+  /**
+   * The ride's tracking token (#63), or null for a legacy ride that never got
+   * one. From the REST read, like the PIN; it is what the live ETA (#17) reads
+   * `GET /track/:token` with, so the rider app has no second position source.
+   */
+  trackingToken: string | null;
   /** Counts every applied event and read, a repeated status included (#326). */
   revision: number;
   /**
@@ -162,6 +168,7 @@ export function useRideStatus(rideId: string | null): RideStatusState {
     linkAttempted: false,
     pickupPin: null,
     announceArrival: false,
+    trackingToken: null,
     revision: 0,
     unassignedAt: 0,
     driverId: null,
@@ -242,13 +249,21 @@ export function useRideStatus(rideId: string | null): RideStatusState {
           // beating both cold-start reads, the normal order right after
           // booking. Behind it the rider would see no PIN until a reconnect,
           // and the driver could lock out a ride the rider could have started.
-          // The announce flag (#259) rides here for the same reason.
+          // The announce flag (#259) and the tracking token (#17) ride here
+          // for the same reason.
           const announceArrival = ride.request.options.announceArrival;
+          const trackingToken = ride.trackingToken ?? null;
           setState((s) =>
             s.pickupPin === ride.pickupPin &&
-            s.announceArrival === announceArrival
+            s.announceArrival === announceArrival &&
+            s.trackingToken === trackingToken
               ? s
-              : { ...s, pickupPin: ride.pickupPin, announceArrival },
+              : {
+                  ...s,
+                  pickupPin: ride.pickupPin,
+                  announceArrival,
+                  trackingToken,
+                },
           );
           retryDelay = READ_RETRY_MS;
           // The join only happened for a socket that was already connected when
@@ -323,12 +338,18 @@ export function useRideStatus(rideId: string | null): RideStatusState {
       socket.removeAllListeners();
       socket.disconnect();
       // In the cleanup, not the body (`react-hooks/set-state-in-effect`): a
-      // `rideId` change must not carry the previous ride's PIN onto the next,
-      // nor its attempted link: the next ride's first frame is silent too.
+      // `rideId` change must not carry the previous ride's PIN or tracking
+      // token onto the next, nor its attempted link: the next ride's first
+      // frame is silent too.
       setState((s) =>
-        s.pickupPin === null && !s.linkAttempted
+        s.pickupPin === null && s.trackingToken === null && !s.linkAttempted
           ? s
-          : { ...s, pickupPin: null, linkAttempted: false },
+          : {
+              ...s,
+              pickupPin: null,
+              trackingToken: null,
+              linkAttempted: false,
+            },
       );
     };
   }, [api, onBeforeSignOut, rideId, session, signOut]);

@@ -4,6 +4,7 @@ import {
   formatMessage,
   RT,
   type AuthSession,
+  type TrackingView,
   type TripCard,
 } from '@taxi/shared';
 import { AccessibilityInfo } from 'react-native';
@@ -97,6 +98,28 @@ const ride = (status: string, driverId: string | null = null) => ({
   request: { options: { announceArrival: false } },
 });
 
+const trackView: TrackingView = {
+  state: 'arriving',
+  card: {
+    trip: null,
+    rates: card(null).rates,
+    complaintsEmail: 'sudzibas@example.invalid',
+    // The same driver and plate as the card the ride opens with.
+    assigned: {
+      carrierName: A.carrierName,
+      carrierRegisterNumber: A.carrierRegisterNumber,
+      driverName: A.driverName,
+      driverPhotoUrl: A.driverPhotoUrl,
+      driverRegisterNumber: A.driverRegisterNumber,
+      plate: A.plate,
+    },
+  },
+  position: { lat: 56.95, lng: 24.11, at: '2026-12-31T10:15:00.000Z' },
+  etaMinutes: 4,
+  dispatchPhone: '+37126123456',
+  updatedAt: '2026-12-31T10:15:05.000Z',
+};
+
 const emit = (status: string, previousStatus: string) =>
   mockHandlers.get(RT.rideStatus)!({
     rideId: RIDE_ID,
@@ -121,6 +144,7 @@ describe('the trip card on the status screen (#326)', () => {
   /** What the two reads answer; a test replaces either at any time. */
   let answerRide: () => Promise<unknown>;
   let answerCard: () => Promise<unknown>;
+  let answerTrack: () => Promise<unknown>;
   const cardReads = () =>
     mockRequest.mock.calls.filter(([, path]) =>
       (path as string).endsWith('/trip-card'),
@@ -130,8 +154,13 @@ describe('the trip card on the status screen (#326)', () => {
     mockHandlers.clear();
     mockRequest.mockReset();
     mockRequest.mockImplementation((_method: string, path: string) =>
-      path === `/rides/${RIDE_ID}/trip-card` ? answerCard() : answerRide(),
+      path === `/rides/${RIDE_ID}/trip-card`
+        ? answerCard()
+        : path.startsWith('/track/')
+          ? answerTrack()
+          : answerRide(),
     );
+    answerTrack = () => Promise.resolve(trackView);
     (router.useLocalSearchParams as jest.Mock).mockReturnValue({
       rideId: RIDE_ID,
     });
@@ -342,6 +371,26 @@ describe('the trip card on the status screen (#326)', () => {
     expect(screen.getByText(A.driverName!)).toBeTruthy();
 
     expect(announce.mock.calls).toEqual([['Auto ir atrasts']]);
+  });
+
+  it('T11b reads the ETA with the tracking token from the ride read (expected — #17)', async () => {
+    const token = 'AAAAAAAAAAAAAAAA';
+    answerRide = () =>
+      Promise.resolve({
+        ...ride('arriving', A.driverId),
+        trackingToken: token,
+      });
+    answerCard = () => Promise.resolve(card(A));
+    await render(<StatusScreen />);
+
+    expect(await screen.findByTestId('live-eta')).toHaveTextContent(
+      'Šoferis būs klāt pēc ~4 min',
+    );
+    expect(mockRequest).toHaveBeenCalledWith(
+      'GET',
+      `/track/${token}`,
+      expect.anything(),
+    );
   });
 
   it('T20 keeps the card and its driver once the ride is completed (expected)', async () => {

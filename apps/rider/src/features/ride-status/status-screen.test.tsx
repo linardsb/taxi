@@ -9,6 +9,7 @@ import { formatMessage, type TripCard } from '@taxi/shared';
 import { AccessibilityInfo, BackHandler } from 'react-native';
 import { ApiError } from '@/features/auth';
 import { StatusScreen } from './status-screen';
+import type { LiveTracking } from './use-live-tracking';
 
 const mockRequest = jest.fn();
 const mockSessionContext = {
@@ -40,6 +41,11 @@ jest.mock('./use-ride-status', () => ({
 
 const mockTripCard = { card: null as TripCard | null, failed: false };
 jest.mock('./use-trip-card', () => ({ useTripCard: () => mockTripCard }));
+
+const mockLive = { value: null as LiveTracking | null };
+jest.mock('./use-live-tracking', () => ({
+  useLiveTracking: () => mockLive.value,
+}));
 
 const CARD: TripCard = {
   pickup: 'Hanzas iela, Rīga',
@@ -92,6 +98,7 @@ describe('StatusScreen', () => {
       announceArrival: false,
     });
     Object.assign(mockTripCard, { card: null, failed: false });
+    mockLive.value = null;
     announce = jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation();
@@ -210,6 +217,50 @@ describe('StatusScreen', () => {
       'Auto ir klāt. PIN: 0 0 4 2',
       'Brauciens ir sācies',
     ]);
+  });
+
+  it('T9 shows the ETA and the position time, and speaks neither (expected — a11y, #17)', async () => {
+    const at = '2026-12-31T10:15:00.000Z';
+    Object.assign(mockStatus, { status: 'arriving' });
+    mockLive.value = { etaMinutes: 4, positionAt: at, leg: 'pickup' };
+    const { rerender } = await render(<StatusScreen />);
+
+    expect(screen.getByTestId('live-eta')).toHaveTextContent(
+      'Šoferis būs klāt pēc ~4 min',
+    );
+    const time = new Date(at).toLocaleTimeString('lv-LV', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    expect(screen.getByTestId('live-position')).toHaveTextContent(
+      `Šofera atrašanās vieta atjaunota ${time}`,
+    );
+
+    // The ETA moves every few seconds; it must never talk over the status.
+    mockLive.value = { etaMinutes: 3, positionAt: at, leg: 'pickup' };
+    await rerender(<StatusScreen />);
+    expect(screen.getByTestId('live-eta')).toHaveTextContent(
+      'Šoferis būs klāt pēc ~3 min',
+    );
+    expect(announce.mock.calls).toEqual([['Šoferis ir ceļā']]);
+  });
+
+  it('T10 counts to the destination, and hides both lines once there is no view (edge — #17)', async () => {
+    Object.assign(mockStatus, { status: 'in_progress' });
+    mockLive.value = {
+      etaMinutes: 7,
+      positionAt: '2026-12-31T10:15:00.000Z',
+      leg: 'destination',
+    };
+    const { rerender } = await render(<StatusScreen />);
+    expect(screen.getByTestId('live-eta')).toHaveTextContent(
+      'Galamērķī pēc ~7 min',
+    );
+
+    mockLive.value = null;
+    await rerender(<StatusScreen />);
+    expect(screen.queryByTestId('live-eta')).toBeNull();
+    expect(screen.queryByTestId('live-position')).toBeNull();
   });
 
   it('shows a reconnecting line while the socket is down (edge)', async () => {
