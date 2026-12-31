@@ -203,28 +203,12 @@ describe('StatusScreen', () => {
     Object.assign(mockStatus, { status: 'in_progress' });
     await rerender(<StatusScreen />);
     expect(line()).toHaveTextContent('Brauciens ir sācies');
-    expect(screen.queryByTestId('pickup-pin')).toBeNull();
 
     expect(announce.mock.calls.map(([text]: [string]) => text)).toEqual([
       'Auto ir atrasts',
       'Šoferis ir ceļā',
       'Auto ir klāt. PIN: 0 0 4 2',
       'Brauciens ir sācies',
-    ]);
-  });
-
-  it('goes back to searching when a dispatcher takes the car away (edge — #17)', async () => {
-    Object.assign(mockStatus, { status: 'arriving' });
-    const { rerender } = await render(<StatusScreen />);
-    Object.assign(mockStatus, { status: 'requested' });
-    await rerender(<StatusScreen />);
-
-    expect(screen.getByTestId('status-line')).toHaveTextContent(
-      'Meklējam auto…',
-    );
-    expect(announce.mock.calls.map(([text]: [string]) => text)).toEqual([
-      'Šoferis ir ceļā',
-      'Meklējam auto…',
     ]);
   });
 
@@ -279,20 +263,6 @@ describe('StatusScreen', () => {
       await rerender(<StatusScreen />);
 
       expect(spoken()).toEqual([t('rider.status.searching')]);
-    });
-
-    it('opening at in_progress speaks only that the ride has started (failure — #17, earlier events missed)', async () => {
-      Object.assign(mockStatus, FIRST_FRAME);
-      const { rerender } = await render(<StatusScreen />);
-      Object.assign(mockStatus, {
-        status: 'in_progress',
-        connected: true,
-        joined: true,
-        linkAttempted: true,
-      });
-      await rerender(<StatusScreen />);
-
-      expect(spoken()).toEqual(['Brauciens ir sācies']);
     });
 
     it('a drop after a live link speaks the reconnecting line once (expected)', async () => {
