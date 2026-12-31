@@ -13,7 +13,7 @@ import { RealtimeService } from '../realtime';
 import { rideFailureReason, rideFailureToThrow } from './ride-failure-reason';
 import {
   insertRideEvent,
-  showsReasonToRider,
+  reasonShownToRider,
   type RideEventActor,
 } from './ride-events.repository';
 
@@ -151,9 +151,7 @@ export class RideTransitionService {
     reason: string | null = null,
     reasonCode: CancelReasonCode | null = null,
   ): void {
-    const cancelReasonCode = showsReasonToRider(ride.status)
-      ? reasonCode
-      : null;
+    const cancelReasonCode = reasonShownToRider(ride.status, reasonCode);
     try {
       this.realtime.emitToRide(ride.id, RT.rideStatus, {
         rideId: ride.id,

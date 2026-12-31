@@ -45,7 +45,7 @@ export function logTransitionApplied(
   logger: Logger,
   ride: LoggableRide,
   actor: LifecycleActor,
-  actorId: string,
+  actorId: string | null,
   from: RideStatus,
   to: RideStatus,
   reason: TransitionReason | null = null,
@@ -79,7 +79,7 @@ export function logTransitionRejected(
   logger: Logger,
   ride: LifecycleRide,
   actor: LifecycleActor,
-  actorId: string,
+  actorId: string | null,
   to: RideStatus,
   cause: RejectionCause,
 ): void {

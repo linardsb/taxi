@@ -1,7 +1,12 @@
+import { ConflictException, Logger } from '@nestjs/common';
 import type { PlatformConfig } from '@taxi/shared';
 import type { Env } from '../../common/config/env.schema';
 import type { PlatformConfigService } from '../platform-config';
-import type { AwaitingRide, RidesRepository } from '../rides';
+import type {
+  AwaitingRide,
+  RideLifecycleService,
+  RidesRepository,
+} from '../rides';
 import type { DispatchRepository } from './dispatch.repository';
 import type { DispatchService } from './dispatch.service';
 import { DispatchSweeper } from './dispatch.sweeper';
@@ -18,6 +23,7 @@ const awaiting = (over: Partial<AwaitingRide> = {}): AwaitingRide =>
     request: {
       pickup: { location: { lat: 56.95, lng: 24.11 }, address: 'Brīvības 1' },
     },
+    bookingChannel: 'app',
     createdAt: new Date(),
     ...over,
   }) as AwaitingRide;
@@ -66,13 +72,23 @@ function build(
 
   const config = {
     forCity: () =>
-      Promise.resolve({ unclaimedAlertSeconds: 60 } as PlatformConfig),
+      Promise.resolve({
+        unclaimedAlertSeconds: 60,
+        noDriverFoundSeconds: 600,
+      } as PlatformConfig),
   } as unknown as PlatformConfigService;
 
-  const sweeper = new DispatchSweeper(dispatch, offers, rides, config, {
-    NODE_ENV: 'test',
-    DEFAULT_CITY_ID: CITY,
-  } as Env);
+  const cancel = jest.fn(() => Promise.resolve());
+  const lifecycle = { cancel } as unknown as RideLifecycleService;
+
+  const sweeper = new DispatchSweeper(
+    dispatch,
+    offers,
+    rides,
+    config,
+    lifecycle,
+    { NODE_ENV: 'test', DEFAULT_CITY_ID: CITY } as Env,
+  );
 
   return {
     sweeper,
@@ -83,6 +99,7 @@ function build(
     findPendingForRide,
     findAwaitingDispatch,
     countAttempts,
+    cancel,
   };
 }
 
@@ -218,5 +235,88 @@ describe('DispatchSweeper', () => {
     // A background pass would race the tick() every dispatch spec calls by hand.
     // `onModuleDestroy` must stay safe to call regardless, or jest hangs.
     expect(() => sweeper.onModuleDestroy()).not.toThrow();
+  });
+
+  describe('no driver found (#326)', () => {
+    const ago = (seconds: number) => new Date(Date.now() - seconds * 1000);
+
+    it('cancels an app ride that has waited 600 s in the pool (expected)', async () => {
+      const { sweeper, cancel } = build({
+        awaitingRides: [awaiting({ createdAt: ago(601) })],
+      });
+
+      await sweeper.tick();
+
+      expect(cancel).toHaveBeenCalledTimes(1);
+      expect(cancel).toHaveBeenCalledWith({
+        rideId: RIDE_ID,
+        eventActor: 'system',
+        actorId: null,
+        reasonCode: 'system_no_driver_found',
+        reasonText: null,
+      });
+    });
+
+    it('leaves a phone ride, and an app ride inside the deadline (edge)', async () => {
+      const { sweeper, cancel } = build({
+        awaitingRides: [
+          awaiting({
+            id: 'phone',
+            bookingChannel: 'phone',
+            createdAt: ago(601),
+          }),
+          awaiting({ id: 'young', createdAt: ago(599) }),
+        ],
+      });
+
+      await sweeper.tick();
+
+      expect(cancel).not.toHaveBeenCalled();
+    });
+
+    it('counts from the last release, not the booking (edge)', async () => {
+      const { sweeper, cancel } = build({
+        awaitingRides: [awaiting({ createdAt: ago(900) })],
+        lastReleasedAt: ago(100),
+      });
+
+      await sweeper.tick();
+
+      expect(cancel).not.toHaveBeenCalled();
+    });
+
+    it('cancels before the dispatch pass can offer the ride again (edge)', async () => {
+      const { sweeper, cancel, offerNext } = build({
+        awaitingRides: [awaiting({ createdAt: ago(601) })],
+      });
+
+      await sweeper.tick();
+
+      // The mocked repository still returns the ride to the dispatch pass.
+      expect(cancel.mock.invocationCallOrder[0]).toBeLessThan(
+        offerNext.mock.invocationCallOrder[0]!,
+      );
+    });
+
+    it('skips a ride somebody else moved first and goes on (failure)', async () => {
+      const failed = jest.spyOn(Logger.prototype, 'error');
+      const { sweeper, cancel } = build({
+        awaitingRides: [
+          awaiting({ id: 'taken', createdAt: ago(601) }),
+          awaiting({ id: 'left', createdAt: ago(601) }),
+        ],
+      });
+      cancel.mockRejectedValueOnce(
+        new ConflictException('ride_transition_conflict'),
+      );
+
+      await sweeper.tick();
+
+      expect(cancel).toHaveBeenLastCalledWith(
+        expect.objectContaining({ rideId: 'left' }),
+      );
+      expect(failed).not.toHaveBeenCalled();
+      failed.mockRestore();
+    });
   });
 });

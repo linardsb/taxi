@@ -125,11 +125,14 @@ Each step names the gesture, what should be spoken, and the pass condition.
 
 ### 7 — No drivers (the failure path)
 
-- **Setup:** with no driver app online, book and wait.
+- **Setup:** with no driver app online, book and wait. The deadline is
+  "Atcelt nepieņemtu lietotnes pasūtījumu pēc, sekundēs" at `/admin/config`
+  (600 s seeded); lower it for a shorter run, and put it back after.
 - **Expect after 60 s:** "Vēl meklējam auto." — announced once.
-- **Pass:** the app **never** says the search failed and never says "no drivers".
-  `dispatch:unclaimed` goes to Dina's board, not to the rider, and the app has no
-  basis for that claim.
+- **Expect after the deadline:** "Brauciens ir atcelts. Iemesls: Šoferis netika
+  atrasts" — announced once, with no cancel button, and "Pasūtīt jaunu braucienu" works.
+- **Pass:** nothing else is said in between. `dispatch:unclaimed` goes to Dina's
+  board, not to the rider (#326).
 
 ### 8 — Matched
 

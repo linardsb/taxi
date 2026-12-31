@@ -205,6 +205,7 @@ describe('ride events (integration, #316)', () => {
       geozoneId: ride.geozoneId,
       request: ride.request,
       createdAt: ride.createdAt,
+      bookingChannel: ride.bookingChannel,
     });
 
   const rideRow = async (rideId: string) =>

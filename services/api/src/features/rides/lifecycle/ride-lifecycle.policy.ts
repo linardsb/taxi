@@ -73,7 +73,8 @@ export interface CancelInput {
    * comes from `lifecycleActorFor(eventActor)`.
    */
   eventActor: RideEventActorKind;
-  actorId: string;
+  /** Null only for the system, which is nobody. */
+  actorId: string | null;
   reasonCode: CancelReasonCode | null;
   /** Free text — never logged. */
   reasonText: string | null;
@@ -81,8 +82,8 @@ export interface CancelInput {
 
 /**
  * K2: every human cancel must say why: rider, driver, dispatcher and admin
- * (#316, #322, #326). Only the system sends no code. A code must belong to the
- * cancelling actor's list — admin uses the dispatcher list.
+ * (#316, #322, #326). Only the system may omit a code. A code must belong to
+ * the cancelling actor's list — admin uses the dispatcher list.
  * Runs before any transaction, so a 422 writes nothing.
  */
 export function assertCancelReason(input: CancelInput): void {

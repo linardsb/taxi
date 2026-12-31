@@ -39,7 +39,7 @@ export class PlatformConfigRepository {
 
   /**
    * The one UPDATE of the row. Columns are named one by one, so nothing outside
-   * the admin's eight settings can be written. `updated_at` is the trigger's
+   * the admin's nine settings can be written. `updated_at` is the trigger's
    * (migration 0003). The service has just read the row, so it exists.
    */
   async update(
@@ -56,6 +56,7 @@ export class PlatformConfigRepository {
         defaultDispatchMode: patch.defaultDispatchMode,
         offerTimeoutSeconds: patch.offerTimeoutSeconds,
         unclaimedAlertSeconds: patch.unclaimedAlertSeconds,
+        noDriverFoundSeconds: patch.noDriverFoundSeconds,
         dispatchPhone: patch.dispatchPhone,
       })
       .where(eq(platformConfig.cityId, cityId))

@@ -215,6 +215,7 @@ describe('payments + ledger (integration)', () => {
       geozoneId: ride.geozoneId,
       request: ride.request,
       createdAt: ride.createdAt,
+      bookingChannel: ride.bookingChannel,
     });
 
   const pendingOffer = async (rideId: string) =>

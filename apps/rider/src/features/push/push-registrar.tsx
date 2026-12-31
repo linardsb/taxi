@@ -10,7 +10,7 @@ import {
 /**
  * Renders nothing. Registers the token once per sign-in, forgets it
  * server-side before sign-out, and routes a tapped ride push (the arrival, or
- * the driver's cancel) to that ride's status screen (#17, #326). It also knows
+ * a cancel with its reason) to that ride's status screen (#17, #326). It also knows
  * which screen is in front, so a push is hidden only where it repeats that
  * screen.
  *

@@ -63,11 +63,15 @@ export const lvAdmin = {
     'Brīdināt par nepieņemtu pasūtījumu pēc, sekundēs',
   'admin.config.unclaimed_alert_hint':
     'Ja nav brīva šofera vai pasūtījumu jau piedāvāja vairākiem šoferiem, brīdina uzreiz.',
+  'admin.config.no_driver_found':
+    'Atcelt nepieņemtu lietotnes pasūtījumu pēc, sekundēs',
+  'admin.config.no_driver_found_hint':
+    'Skaita no brīža, kad pasūtījums nonāca rindā; iestatiet ilgāku par brīdinājumu. Tālruņa pasūtījumus neatceļ. Jauns termiņš uzreiz attiecas arī uz lietotnes pasūtījumiem, kas jau gaida.',
   'admin.config.dispatch_phone': 'Dispečera tālrunis',
   'admin.config.dispatch_phone_hint':
     'Uz šo numuru pasažieris zvana no brauciena lapas.',
   'admin.config.saved':
-    'Saglabāts. Jaunie piedāvājumi izmanto šos iestatījumus, jau nosūtītie nemainās.',
+    'Saglabāts. Jaunie piedāvājumi izmanto šos iestatījumus, jau nosūtītie nemainās. Atcelšanas termiņš uzreiz attiecas arī uz lietotnes pasūtījumiem, kas jau gaida.',
   'admin.config.error_commission':
     'Ievadiet skaitli no 0 līdz 100, piemēram, 12.5.',
   'admin.config.error_amount':

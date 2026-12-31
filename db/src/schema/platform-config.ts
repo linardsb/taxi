@@ -43,6 +43,10 @@ export const platformConfig = pgTable('platform_config', {
   unclaimedAlertSeconds: integer('unclaimed_alert_seconds')
     .notNull()
     .default(60),
+  /** #326: an app ride's wait in the pool before the platform cancels it. */
+  noDriverFoundSeconds: integer('no_driver_found_seconds')
+    .notNull()
+    .default(600),
   /**
    * CONFIG, NOT CONSTANT: no column default — the SEED supplies the pilot
    * number; #20 makes it admin-editable. The migration backfills with a

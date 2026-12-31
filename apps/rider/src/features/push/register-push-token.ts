@@ -23,7 +23,7 @@ export const RIDE_CHANNEL = PUSH_CHANNEL_ID;
  * signed-in app start, like the driver app's equivalent.
  *
  * This is the rider's ONLY signal when the app is backgrounded, for the
- * arrival and for a driver's cancel (#326): #135 stopped their
+ * arrival and for a cancel with its reason (#326): #135 stopped their
  * `driver_arrived` SMS, and `/book/status` is a foreground screen. A rider who
  * declines the permission gets neither — an accepted cost, and the reason
  * `unavailable` is returned rather than thrown.

@@ -173,8 +173,15 @@ describe('driver trips (integration, #322)', () => {
 
   /** ONE ride, never `DispatchSweeper.tick()` — that acts on every open ride. */
   async function offerTo(ride: Ride, driverId: string): Promise<string> {
-    const { id, orderId, riderId, geozoneId, createdAt } = ride;
-    const awaiting = { id, orderId, riderId, geozoneId, createdAt };
+    const { id, orderId, riderId, geozoneId, bookingChannel, createdAt } = ride;
+    const awaiting = {
+      id,
+      orderId,
+      riderId,
+      geozoneId,
+      bookingChannel,
+      createdAt,
+    };
     await dispatch.offerNext({ ...awaiting, request: ride.request });
     const offers = await offersOf(ride.id, driverId);
     const pending = offers.filter((o) => o.status === 'pending');

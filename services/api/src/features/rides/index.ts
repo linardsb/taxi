@@ -33,13 +33,12 @@
  *   carries a `rider` block (name, phone), each field null outside its status
  *   window — `readDriverRide` / `toDriverRide` in `lifecycle/driver-ride.ts`.
  *   A dispatcher read stays unassigned; the board carries what Dina needs.
- * - `cancelled_by_system` STILL HAS NO PRODUCTION TRIGGER. The actor is
- *   supported end to end and covered by a spec. #12 was expected to be its
- *   caller via a payment pre-authorization failure, and is NOT: that ticket
- *   charges at settlement rather than pre-authorizing at booking, so the gap
- *   survives and is now unassigned. Whether to pre-authorize at request time is
- *   an open product question — it costs a provider call per booking and would
- *   let the platform refuse a ride the rider cannot pay for.
+ * - `cancelled_by_system` has one production trigger: the dispatch sweeper's
+ *   no-driver deadline (#326), which ends an app ride nobody took. #12 was
+ *   expected to add a payment pre-authorization failure, and did not: it
+ *   charges at settlement. Whether to pre-authorize at request time is an open
+ *   product question — it costs a provider call per booking and would let the
+ *   platform refuse a ride the rider cannot pay for.
  * - NO CANCELLATION FEE, no no-show flow, no free-cancellation window. Still
  *   open after #12, which deliberately scoped itself to settling a completed
  *   ride: every one of these is a money movement with no evidenced policy, and

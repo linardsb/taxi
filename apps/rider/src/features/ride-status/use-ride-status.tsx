@@ -25,8 +25,9 @@ import { createRiderSocket } from './socket';
  * first reading was to clear the whole cascade so the message could not fire
  * "while a driver is deciding" — but this message does not claim failure, and
  * 100 s of silence is the worse outcome for a rider with no visual spinner to
- * watch. What must never appear is "no drivers found": `dispatch:unclaimed`
- * goes to Dina's board, not to the ride room, and the app has no basis for it.
+ * watch. This line must never say "no drivers found": at 60 s the search is
+ * still running, and `dispatch:unclaimed` goes to Dina's board, not to the ride
+ * room. A search that does end arrives as a cancelled ride with its reason (#326).
  */
 export const STILL_SEARCHING_MS = 60_000;
 

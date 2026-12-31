@@ -276,7 +276,7 @@ export class RidesService {
    * field — the rider's own PIN, on this read only, never on `Ride` — so `id`,
    * `orderId`, `status`, `riderId`, `driverId`, `geozoneId`, `paymentMethod`,
    * `request`, `quote`, `bookingChannel`, `trackingToken`, `pickupPin`, the
-   * timestamps and `cancelReasonCode` (#326, a driver's cancel only).
+   * timestamps and `cancelReasonCode` (#326, `reasonShownToRider`).
    * `assignment` is `null` because `toRide` hardcodes it, so a dispatcher's
    * free-text override reason cannot reach a rider. `driverId` is
    * a bare uuid and NOT driver identity — no name, no plate, no phone, no

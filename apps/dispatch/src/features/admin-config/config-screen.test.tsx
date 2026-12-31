@@ -21,7 +21,7 @@ const lv = (key: MessageKey, params?: Record<string, string | number>) =>
 
 const PATH = '/admin/platform-config';
 
-/** The eight settings. No value is a schema default, and no two are alike. */
+/** The nine settings. No value is a schema default, and no two are alike. */
 const settings = {
   commissionPct: 15,
   hourlyGuaranteeCents: 1200,
@@ -30,6 +30,7 @@ const settings = {
   defaultDispatchMode: 'geozone_queue',
   offerTimeoutSeconds: 25,
   unclaimedAlertSeconds: 75,
+  noDriverFoundSeconds: 700,
   dispatchPhone: '+37120000001',
 };
 const row = {
@@ -47,6 +48,7 @@ type FieldKey =
   | 'admin.config.debt_limit'
   | 'admin.config.offer_timeout'
   | 'admin.config.unclaimed_alert'
+  | 'admin.config.no_driver_found'
   | 'admin.config.dispatch_phone';
 
 const field = (key: FieldKey) => screen.getByRole('textbox', { name: lv(key) });
@@ -130,12 +132,13 @@ describe('ConfigScreen', () => {
     expect(puts().map(([, , sent]) => sent)).toEqual([{ ...settings, ...zero }]);
   });
 
-  it('T11 saves all eight settings once and shows the stored row (expected)', async () => {
+  it('T11 saves all nine settings once and shows the stored row (expected)', async () => {
     const body = {
       ...settings,
       commissionPct: 12.5,
       driverDebtLimitCents: 29,
       defaultDispatchMode: 'auto_match',
+      noDriverFoundSeconds: 900,
       dispatchPhone: '+37129999000',
     };
     // Not the number sent, so the field can only have it from the answer.
@@ -149,6 +152,7 @@ describe('ConfigScreen', () => {
 
     type('admin.config.commission', '12,5');
     type('admin.config.debt_limit', '0,29');
+    type('admin.config.no_driver_found', '900');
     type('admin.config.dispatch_phone', '29 999 000');
     const mode = screen.getByRole('combobox', { name: lv('admin.config.dispatch_mode') });
     expect(mode).toHaveValue('geozone_queue');
@@ -183,6 +187,7 @@ describe('ConfigScreen', () => {
     type('admin.config.commission', '');
     type('admin.config.debt_limit', '1.234');
     type('admin.config.offer_timeout', '0');
+    type('admin.config.no_driver_found', 'abc');
     type('admin.config.dispatch_phone', '67000000');
     press(save());
 
@@ -192,6 +197,7 @@ describe('ConfigScreen', () => {
       field('admin.config.commission'),
       field('admin.config.debt_limit'),
       field('admin.config.offer_timeout'),
+      field('admin.config.no_driver_found'),
       field('admin.config.dispatch_phone'),
     ]);
     const messages: [FieldKey, string][] = [
@@ -199,6 +205,10 @@ describe('ConfigScreen', () => {
       ['admin.config.debt_limit', lv('admin.config.error_amount', { max: MAX_EUROS })],
       [
         'admin.config.offer_timeout',
+        lv('admin.config.error_seconds', { max: PLATFORM_CONFIG_INT_MAX }),
+      ],
+      [
+        'admin.config.no_driver_found',
         lv('admin.config.error_seconds', { max: PLATFORM_CONFIG_INT_MAX }),
       ],
       ['admin.config.dispatch_phone', lv('admin.config.error_phone')],

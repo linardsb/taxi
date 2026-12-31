@@ -100,7 +100,7 @@ export const rideStatusEventSchema = z.object({
   /**
    * Why the ride was cancelled, for the rider to read (#326). Null on every
    * other status, and on a cancel whose reason is not the rider's to see: the
-   * api decides which (`showsReasonToRider`). Null from an older api too.
+   * api decides which (`reasonShownToRider`). Null from an older api too.
    */
   cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable().default(null),
   at: z.string().datetime(),

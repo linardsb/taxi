@@ -64,6 +64,17 @@ export const platformConfigSchema = z.object({
     .max(PLATFORM_CONFIG_INT_MAX)
     .default(60),
   /**
+   * How long an app ride waits in the pool, from when it last entered it,
+   * before the platform cancels it as no driver found (#326; 600 s, Linards,
+   * 28 Dec). Phone rides are never cancelled by it.
+   */
+  noDriverFoundSeconds: z
+    .number()
+    .int()
+    .positive()
+    .max(PLATFORM_CONFIG_INT_MAX)
+    .default(600),
+  /**
    * The number the tracking page's "call dispatch" button dials (#63).
    * CONFIG, NOT CONSTANT — no zod default, seeded by the db workspace,
    * admin-editable via #20.
@@ -97,6 +108,7 @@ export const platformConfigUpdateSchema = z
     defaultDispatchMode: editable.defaultDispatchMode.removeDefault(),
     offerTimeoutSeconds: editable.offerTimeoutSeconds.removeDefault(),
     unclaimedAlertSeconds: editable.unclaimedAlertSeconds.removeDefault(),
+    noDriverFoundSeconds: editable.noDriverFoundSeconds.removeDefault(),
     dispatchPhone: editable.dispatchPhone,
   })
   .strict();

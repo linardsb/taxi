@@ -203,6 +203,7 @@ describe('tracking + ride SMS (integration)', () => {
       geozoneId: row!.geozoneId,
       request: rideRequestSchema.parse(row!.request),
       createdAt: row!.createdAt,
+      bookingChannel: row!.bookingChannel,
     });
     const [offer] = await ctx.db
       .select()

@@ -5,7 +5,7 @@
  * Owns the per-city knobs the platform runs on: every read of the row, and the
  * admin's `GET`/`PUT /admin/platform-config` (#20). Pricing consumes
  * `commissionPct`; dispatch consumes `offerTimeoutSeconds`,
- * `defaultDispatchMode` and `unclaimedAlertSeconds`.
+ * `defaultDispatchMode`, `unclaimedAlertSeconds` and `noDriverFoundSeconds`.
  *
  * KNOWN GAP — seen and accepted for the pilot, not overlooked:
  *

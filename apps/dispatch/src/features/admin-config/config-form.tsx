@@ -46,6 +46,7 @@ const ERROR: Record<Field, MessageKey> = {
   defaultDispatchMode: 'admin.error.invalid_input',
   offerTimeoutSeconds: 'admin.config.error_seconds',
   unclaimedAlertSeconds: 'admin.config.error_seconds',
+  noDriverFoundSeconds: 'admin.config.error_seconds',
   dispatchPhone: 'admin.config.error_phone',
 };
 
@@ -114,6 +115,13 @@ const FIELDS: ReadonlyArray<{
     max: PLATFORM_CONFIG_INT_MAX,
   },
   {
+    name: 'noDriverFoundSeconds',
+    label: 'admin.config.no_driver_found',
+    hint: 'admin.config.no_driver_found_hint',
+    inputMode: 'numeric',
+    max: PLATFORM_CONFIG_INT_MAX,
+  },
+  {
     name: 'dispatchPhone',
     label: 'admin.config.dispatch_phone',
     hint: 'admin.config.dispatch_phone_hint',
@@ -127,7 +135,7 @@ const hintStyle: React.CSSProperties = {
 };
 
 /**
- * The city's settings as one form (#20). A save sends all eight, checked first
+ * The city's settings as one form (#20). A save sends all nine, checked first
  * by the api's own schema: every refused field shows its error and the first
  * takes the focus, with no request made. A refused or failed save keeps what
  * was typed. Errors are worked out again at the next save, not while typing.

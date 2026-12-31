@@ -60,11 +60,15 @@ export const enAdmin = {
     'Alert about an unclaimed order after, seconds',
   'admin.config.unclaimed_alert_hint':
     'If no driver is free, or several drivers were already offered the order, the alert comes at once.',
+  'admin.config.no_driver_found':
+    'Cancel an unclaimed app order after, seconds',
+  'admin.config.no_driver_found_hint':
+    'Counted from when the order entered the pool; set it longer than the alert. Phone orders are never cancelled. A new deadline also applies at once to app orders already waiting.',
   'admin.config.dispatch_phone': 'Dispatch phone',
   'admin.config.dispatch_phone_hint':
     'Riders call this number from the ride tracking page.',
   'admin.config.saved':
-    'Saved. New offers use these settings; offers already sent do not change.',
+    'Saved. New offers use these settings; offers already sent do not change. The cancel deadline also applies at once to app orders already waiting.',
   'admin.config.error_commission':
     'Enter a number from 0 to 100, for example 12.5.',
   'admin.config.error_amount':

@@ -28,6 +28,7 @@ import {
 import { APP_ENV, type Env } from '../../../common/config/env.schema';
 import { AuthTokenService } from '../../auth';
 import { DispatchService } from '../../dispatch';
+import { RideLifecycleService } from './ride-lifecycle.service';
 
 /**
  * `GET /rides/:rideId` with a DRIVER token (#15): the read that re-joins a
@@ -200,6 +201,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
       geozoneId: ride.geozoneId,
       request: ride.request,
       createdAt: ride.createdAt,
+      bookingChannel: ride.bookingChannel,
     });
 
   const pendingOffer = async (rideId: string) =>
@@ -614,14 +616,24 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     expect(rows.map((row) => row.note)).toEqual([null, null]);
   });
 
-  // ---- #326: why the driver cancelled reaches the rider, and only that ----
+  // ---- #326: why the ride was cancelled reaches the rider, when it may ----
 
-  /** The app's own order: book, connect, then the read that joins the ride room. */
   async function riderOnAcceptedRide(riderNo: number, driverNo: number) {
     const d = await onlineDriver(
       driverNo,
       near(CENTRE_PICKUP.location, 0.001, 0),
     );
+    return {
+      d,
+      ...(await riderOnRide(riderNo, (auth) => bookAndAccept(auth, d.auth))),
+    };
+  }
+
+  /** The app's own order: book, connect, then the read that joins the ride room. */
+  async function riderOnRide(
+    riderNo: number,
+    bookRide: (riderAuth: string) => Promise<{ id: string }>,
+  ) {
     const r = await rider(riderNo);
     const pushToken = `ExponentPushToken[ridereadcancel${riderNo}]`;
     await http
@@ -629,7 +641,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
       .set('authorization', r.auth)
       .send({ token: pushToken })
       .expect(204);
-    const ride = await bookAndAccept(r.auth, d.auth);
+    const ride = await bookRide(r.auth);
     const socket = await connectClient(port, r.token);
     const read = async () =>
       (
@@ -640,7 +652,6 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
       ).body as unknown;
     expect(riderRideSchema.parse(await read()).cancelReasonCode).toBeNull();
     return {
-      d,
       ride,
       read,
       nextStatus: () =>
@@ -672,7 +683,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     });
     await waitUntil(() => pushes().length > 0, 'the cancel push');
     expect(pushes().map((s) => s.message.data)).toEqual([
-      { kind: 'ride_cancelled_by_driver', rideId: ride.id },
+      { kind: 'ride_cancelled', rideId: ride.id },
     ]);
   });
 
@@ -690,5 +701,47 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     const body = await read();
     expect(body).toMatchObject({ cancelReasonCode: null });
     expect(JSON.stringify(body)).not.toContain('dispatcher_rider_request');
+  });
+
+  it('no driver found reaches the rider with its reason: event, read and push (expected — #326)', async () => {
+    const { ride, read, nextStatus, pushes } = await riderOnRide(65, book);
+
+    const status = nextStatus();
+    // What the sweeper's deadline pass calls (`dispatch.sweeper.ts`).
+    await ctx.app.get(RideLifecycleService).cancel({
+      rideId: ride.id,
+      eventActor: 'system',
+      actorId: null,
+      reasonCode: 'system_no_driver_found',
+      reasonText: null,
+    });
+
+    const shown = {
+      status: 'cancelled_by_system',
+      cancelReasonCode: 'system_no_driver_found',
+    };
+    expect(await status).toMatchObject(shown);
+    expect(riderRideSchema.parse(await read())).toMatchObject(shown);
+    await waitUntil(() => pushes().length > 0, 'the cancel push');
+    expect(pushes().map((s) => s.message.data)).toEqual([
+      { kind: 'ride_cancelled', rideId: ride.id },
+    ]);
+  });
+
+  it("Dina's «no driver available» reaches the rider (edge — #326)", async () => {
+    const { ride, read, nextStatus, pushes } = await riderOnRide(66, book);
+    const dina = await dispatcher(67);
+
+    const status = nextStatus();
+    await http
+      .post(`/rides/${ride.id}/cancel`)
+      .set('authorization', dina.auth)
+      .send({ reasonCode: 'dispatcher_no_driver_available' })
+      .expect(201);
+
+    const shown = { cancelReasonCode: 'dispatcher_no_driver_available' };
+    expect(await status).toMatchObject(shown);
+    expect(riderRideSchema.parse(await read())).toMatchObject(shown);
+    await waitUntil(() => pushes().length > 0, 'the cancel push');
   });
 });

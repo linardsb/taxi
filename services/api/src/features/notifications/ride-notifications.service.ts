@@ -30,7 +30,7 @@ import {
 import { smsDriverName } from './sms-templates';
 
 /** The `kind` a rider push is logged under; `RiderPushData.kind` is the wire's. */
-type RiderPushKind = 'driver_arrived' | 'driver_cancelled';
+type RiderPushKind = 'driver_arrived' | 'ride_cancelled';
 
 /**
  * The rider's SMS and push story (#63, #17), hanging off two post-commit hooks:
@@ -41,9 +41,9 @@ type RiderPushKind = 'driver_arrived' | 'driver_cancelled';
  * goes to every channel and carries the tracking link; the driver-details AND
  * arrival messages go only to PHONE bookings (#63) — an app rider sees both
  * moments on the ride-status screen WHILE IT IS IN FRONT. A push tells them the
- * car arrived (#17), or that the driver cancelled and why (#326); the app hides
- * it only on that ride's own status screen. A phone booking gets no message for
- * a driver's cancel. Budget: 1 SMS/ride app channel, 3 phone channel. A phone
+ * car arrived (#17), or that the ride was cancelled and why, when the rider may
+ * read the reason (#326); the app hides it only on that ride's own status
+ * screen. A phone booking gets no message for a cancel. Budget: 1 SMS/ride app channel, 3 phone channel. A phone
  * ride booked with a pickup PIN (#258) gets `sms.driver_arrived_pin` in place of
  * the plain arrival text — same moment, same budget line, and still one segment
  * (`sms-budget.test.ts`).
@@ -127,7 +127,7 @@ export class RideNotificationsService {
     cancelReasonCode: CancelReasonCode | null = null,
   ): Promise<void> {
     if (cancelReasonCode !== null) {
-      await this.onDriverCancelled(ride, cancelReasonCode);
+      await this.onCancelledWithReason(ride, cancelReasonCode);
       return;
     }
     if (ride.status !== 'accepted' && ride.status !== 'arrived') return;
@@ -217,31 +217,37 @@ export class RideNotificationsService {
   }
 
   /**
-   * The driver cancelled after accepting (#326): the app rider is told, with
-   * the reason in their language. Its own `try`, because a failure here is a
-   * lost push: in `onStatus`'s it would raise the dispatcher's SMS alarm.
+   * A cancel whose reason the rider may read (#326): the driver's, or no
+   * driver found. The app rider is told, with the reason in their language.
+   * Its own `try`, because a failure here is a lost push: in `onStatus`'s it
+   * would raise the dispatcher's SMS alarm.
    */
-  private async onDriverCancelled(
+  private async onCancelledWithReason(
     ride: TransitionedRide,
     code: CancelReasonCode,
   ): Promise<void> {
     try {
       const details = await this.repository.rideById(ride.id);
       if (details?.bookingChannel !== 'app') return;
-      await this.pushToRider(details, 'driver_cancelled', (language) => ({
-        title: formatMessage(language, 'push.rider_cancelled_by_driver_title'),
-        body: formatMessage(language, 'push.rider_cancelled_by_driver_body', {
+      await this.pushToRider(details, 'ride_cancelled', (language) => ({
+        title: formatMessage(
+          language,
+          ride.status === 'cancelled_by_driver'
+            ? 'push.rider_cancelled_by_driver_title'
+            : 'push.rider_cancelled_title',
+        ),
+        body: formatMessage(language, 'push.rider_cancelled_body', {
           reason: formatMessage(language, REASON_LABEL_KEYS[code]),
         }),
         data: {
-          kind: 'ride_cancelled_by_driver',
+          kind: 'ride_cancelled',
           rideId: ride.id,
         } satisfies RiderPushData,
       }));
     } catch (error) {
       this.logPushFailed(
         ride.id,
-        'driver_cancelled',
+        'ride_cancelled',
         error instanceof Error ? error.message : 'unknown',
       );
     }

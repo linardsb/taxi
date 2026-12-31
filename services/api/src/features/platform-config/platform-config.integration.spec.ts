@@ -40,6 +40,7 @@ const CHANGED: PlatformConfigUpdate = {
   defaultDispatchMode: 'geozone_queue',
   offerTimeoutSeconds: 25,
   unclaimedAlertSeconds: 90,
+  noDriverFoundSeconds: 700,
   dispatchPhone: p(900),
 };
 
@@ -51,7 +52,7 @@ describe('GET/PUT /admin/platform-config (#20, integration)', () => {
   let adminAuth: string;
   let dispatcherAuth: string;
   let riderAuth: string;
-  /** The eight settings as this spec found them, written back after each test. */
+  /** The nine settings as this spec found them, written back after each test. */
   let original: PlatformConfigUpdate;
 
   const readRow = async () =>
@@ -88,6 +89,7 @@ describe('GET/PUT /admin/platform-config (#20, integration)', () => {
       defaultDispatchMode: row.defaultDispatchMode,
       offerTimeoutSeconds: row.offerTimeoutSeconds,
       unclaimedAlertSeconds: row.unclaimedAlertSeconds,
+      noDriverFoundSeconds: row.noDriverFoundSeconds,
       dispatchPhone: row.dispatchPhone,
     };
   });
@@ -151,7 +153,7 @@ describe('GET/PUT /admin/platform-config (#20, integration)', () => {
     );
   });
 
-  it('T6: all eight settings are stored, and both guarantees switch off again (expected)', async () => {
+  it('T6: all nine settings are stored, and both guarantees switch off again (expected)', async () => {
     for (const [field, value] of Object.entries(original))
       expect(CHANGED[field as keyof PlatformConfigUpdate]).not.toBe(value);
 

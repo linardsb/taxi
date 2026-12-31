@@ -161,23 +161,38 @@ describe('RideTransitionService', () => {
     expect(payload.orderId).toBe(ORDER_ID);
   });
 
-  it("carries a driver's cancel reason code to the ride room and the push, never a dispatcher's (expected + edge, #326)", () => {
+  it("carries a driver's reason and a no-driver reason to the ride room and the push, never a dispatcher's other code (expected + edge, #326)", () => {
     const { service, emitToRide, onStatus } = build();
     const byDriver = rideRow('cancelled_by_driver');
     const byDispatcher = rideRow('cancelled_by_dispatcher');
+    const bySystem = rideRow('cancelled_by_system');
 
     service.emitStatus(byDriver, 'accepted', null, 'driver_vehicle_problem');
     service.emitStatus(byDispatcher, 'accepted', null, 'dispatcher_other');
+    service.emitStatus(
+      byDispatcher,
+      'requested',
+      null,
+      'dispatcher_no_driver_available',
+    );
+    service.emitStatus(bySystem, 'requested', null, 'system_no_driver_found');
 
     expect(
       emitToRide.mock.calls.map(
         ([, , payload]: [string, string, { cancelReasonCode: unknown }]) =>
           payload.cancelReasonCode,
       ),
-    ).toEqual(['driver_vehicle_problem', null]);
+    ).toEqual([
+      'driver_vehicle_problem',
+      null,
+      'dispatcher_no_driver_available',
+      'system_no_driver_found',
+    ]);
     expect(onStatus.mock.calls).toEqual([
       [byDriver, 'accepted', 'driver_vehicle_problem'],
       [byDispatcher, 'accepted', null],
+      [byDispatcher, 'requested', 'dispatcher_no_driver_available'],
+      [bySystem, 'requested', 'system_no_driver_found'],
     ]);
   });
 
