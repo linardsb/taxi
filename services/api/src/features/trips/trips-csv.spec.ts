@@ -1,5 +1,5 @@
-import type { CarrierTrip } from '@taxi/shared';
-import { tripsCsv } from './trips-csv';
+import type { AdminTrip, CarrierTrip } from '@taxi/shared';
+import { adminTripsCsv, tripsCsv } from './trips-csv';
 
 const BOM = '\uFEFF';
 const CRLF = '\r\n';
@@ -68,5 +68,38 @@ describe('tripsCsv (#323)', () => {
 
   it('T34: an empty list is the BOM, the RU header and one CRLF (edge)', () => {
     expect(tripsCsv([], 'ru')).toBe(`${BOM}${RU_HEADER}${CRLF}`);
+  });
+});
+
+/** `trip()` as the admin's row (#20): a carrier and a commission added. */
+const adminTrip = (over: Partial<AdminTrip> = {}): AdminTrip => ({
+  ...trip(),
+  carrierName: 'SIA Alfa',
+  commissionCents: 188,
+  ...over,
+});
+
+describe('adminTripsCsv (#20)', () => {
+  it('C1: a provided trip is the carrier columns, then fare and commission as plain numbers a spreadsheet can add, and its carrier (expected)', () => {
+    expect(onlyRow(adminTripsCsv([adminTrip()], 'en'))).toBe(
+      `${ID},2026-06-15,10:30,Jānis Bērziņš,provided,Provided,,,Rīgas centrs,12.50,SIA Alfa,1.88`,
+    );
+  });
+
+  it('C2: no fare and no commission are empty cells, and no carrier is its label (edge)', () => {
+    expect(
+      onlyRow(
+        adminTripsCsv(
+          [
+            adminTrip({
+              carrierName: null,
+              fareCents: null,
+              commissionCents: null,
+            }),
+          ],
+          'lv',
+        ),
+      ),
+    ).toMatch(/,,Nav norādīts,$/);
   });
 });

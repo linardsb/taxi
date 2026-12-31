@@ -6,7 +6,7 @@ export interface TripFilter {
 }
 
 /**
- * The query string for `GET /carrier/trips` and its export. An empty field is
+ * The query string for `GET /carrier/trips`, `GET /admin/trips` and their exports. An empty field is
  * left out, never sent as `driverId=`, which the api refuses as no uuid.
  */
 export function tripQuery(

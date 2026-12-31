@@ -7,13 +7,12 @@ import {
   formatMessage,
   REASON_LABEL_KEYS,
   TRIP_STATUS_LABEL_KEYS,
-  type CarrierDriver,
   type CarrierTrip,
   type MessageKey,
 } from '@taxi/shared';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { z } from 'zod';
+import { z, type ZodType, type ZodTypeDef } from 'zod';
 import {
   alertStyle,
   fieldStyle,
@@ -32,7 +31,40 @@ import { tripQuery, type TripFilter } from './trip-query';
 
 const t = (key: MessageKey) => formatMessage('lv', key);
 
-const driverListSchema = z.array(carrierDriverSchema);
+/** A driver in the filter's drop-down, as both the carrier's and the admin's lists give one. */
+export interface TripDriver {
+  userId: string;
+  displayName: string | null;
+  phone: string;
+}
+
+/** One column of the table: its header and the text of its cell. */
+export interface TripColumn<T> {
+  label: MessageKey;
+  cell: (trip: T) => string;
+}
+
+/** The columns every trips screen starts with: everything of a trip but the fare. */
+export const BASE_TRIP_COLUMNS: readonly TripColumn<
+  Omit<CarrierTrip, 'fareCents'>
+>[] = [
+  { label: 'carrier.trips.col_day', cell: (trip) => trip.day },
+  { label: 'carrier.trips.col_time', cell: (trip) => trip.time },
+  {
+    label: 'carrier.trips.col_driver',
+    cell: (trip) => trip.driverName ?? t('carrier.drivers.no_name'),
+  },
+  {
+    label: 'carrier.trips.col_status',
+    cell: (trip) => t(TRIP_STATUS_LABEL_KEYS[trip.status]),
+  },
+  {
+    label: 'carrier.trips.col_reason',
+    cell: (trip) =>
+      trip.reasonCode === null ? '—' : t(REASON_LABEL_KEYS[trip.reasonCode]),
+  },
+  { label: 'carrier.trips.col_area', cell: (trip) => trip.pickupArea ?? '—' },
+];
 
 /** Today and 29 days before it, in Riga: the last 30 days, both inclusive. */
 export function defaultRange(now: Date): { from: string; to: string } {
@@ -61,31 +93,67 @@ interface Query {
 }
 
 /** The trips shown so far for `query.filter`, and how the last request went. */
-interface Loaded {
+interface Loaded<T> {
   query: Query;
-  trips: CarrierTrip[];
+  trips: T[];
   nextBefore: string | null;
   error: MessageKey | null;
 }
 
-const COLUMNS: readonly MessageKey[] = [
-  'carrier.trips.col_day',
-  'carrier.trips.col_time',
-  'carrier.trips.col_driver',
-  'carrier.trips.col_status',
-  'carrier.trips.col_reason',
-  'carrier.trips.col_area',
-  'carrier.trips.col_fare',
+const driverListSchema = z.array(carrierDriverSchema);
+
+/** Module level, so the drivers effect runs once, not on every render. */
+const loadCarrierDrivers = () =>
+  adminFetch('/carrier/drivers', driverListSchema);
+
+const CARRIER_COLUMNS: readonly TripColumn<CarrierTrip>[] = [
+  ...BASE_TRIP_COLUMNS,
+  {
+    label: 'carrier.trips.col_fare',
+    cell: (trip) => formatEur(trip.fareCents),
+  },
 ];
 
-/**
- * The carrier's trips (#323): `GET /carrier/trips` for the applied filters,
- * newest first, a page at a time, and the CSV of the same filters. The date
- * range starts at the last 30 days; the api itself has no default and no
- * floor. State is written only in promise callbacks, as in `CarrierHome`, so
- * loading is derived: no result for the current query yet.
- */
+/** The carrier's trips (#323), on `TripsScreen`. */
 export function CarrierTrips() {
+  return (
+    <TripsScreen
+      path="/carrier/trips"
+      pageSchema={carrierTripPageSchema}
+      loadDrivers={loadCarrierDrivers}
+      columns={CARRIER_COLUMNS}
+      title="carrier.trips.title"
+    />
+  );
+}
+
+/**
+ * A trips screen (#323; the admin's too, #20): `GET <path>` for the applied
+ * filters, newest first, a page at a time, and the CSV of the same filters
+ * from `<path>/export`. The date range starts at the last 30 days; the api
+ * itself has no default and no floor. State is written only in promise
+ * callbacks, as in `CarrierHome`, so loading is derived: no result for the
+ * current query yet. `pageSchema` and `loadDrivers` must be module-level
+ * constants: a new one each render re-runs an effect, and the list reloads.
+ * Element ids are fixed, as only one trips screen is ever mounted.
+ */
+export function TripsScreen<T extends { id: string }>({
+  path,
+  pageSchema,
+  loadDrivers,
+  columns,
+  title,
+}: Readonly<{
+  path: string;
+  pageSchema: ZodType<
+    { trips: T[]; nextBefore: string | null },
+    ZodTypeDef,
+    unknown
+  >;
+  loadDrivers: () => Promise<readonly TripDriver[]>;
+  columns: readonly TripColumn<T>[];
+  title: MessageKey;
+}>) {
   const router = useRouter();
   const [draft, setDraft] = useState<TripFilter>(() => ({
     ...defaultRange(new Date()),
@@ -97,8 +165,8 @@ export function CarrierTrips() {
     nonce: 0,
   }));
   const [invalid, setInvalid] = useState(false);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [drivers, setDrivers] = useState<CarrierDriver[]>([]);
+  const [loaded, setLoaded] = useState<Loaded<T> | null>(null);
+  const [drivers, setDrivers] = useState<readonly TripDriver[]>([]);
   const heading = useRef<HTMLHeadingElement>(null);
   const table = useRef<HTMLTableElement>(null);
 
@@ -110,7 +178,7 @@ export function CarrierTrips() {
   // A failed load leaves only «Visi šoferi»; the list reports its own errors.
   useEffect(() => {
     let live = true;
-    adminFetch('/carrier/drivers', driverListSchema).then(
+    loadDrivers().then(
       (list) => {
         if (live) setDrivers(list);
       },
@@ -119,7 +187,7 @@ export function CarrierTrips() {
     return () => {
       live = false;
     };
-  }, []);
+  }, [loadDrivers]);
 
   useEffect(() => {
     let live = true;
@@ -128,11 +196,11 @@ export function CarrierTrips() {
       query.before === null ? {} : { before: query.before },
     );
     // A next page keeps what is shown for the same filters; a new filter starts over.
-    const kept = (prev: Loaded | null) =>
+    const kept = (prev: Loaded<T> | null) =>
       query.before !== null && prev?.query.filter === query.filter
         ? prev.trips
         : [];
-    adminFetch(`/carrier/trips?${qs}`, carrierTripPageSchema).then(
+    adminFetch(`${path}?${qs}`, pageSchema).then(
       (page) => {
         if (!live) return;
         setLoaded((prev) => ({
@@ -161,7 +229,7 @@ export function CarrierTrips() {
     return () => {
       live = false;
     };
-  }, [query, signOut]);
+  }, [path, pageSchema, query, signOut]);
 
   const apply = (event: React.FormEvent) => {
     event.preventDefault();
@@ -199,7 +267,7 @@ export function CarrierTrips() {
         tabIndex={-1}
         style={{ margin: 0, fontSize: 'var(--font-size-xl)' }}
       >
-        {t('carrier.trips.title')}
+        {t(title)}
       </h1>
 
       <form
@@ -261,7 +329,11 @@ export function CarrierTrips() {
         </p>
       )}
 
-      <ExportTripsButton filter={query.filter} onSignOut={signOut} />
+      <ExportTripsButton
+        path={`${path}/export`}
+        filter={query.filter}
+        onSignOut={signOut}
+      />
 
       {trips.length > 0 && (
         // Named by the heading above, not a caption that would repeat it.
@@ -273,9 +345,9 @@ export function CarrierTrips() {
         >
           <thead>
             <tr>
-              {COLUMNS.map((key) => (
-                <th key={key} scope="col" style={cellStyle}>
-                  {t(key)}
+              {columns.map((column) => (
+                <th key={column.label} scope="col" style={cellStyle}>
+                  {t(column.label)}
                 </th>
               ))}
             </tr>
@@ -283,21 +355,11 @@ export function CarrierTrips() {
           <tbody>
             {trips.map((trip) => (
               <tr key={trip.id}>
-                <td style={cellStyle}>{trip.day}</td>
-                <td style={cellStyle}>{trip.time}</td>
-                <td style={cellStyle}>
-                  {trip.driverName ?? t('carrier.drivers.no_name')}
-                </td>
-                <td style={cellStyle}>
-                  {t(TRIP_STATUS_LABEL_KEYS[trip.status])}
-                </td>
-                <td style={cellStyle}>
-                  {trip.reasonCode === null
-                    ? '—'
-                    : t(REASON_LABEL_KEYS[trip.reasonCode])}
-                </td>
-                <td style={cellStyle}>{trip.pickupArea ?? '—'}</td>
-                <td style={cellStyle}>{formatEur(trip.fareCents)}</td>
+                {columns.map((column) => (
+                  <td key={column.label} style={cellStyle}>
+                    {column.cell(trip)}
+                  </td>
+                ))}
               </tr>
             ))}
           </tbody>

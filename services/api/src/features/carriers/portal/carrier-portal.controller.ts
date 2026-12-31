@@ -26,14 +26,13 @@ import {
   type CarrierVehicleCreate,
 } from '@taxi/shared';
 import { ZodValidationPipe } from '../../../common/zod-validation.pipe';
-import { TripsRepository, type CarrierTripScope } from '../../trips';
+import { tripsCsv, TripsRepository, type CarrierTripScope } from '../../trips';
 import { CarrierPortalRepository } from './carrier-portal.repository';
 import {
   CarrierScoped,
   CurrentCarrier,
   type CarrierScope,
 } from './carrier-scope';
-import { tripsCsv } from './trips-csv';
 
 /**
  * The one place a carrier's trip scope is built: the carrier from the guard,
@@ -43,6 +42,7 @@ const tripScope = (
   scope: CarrierScope,
   query: CarrierTripFilter,
 ): CarrierTripScope => ({
+  kind: 'carrier',
   carrierId: scope.carrierId,
   driverId: query.driverId,
   from: query.from,

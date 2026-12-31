@@ -164,7 +164,7 @@ One read model serves the rider status screen and the public tracking page: carr
 
 ### K11 Staff access log (C5, G10)
 
-`staff_access_log` table, persisted, written from the read paths that show personal data to staff: admin driver list/detail, admin list of waiting cars (#391), dispatch board, roster, customer lookup/venues/create, pickup PIN. It is **not** in the protected set: FPDAL 37 says such logs are kept **at most 1 year unless law or the nature of the processing says otherwise** (`statute`, P30 in `gdpr-platform-obligations.md`), so it has a purge job. Admin/dispatcher *actions* on drivers are covered by `approval_decisions` and the version tables; the phone-booking audit insert becomes part of the ride's transaction instead of log-only.
+`staff_access_log` table, persisted, written from the read paths that show personal data to staff: admin driver list/detail, admin list of waiting cars (#391), admin trips list and CSV (#20), dispatch board, roster, customer lookup/venues/create, pickup PIN. It is **not** in the protected set: FPDAL 37 says such logs are kept **at most 1 year unless law or the nature of the processing says otherwise** (`statute`, P30 in `gdpr-platform-obligations.md`), so it has a purge job. Admin/dispatcher *actions* on drivers are covered by `approval_decisions` and the version tables; the phone-booking audit insert becomes part of the ride's transaction instead of log-only.
 
 ### K12 Retention and backups
 

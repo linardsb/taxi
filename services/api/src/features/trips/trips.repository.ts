@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  carriers,
   geozones,
   rideEvents,
   rideOffers,
@@ -13,6 +14,8 @@ import {
   fareSplitSchema,
   readDisplayName,
   tripStatusFor,
+  type AdminTrip,
+  type AdminTripPage,
   type AssignmentSource,
   type CarrierTrip,
   type CarrierTripPage,
@@ -37,6 +40,7 @@ import {
 
 /** A driver's own trips, and how far back. Built from the token, never from a request. */
 export interface DriverTripScope {
+  kind: 'driver';
   driverId: string;
   days: number;
 }
@@ -49,6 +53,7 @@ export interface DriverTripScope {
  * days in the business timezone.
  */
 export interface CarrierTripScope {
+  kind: 'carrier';
   carrierId: string;
   driverId?: string;
   from?: string;
@@ -61,10 +66,26 @@ export interface CarrierTripScope {
  * the driver's rule.
  */
 export interface RiderTripScope {
+  kind: 'rider';
   riderId: string;
 }
 
-type TripScope = DriverTripScope | CarrierTripScope | RiderTripScope;
+/**
+ * The admin's trips (#20): the offer a driver accepted on each ride, any
+ * carrier's or none. No time floor; the filters are the carrier's.
+ */
+export interface AdminTripScope {
+  kind: 'admin';
+  driverId?: string;
+  from?: string;
+  to?: string;
+}
+
+/** `kind` is set only by each route's scope builder; every reader switches on it. */
+type TripScope =
+  DriverTripScope | CarrierTripScope | RiderTripScope | AdminTripScope;
+
+type TripFilter = Pick<AdminTripScope, 'driverId' | 'from' | 'to'>;
 
 interface TripRow {
   id: string;
@@ -80,6 +101,8 @@ interface TripRow {
   /** The RIDE's `cancelled_by_driver` reason; this driver's only if they held it. */
   cancelReason: RideReasonCode | null;
   pickupArea: string | null;
+  /** `null` on an offer from before migration 0035. */
+  carrierName: string | null;
   pickup: unknown;
   destination: unknown;
   split: unknown;
@@ -115,6 +138,20 @@ function toCarrierTrip(row: TripRow): CarrierTrip | null {
   };
 }
 
+/** The carrier's trip plus its carrier and, on a `provided` one only, fare and commission. */
+function toAdminTrip(row: TripRow): AdminTrip | null {
+  const trip = toCarrierTrip(row);
+  if (trip === null) return null;
+  const split =
+    trip.status === 'provided' ? fareSplitSchema.parse(row.split) : null;
+  return {
+    ...trip,
+    carrierName: row.carrierName,
+    fareCents: split?.totalCents ?? null,
+    commissionCents: split?.commissionCents ?? null,
+  };
+}
+
 /** `null` while the ride runs. Field by field: the row also holds the driver and the commission. */
 function toRiderTrip(row: TripRow): RiderTrip | null {
   const status = acceptedTripStatusFor(row.rideStatus);
@@ -133,20 +170,47 @@ function toRiderTrip(row: TripRow): RiderTrip | null {
   };
 }
 
+/** A cursor's offer, matched by the scope's owner. Module level: the builder needs no `db`. */
+const edge = alias(rideOffers, 'edge');
+
 /**
- * The one read of past trips, with three readers: the driver's own (#322), the
- * carrier's (#323) and the rider's own (#17). One `ride_offers` row is one
- * trip, and amounts and addresses are that row's own snapshot: what this
- * driver was shown, and what the settled split was copied from. So a later
- * driver's data cannot appear here.
+ * The carrier's and the admin's filters: one driver, and inclusive days in the
+ * business timezone. Postgres does the calendar, as `driverEarningsToday` does:
+ * a day opens at local midnight. Bounds compare `sent_at` itself, never a cast
+ * of it, so the carrier's `(carrier_id, sent_at)` index applies. No index
+ * leads the admin's read (`status = 'accepted'`, by `sent_at`), so its pages
+ * scan `ride_offers`: `derived`, assuming 20 drivers at 40 offers a day
+ * (`expected`), 292,000 rows after a year (20 × 40 × 365). Add a partial index
+ * on `(sent_at, id) WHERE status = 'accepted'` when a page takes over a second.
+ */
+function filterWhere({ driverId, from, to }: TripFilter): SQL | undefined {
+  const tz = sql`${BUSINESS_DAY_TIMEZONE}::text`;
+  return and(
+    driverId === undefined ? undefined : eq(rideOffers.driverId, driverId),
+    from === undefined
+      ? undefined
+      : sql`${rideOffers.sentAt} >= (${from}::date::timestamp AT TIME ZONE ${tz})`,
+    to === undefined
+      ? undefined
+      : sql`${rideOffers.sentAt} < ((${to}::date + 1)::timestamp AT TIME ZONE ${tz})`,
+  );
+}
+
+/**
+ * The one read of past trips, with four readers: the driver's own (#322), the
+ * carrier's (#323), the rider's own (#17) and the admin's (#20). One
+ * `ride_offers` row is one trip, and amounts and addresses are that row's own
+ * snapshot: what this driver was shown, and what the settled split was copied
+ * from. So a later driver's data cannot appear here.
  *
  * NO STATUS FILTER IN SQL. `tripStatusFor` decides what a row counts as; a
- * filter here would be a second classifier. A page is therefore a row or two
- * short when an offer is pending or its ride still runs, which is why a caller
- * follows `nextBefore` and never the row count. The one exception is the
- * rider's scope, which keeps `accepted` offers only: that says WHICH of a
- * ride's offers is the rider's row (at most one is accepted), not how the ride
- * ended. Without it a ride repeats once per declined or expired offer.
+ * filter here would be a second classifier. A page is therefore short by
+ * every offer in it that is still pending or whose ride still runs, which is
+ * why a caller follows `nextBefore` and never the row count. The one
+ * exception is the rider's and the admin's scopes, which keep `accepted`
+ * offers only: that says WHICH of a ride's offers is the ride's row (at most
+ * one is accepted), not how the ride ended. Without it a ride repeats once per
+ * declined or expired offer.
  *
  * `rides.request`, `dispatcher_note`, `rider_id` and the reason's free text
  * are deliberately not selected: each can identify the rider. The rider's
@@ -189,27 +253,34 @@ export class TripsRepository {
     };
   }
 
-  /**
-   * Every trip in the scope, for the CSV. Pages through `nextBefore` and
-   * refuses once more than `maxRows` offers were READ (`TRIP_EXPORT_MAX_ROWS`),
-   * so a file is whole or not served.
-   */
-  async exportForCarrier(
+  /** As `list`, one trip per ride, every carrier's. */
+  async listForAdmin(
+    scope: AdminTripScope,
+    before?: string,
+  ): Promise<AdminTripPage> {
+    const { rows, nextBefore } = await this.page(scope, before, TRIP_PAGE_SIZE);
+    return {
+      trips: rows.map(toAdminTrip).filter((trip) => trip !== null),
+      nextBefore,
+    };
+  }
+
+  /** Every trip in the scope, for the carrier's CSV (`exportAll`). */
+  exportForCarrier(
     scope: CarrierTripScope,
     maxRows = TRIP_EXPORT_MAX_ROWS,
     pageSize = TRIP_EXPORT_PAGE_SIZE,
   ): Promise<CarrierTrip[] | 'too_large'> {
-    const trips: CarrierTrip[] = [];
-    let read = 0;
-    let before: string | undefined;
-    do {
-      const page = await this.page(scope, before, pageSize);
-      read += page.rows.length;
-      if (read > maxRows) return 'too_large';
-      trips.push(...page.rows.map(toCarrierTrip).filter((t) => t !== null));
-      before = page.nextBefore ?? undefined;
-    } while (before !== undefined);
-    return trips;
+    return this.exportAll(scope, toCarrierTrip, maxRows, pageSize);
+  }
+
+  /** Every trip in the scope, for the admin's CSV (`exportAll`). */
+  exportForAdmin(
+    scope: AdminTripScope,
+    maxRows = TRIP_EXPORT_MAX_ROWS,
+    pageSize = TRIP_EXPORT_PAGE_SIZE,
+  ): Promise<AdminTrip[] | 'too_large'> {
+    return this.exportAll(scope, toAdminTrip, maxRows, pageSize);
   }
 
   /** `undefined` for a missing trip, another driver's, a too old one and a running one alike. */
@@ -230,6 +301,57 @@ export class TripsRepository {
   }
 
   /**
+   * Pages through `nextBefore` and refuses once more than `maxRows` offers were
+   * READ (`TRIP_EXPORT_MAX_ROWS`), so a file is whole or not served.
+   */
+  private async exportAll<T>(
+    scope: TripScope,
+    toRow: (row: TripRow) => T | null,
+    maxRows: number,
+    pageSize: number,
+  ): Promise<T[] | 'too_large'> {
+    const trips: T[] = [];
+    let read = 0;
+    let before: string | undefined;
+    do {
+      const page = await this.page(scope, before, pageSize);
+      read += page.rows.length;
+      if (read > maxRows) return 'too_large';
+      for (const row of page.rows) {
+        const trip = toRow(row);
+        if (trip !== null) trips.push(trip);
+      }
+      before = page.nextBefore ?? undefined;
+    } while (before !== undefined);
+    return trips;
+  }
+
+  /**
+   * Which offers may be a cursor: the scope owner's, whatever their status
+   * now. The rider's and the admin's are not limited to `accepted`: a running
+   * ride's offer can be the cursor and be revoked by a reassign before the
+   * next page is read. The admin owns every offer.
+   */
+  private cursorOwner(scope: TripScope): SQL | undefined {
+    switch (scope.kind) {
+      case 'driver':
+        return eq(edge.driverId, scope.driverId);
+      case 'carrier':
+        return eq(edge.carrierId, scope.carrierId);
+      case 'rider':
+        return inArray(
+          edge.rideId,
+          this.db
+            .select({ id: rides.id })
+            .from(rides)
+            .where(eq(rides.riderId, scope.riderId)),
+        );
+      case 'admin':
+        return undefined;
+    }
+  }
+
+  /**
    * `size` offers at most, newest first. The one extra row read only tells
    * whether a next page exists; it is not returned.
    */
@@ -239,26 +361,11 @@ export class TripsRepository {
     size: number,
   ): Promise<{ rows: TripRow[]; nextBefore: string | null }> {
     // The builder goes into the template unwrapped: drizzle adds the brackets.
-    const edge = alias(rideOffers, 'edge');
-    // The rider's is not limited to `accepted`: a running ride's offer can be
-    // the cursor and be revoked by a reassign before the next page is read.
-    const owner =
-      'riderId' in scope
-        ? inArray(
-            edge.rideId,
-            this.db
-              .select({ id: rides.id })
-              .from(rides)
-              .where(eq(rides.riderId, scope.riderId)),
-          )
-        : 'carrierId' in scope
-          ? eq(edge.carrierId, scope.carrierId)
-          : eq(edge.driverId, scope.driverId);
     const older = before
       ? sql`(${rideOffers.sentAt}, ${rideOffers.id}) < ${this.db
           .select({ sentAt: edge.sentAt, id: edge.id })
           .from(edge)
-          .where(and(eq(edge.id, before), owner))}`
+          .where(and(eq(edge.id, before), this.cursorOwner(scope)))}`
       : undefined;
     const rows = await this.select(scope, older)
       .orderBy(desc(rideOffers.sentAt), desc(rideOffers.id))
@@ -270,38 +377,30 @@ export class TripsRepository {
     };
   }
 
-  /**
-   * Postgres does the calendar, as `driverEarningsToday` does: a day opens at
-   * local midnight. Bounds compare `sent_at` itself, never a cast of it, so
-   * the `(…, sent_at)` indexes apply.
-   */
+  /** The calendar is Postgres's, as in `filterWhere`. */
   private scopeWhere(scope: TripScope): SQL | undefined {
-    if ('riderId' in scope) {
-      return and(
-        eq(rides.riderId, scope.riderId),
-        eq(rideOffers.status, 'accepted'),
-      );
+    switch (scope.kind) {
+      case 'driver': {
+        const tz = sql`${BUSINESS_DAY_TIMEZONE}::text`;
+        const windowStart = sql`(((now() AT TIME ZONE ${tz})::date - ${scope.days}::int)::timestamp AT TIME ZONE ${tz})`;
+        return and(
+          eq(rideOffers.driverId, scope.driverId),
+          sql`${rideOffers.sentAt} >= ${windowStart}`,
+        );
+      }
+      case 'carrier':
+        return and(
+          eq(rideOffers.carrierId, scope.carrierId),
+          filterWhere(scope),
+        );
+      case 'rider':
+        return and(
+          eq(rides.riderId, scope.riderId),
+          eq(rideOffers.status, 'accepted'),
+        );
+      case 'admin':
+        return and(eq(rideOffers.status, 'accepted'), filterWhere(scope));
     }
-    const tz = sql`${BUSINESS_DAY_TIMEZONE}::text`;
-    if (!('carrierId' in scope)) {
-      const windowStart = sql`(((now() AT TIME ZONE ${tz})::date - ${scope.days}::int)::timestamp AT TIME ZONE ${tz})`;
-      return and(
-        eq(rideOffers.driverId, scope.driverId),
-        sql`${rideOffers.sentAt} >= ${windowStart}`,
-      );
-    }
-    return and(
-      eq(rideOffers.carrierId, scope.carrierId),
-      scope.driverId === undefined
-        ? undefined
-        : eq(rideOffers.driverId, scope.driverId),
-      scope.from === undefined
-        ? undefined
-        : sql`${rideOffers.sentAt} >= (${scope.from}::date::timestamp AT TIME ZONE ${tz})`,
-      scope.to === undefined
-        ? undefined
-        : sql`${rideOffers.sentAt} < ((${scope.to}::date + 1)::timestamp AT TIME ZONE ${tz})`,
-    );
   }
 
   private select(scope: TripScope, extra: SQL | undefined) {
@@ -321,6 +420,7 @@ export class TripsRepository {
         declineReason: rideOffers.declineReason,
         cancelReason: rideEvents.reasonCode,
         pickupArea: geozones.name,
+        carrierName: carriers.legalName,
         pickup: rideOffers.pickup,
         destination: rideOffers.destination,
         split: rideOffers.split,
@@ -329,6 +429,7 @@ export class TripsRepository {
       .innerJoin(rides, eq(rides.id, rideOffers.rideId))
       .innerJoin(users, eq(users.id, rideOffers.driverId))
       .leftJoin(geozones, eq(geozones.id, rides.geozoneId))
+      .leftJoin(carriers, eq(carriers.id, rideOffers.carrierId))
       .leftJoin(
         // At most one row: the status is terminal.
         rideEvents,

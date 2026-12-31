@@ -18,6 +18,7 @@ import type {
   PushDeliveryResult,
   PushMessage,
   PushProvider,
+  RideStatus,
   RouteResult,
   SmsProvider,
   UserRole,
@@ -846,13 +847,17 @@ const PAST_DESTINATION = {
   address: 'Teika, Rīga',
 };
 
-/** A finished (`settled`) ride of `riderId`, for offers inserted after the fact. */
-export async function insertPastRide(db: Db, riderId: string): Promise<string> {
+/** A ride of `riderId`, finished (`settled`) unless `status` says otherwise, for offers inserted after the fact. */
+export async function insertPastRide(
+  db: Db,
+  riderId: string,
+  status: RideStatus = 'settled',
+): Promise<string> {
   const [row] = await db
     .insert(rides)
     .values({
       orderId: randomUUID(),
-      status: 'settled',
+      status,
       riderId,
       request: {
         riderId,

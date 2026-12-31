@@ -1183,7 +1183,7 @@ describe('carrier portal (#323, integration)', () => {
         sql`now() - interval '1 hour'`,
       );
       const repo = ctx.app.get(TripsRepository);
-      const scope = { carrierId: d.id };
+      const scope = { kind: 'carrier' as const, carrierId: d.id };
       const ids = (
         r: Awaited<ReturnType<TripsRepository['exportForCarrier']>>,
       ) => (r === 'too_large' ? r : r.map((t) => t.id));
@@ -1215,7 +1215,7 @@ describe('carrier portal (#323, integration)', () => {
         expect(messageOf(res)).toBe('export_too_large');
         expect(res.headers['content-disposition']).toBeUndefined();
         expect(res.headers['content-type']).not.toContain('text/csv');
-        expect(spy).toHaveBeenCalledWith({ carrierId: a.id });
+        expect(spy).toHaveBeenCalledWith({ kind: 'carrier', carrierId: a.id });
       } finally {
         spy.mockRestore();
       }

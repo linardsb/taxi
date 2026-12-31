@@ -55,6 +55,24 @@ describe('AdminNav', () => {
     expect(link('admin.nav.vehicles')).not.toHaveAttribute('aria-current');
   });
 
+  it('W5 marks only the trips link on /admin/trips (expected)', () => {
+    pathname.value = '/admin/trips';
+    render(<AdminNav />);
+
+    expect(screen.getByRole('link', { name: 'Braucieni' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    for (const key of [
+      'admin.nav.drivers',
+      'admin.nav.vehicles',
+      'admin.nav.config',
+    ] as const)
+      expect(
+        screen.getByRole('link', { name: formatMessage('lv', key) }),
+      ).not.toHaveAttribute('aria-current');
+  });
+
   it('marks nothing current off a listed surface (edge)', () => {
     pathname.value = '/admin';
     render(<AdminNav />);
