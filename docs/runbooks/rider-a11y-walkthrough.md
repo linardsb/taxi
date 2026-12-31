@@ -136,13 +136,15 @@ Each step names the gesture, what should be spoken, and the pass condition.
 
 ### 8 — Matched, on the way, under way
 
+**Not yet run.** What the lines below say is proven only by RNTL
+(`apps/rider/src/features/ride-status/status-screen.test.tsx`).
+
 - **Setup:** with the driver app online nearby and the pickup-PIN switch off,
   book and accept the ride in the driver app.
 - **Expect:** "Auto ir atrasts" announced, with `/book/status` left open.
 - **Pass:** you learn the car was found **without touching the screen**.
 
-**The rest of this step is not yet run** (#17). What it says is proven only by
-RNTL (`apps/rider/src/features/ride-status/status-screen.test.tsx`).
+Then the driver's steps (#17):
 
 - **Gesture, in the driver app:** «Braucu pie pasažiera», then «Esmu klāt», then
   «Sākt braucienu».
