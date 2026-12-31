@@ -156,11 +156,13 @@ describe('staff access log (#320, integration)', () => {
     expect(row.accessedAt).toBeInstanceOf(Date);
   });
 
-  // ---- T2: the other eight decorated routes ----
+  // ---- T2: the other ten decorated routes ----
 
   it.each([
     ['admin', 'GET /admin/drivers', '/admin/drivers'],
     ['admin', 'GET /admin/vehicles/pending', '/admin/vehicles/pending'],
+    ['admin', 'GET /admin/trips', '/admin/trips'],
+    ['admin', 'GET /admin/trips/export', '/admin/trips/export'],
     ['dispatcher', 'GET /dispatch/board', '/dispatch/board'],
     ['dispatcher', 'GET /dispatch/drivers', '/dispatch/drivers'],
     ['dispatcher', 'GET /customers/venues', '/customers/venues'],

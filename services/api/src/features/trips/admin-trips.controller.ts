@@ -15,6 +15,7 @@ import {
 } from '@taxi/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { Roles } from '../auth';
+import { StaffAccess } from '../privacy';
 import { adminTripsCsv } from './trips-csv';
 import { TripsRepository, type AdminTripScope } from './trips.repository';
 
@@ -29,7 +30,8 @@ const adminScope = (query: CarrierTripFilter): AdminTripScope => ({
 /**
  * The admin's trips (#20): the ride each driver accepted, every carrier's,
  * with the carrier's filters and CSV. `@Roles('admin')` per handler, as in
- * `AdminDriversController`: a dispatcher has none of these.
+ * `AdminDriversController`: a dispatcher has none of these. Both reads show
+ * drivers' names to staff, so each writes a `staff_access_log` row (K11).
  */
 @Controller('admin/trips')
 export class AdminTripsController {
@@ -38,6 +40,7 @@ export class AdminTripsController {
   /** Newest first, with no time floor. */
   @Get()
   @Roles('admin')
+  @StaffAccess()
   list(
     @Query(new ZodValidationPipe(carrierTripListQuerySchema))
     query: CarrierTripListQuery,
@@ -48,6 +51,7 @@ export class AdminTripsController {
   /** The same trips as a CSV. Over the cap, 422 before any byte is sent. */
   @Get('export')
   @Roles('admin')
+  @StaffAccess()
   async export(
     @Query(new ZodValidationPipe(carrierTripExportQuerySchema))
     query: CarrierTripExportQuery,
