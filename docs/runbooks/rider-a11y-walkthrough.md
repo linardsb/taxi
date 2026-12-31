@@ -134,12 +134,23 @@ Each step names the gesture, what should be spoken, and the pass condition.
 - **Pass:** nothing else is said in between. `dispatch:unclaimed` goes to Dina's
   board, not to the rider (#326).
 
-### 8 — Matched
+### 8 — Matched, on the way, under way
 
-- **Setup:** with the driver app online nearby, book.
-- **Expect:** "Brauciena statuss: Auto ir atrasts" announced with the phone in
-  your pocket.
+**Not yet run.** What the lines below say is proven only by RNTL
+(`apps/rider/src/features/ride-status/status-screen.test.tsx`).
+
+- **Setup:** with the driver app online nearby and the pickup-PIN switch off,
+  book and accept the ride in the driver app.
+- **Expect:** "Auto ir atrasts" announced, with `/book/status` left open.
 - **Pass:** you learn the car was found **without touching the screen**.
+
+Then the driver's steps (#17):
+
+- **Gesture, in the driver app:** «Braucu pie pasažiera», then «Esmu klāt», then
+  «Sākt braucienu».
+- **Expect, in the rider app:** «Šoferis ir ceļā», then «Auto ir klāt», then
+  «Brauciens ir sācies».
+- **Pass:** each line is spoken once, without touching the screen.
 
 ### 9 — Reconnect
 

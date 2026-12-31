@@ -22,15 +22,18 @@ import { useRideStatus } from './use-ride-status';
 import { useTripCard } from './use-trip-card';
 
 /**
- * Status → catalog copy. `requested` is "finding a car"; `arrived` is "the car
- * is here"; every other status past requested is "a car has been found".
+ * Status → catalog copy. `requested` is "finding a car"; `arriving` is "the
+ * driver is on the way"; `arrived` is "the car is here"; `in_progress` is "the
+ * ride has started"; any other status past requested that has no line of its own
+ * is "a car has been found".
  *
  * `arrived` is called out on its own because #135 stopped sending the
  * `driver_arrived` SMS to app bookings — while this screen is in front this line
  * is the rider's only arrival signal, and `Banner` speaks it; everywhere else
- * they get #17's push. The screen still ends there: the `arriving` /
- * `in_progress` detail is a later order's, and claiming it here would be a lie
- * about what the app knows.
+ * they get #17's push.
+ *
+ * `arriving` says only what the driver's own tap made true (#17): no minutes and
+ * no distance, because this screen has neither an ETA nor a position.
  *
  * A cancel says why when the api sent a reason (#326): it sends one only when
  * the rider may read it, so this picks the wording and decides nothing.
@@ -56,6 +59,8 @@ function statusKey(
   if (status === 'arrived') {
     return hasPin ? 'rider.status.arrived_pin' : 'rider.status.arrived';
   }
+  if (status === 'arriving') return 'rider.status.arriving';
+  if (status === 'in_progress') return 'rider.status.in_progress';
   return 'rider.status.matched';
 }
 
