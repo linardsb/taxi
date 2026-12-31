@@ -133,9 +133,9 @@ export function CarrierTrips() {
  * from `<path>/export`. The date range starts at the last 30 days; the api
  * itself has no default and no floor. State is written only in promise
  * callbacks, as in `CarrierHome`, so loading is derived: no result for the
- * current query yet. `loadDrivers` and `columns` must be module-level
- * constants: a new one each render re-runs the drivers effect. Element ids are
- * fixed, as only one trips screen is ever mounted.
+ * current query yet. `pageSchema` and `loadDrivers` must be module-level
+ * constants: a new one each render re-runs an effect, and the list reloads.
+ * Element ids are fixed, as only one trips screen is ever mounted.
  */
 export function TripsScreen<T extends { id: string }>({
   path,

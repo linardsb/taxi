@@ -177,7 +177,11 @@ const edge = alias(rideOffers, 'edge');
  * The carrier's and the admin's filters: one driver, and inclusive days in the
  * business timezone. Postgres does the calendar, as `driverEarningsToday` does:
  * a day opens at local midnight. Bounds compare `sent_at` itself, never a cast
- * of it, so the `(…, sent_at)` indexes apply.
+ * of it, so the carrier's `(carrier_id, sent_at)` index applies. No index
+ * leads the admin's read (`status = 'accepted'`, by `sent_at`), so its pages
+ * scan `ride_offers`: `derived`, assuming 20 drivers at 40 offers a day
+ * (`expected`), 292,000 rows after a year (20 × 40 × 365). Add a partial index
+ * on `(sent_at, id) WHERE status = 'accepted'` when a page takes over a second.
  */
 function filterWhere({ driverId, from, to }: TripFilter): SQL | undefined {
   const tz = sql`${BUSINESS_DAY_TIMEZONE}::text`;
@@ -194,18 +198,19 @@ function filterWhere({ driverId, from, to }: TripFilter): SQL | undefined {
 
 /**
  * The one read of past trips, with four readers: the driver's own (#322), the
- * carrier's (#323), the rider's own (#17) and the admin's (#20). One `ride_offers` row is one
- * trip, and amounts and addresses are that row's own snapshot: what this
- * driver was shown, and what the settled split was copied from. So a later
- * driver's data cannot appear here.
+ * carrier's (#323), the rider's own (#17) and the admin's (#20). One
+ * `ride_offers` row is one trip, and amounts and addresses are that row's own
+ * snapshot: what this driver was shown, and what the settled split was copied
+ * from. So a later driver's data cannot appear here.
  *
  * NO STATUS FILTER IN SQL. `tripStatusFor` decides what a row counts as; a
- * filter here would be a second classifier. A page is therefore a row or two
- * short when an offer is pending or its ride still runs, which is why a caller
- * follows `nextBefore` and never the row count. The one exception is the
- * rider's and the admin's scopes, which keep `accepted` offers only: that says
- * WHICH of a ride's offers is the ride's row (at most one is accepted), not how
- * the ride ended. Without it a ride repeats once per declined or expired offer.
+ * filter here would be a second classifier. A page is therefore short by
+ * every offer in it that is still pending or whose ride still runs, which is
+ * why a caller follows `nextBefore` and never the row count. The one
+ * exception is the rider's and the admin's scopes, which keep `accepted`
+ * offers only: that says WHICH of a ride's offers is the ride's row (at most
+ * one is accepted), not how the ride ended. Without it a ride repeats once per
+ * declined or expired offer.
  *
  * `rides.request`, `dispatcher_note`, `rider_id` and the reason's free text
  * are deliberately not selected: each can identify the rider. The rider's
