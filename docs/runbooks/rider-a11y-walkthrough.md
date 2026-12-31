@@ -152,6 +152,16 @@ Then the driver's steps (#17):
   «Brauciens ir sācies».
 - **Pass:** each line is spoken once, without touching the screen.
 
+Then the minutes and the position's time (#17), still not yet run:
+
+- **Gesture:** at «Šoferis ir ceļā», swipe right past the status line; again
+  after «Brauciens ir sācies».
+- **Expect:** «Šoferis būs klāt pēc ~N min», then «Šofera atrašanās vieta
+  atjaunota HH:MM»; after the start, «Galamērķī pēc ~N min». Neither line is
+  spoken on its own, however often it changes. At «Auto ir klāt» both are gone.
+- **Pass:** you hear the minutes only when you move to them, and the status
+  lines are never talked over.
+
 ### 9 — Reconnect
 
 - **Setup:** with a ride in `requested`, toggle airplane mode for 5 s, then off.

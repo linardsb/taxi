@@ -13,11 +13,12 @@ import { useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { Banner, Button, Screen, useScreenFocus } from '@/components';
 import { ApiError, useSession } from '@/features/auth';
-import { errorMessageKey, useT } from '@/features/i18n';
+import { errorMessageKey, useLanguage, useT } from '@/features/i18n';
 import { CancelSheet } from './cancel-sheet';
 import { RulesSheet } from './rules-sheet';
 import { TripCardView } from './trip-card';
 import { useAnnounceRequest } from './use-announce-request';
+import { useLiveTracking } from './use-live-tracking';
 import { useRideStatus } from './use-ride-status';
 import { useTripCard } from './use-trip-card';
 
@@ -32,8 +33,9 @@ import { useTripCard } from './use-trip-card';
  * is the rider's only arrival signal, and `Banner` speaks it; everywhere else
  * they get #17's push.
  *
- * `arriving` says only what the driver's own tap made true (#17): no minutes and
- * no distance, because this screen has neither an ETA nor a position.
+ * `arriving` says only what the driver's own tap made true (#17). The minutes
+ * have their own line below (`useLiveTracking`), which is shown and never
+ * spoken: an ETA that changes every few seconds would talk over this one.
  *
  * A cancel says why when the api sent a reason (#326): it sends one only when
  * the rider may read it, so this picks the wording and decides nothing.
@@ -118,6 +120,7 @@ function StatusTitle() {
  */
 export function StatusScreen() {
   const t = useT();
+  const lang = useLanguage();
   const router = useRouter();
   const { api } = useSession();
   const params = useLocalSearchParams<{ rideId?: string }>();
@@ -131,6 +134,7 @@ export function StatusScreen() {
     linkAttempted,
     pickupPin,
     announceArrival,
+    trackingToken,
     revision,
     unassignedAt,
     driverId,
@@ -142,6 +146,12 @@ export function StatusScreen() {
     driverId,
     driverReadAt,
   });
+  const live = useLiveTracking(
+    trackingToken,
+    status,
+    revision,
+    card?.assigned?.plate ?? null,
+  );
   const announce = useAnnounceRequest(rideId);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
@@ -181,6 +191,26 @@ export function StatusScreen() {
     pickupPin !== null && status !== null && !over && status !== 'in_progress'
       ? t('rider.status.pin', { pin: spaced(pickupPin) })
       : null;
+  // Two plain lines, read when the rider moves to them and never announced.
+  // Same locale map as the tracking page.
+  const liveEta =
+    live === null
+      ? null
+      : t(
+          live.leg === 'destination'
+            ? 'rider.status.eta_destination'
+            : 'rider.status.eta_pickup',
+          { eta: String(live.etaMinutes) },
+        );
+  const livePositionAt =
+    live === null
+      ? null
+      : t('rider.status.position_at', {
+          time: new Date(live.positionAt).toLocaleTimeString(
+            lang === 'lv' ? 'lv-LV' : lang === 'ru' ? 'ru-RU' : 'en-GB',
+            { hour: '2-digit', minute: '2-digit' },
+          ),
+        });
 
   // The request's result belongs to the status it was sent at: once the ride
   // leaves `arrived`, it is gone — derived here, never reset by an effect.
@@ -226,6 +256,16 @@ export function StatusScreen() {
         >
           {pinText}
         </Text>
+      ) : null}
+      {liveEta !== null && livePositionAt !== null && !sheetOpen ? (
+        <>
+          <Text style={styles.live} testID="live-eta">
+            {liveEta}
+          </Text>
+          <Text style={styles.live} testID="live-position">
+            {livePositionAt}
+          </Text>
+        </>
       ) : null}
       {/* `!joined` as well as `!connected`: the socket and the ride-room join
           are two different requests (`useRideStatus`), and a connected socket
@@ -317,4 +357,5 @@ export function StatusScreen() {
 const styles = StyleSheet.create({
   title: { fontSize: fontSize.xl, fontWeight: '700', color: colors.fg },
   pin: { fontSize: fontSize.xl, fontWeight: '700', color: colors.fg },
+  live: { fontSize: fontSize.md, color: colors.fg },
 });
