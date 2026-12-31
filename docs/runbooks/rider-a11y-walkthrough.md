@@ -272,3 +272,22 @@ complaints texts. Proven only by RNTL (`trip-card.test.tsx`,
   - the sheet opens on its title, its three sections are reachable as headings,
     and both ways back land on the screen's title without repeating the status.
 - **Record the answer here.**
+
+### 17 — Field errors (#16)
+
+A field error (the red line under an input) is announced as «label. error» with
+`announceForAccessibility`, not through a live region, which never reaches
+TalkBack on this stack (#259 R11). Proven only by RNTL (`TextField.test.tsx`);
+no screen reader has heard it on the rider app.
+
+- **Gesture:** on the verify screen, type six wrong digits. On `/book/status`,
+  open «Atcelt braucienu», pick a reason that needs a note, leave the note empty
+  and activate «Apstiprināt atcelšanu».
+- **Pass (TalkBack and VoiceOver):**
+  - after the wrong code, «Kods. Nepareizs vai novecojis kods» is spoken once;
+  - after the empty note, «Iemesls, bez vārdiem un tālruņa numuriem. Uzrakstiet
+    īsu iemeslu» is spoken once.
+- **Note:** the wrong-code path also clears and refocuses the field
+  (`verify-screen.tsx`), and the field's hint is the error, so the error may be
+  read a second time (`derived`). Record whether it is.
+- **Record the answer here.**
