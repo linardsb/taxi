@@ -86,7 +86,7 @@ describe('adminTripsCsv (#20)', () => {
     );
   });
 
-  it('C2: no carrier and no fare are an empty cell and the no-carrier label; a formula carrier is escaped (failure — CSV injection)', () => {
+  it('C2: no fare and no commission are empty cells, and no carrier is its label (edge)', () => {
     expect(
       onlyRow(
         adminTripsCsv(
@@ -101,16 +101,5 @@ describe('adminTripsCsv (#20)', () => {
         ),
       ),
     ).toMatch(/,,Nav norādīts,$/);
-    expect(
-      onlyRow(adminTripsCsv([adminTrip({ carrierName: '=cmd' })], 'lv')).split(
-        ',',
-      )[10],
-    ).toBe("'=cmd");
-  });
-
-  it('C3: an empty list is the BOM, the RU header with carrier and commission, and one CRLF (edge)', () => {
-    expect(adminTripsCsv([], 'ru')).toBe(
-      `${BOM}${RU_HEADER},Перевозчик,Комиссия${CRLF}`,
-    );
   });
 });

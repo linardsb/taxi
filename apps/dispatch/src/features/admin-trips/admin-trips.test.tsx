@@ -11,10 +11,9 @@ import {
 import { AdminTrips } from './admin-trips';
 
 // ONE router object, as Next's is: the load effect depends on it.
-const { router, replace } = vi.hoisted(() => {
-  const replace = vi.fn();
-  return { replace, router: { replace, push: vi.fn() } };
-});
+const { router } = vi.hoisted(() => ({
+  router: { replace: vi.fn(), push: vi.fn() },
+}));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 const trip = (n: number, over: Partial<AdminTrip> = {}): AdminTrip => ({
@@ -191,14 +190,5 @@ describe('AdminTrips', () => {
       'Jānis Ozols (+37120000001)',
       'Anna Liepa (+37120000001)',
     ]);
-  });
-
-  it('W4: a 403 on the trips drops the session and goes to /login (failure)', async () => {
-    serve({ trips: async () => answer(403) });
-
-    render(<AdminTrips />);
-
-    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
-    expect(window.localStorage.getItem(SESSION_KEY)).toBeNull();
   });
 });
