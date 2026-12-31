@@ -1,4 +1,5 @@
 import {
+  formatDecimal,
   formatEur,
   formatMessage,
   REASON_LABEL_KEYS,
@@ -51,9 +52,13 @@ const CARRIER_COLUMNS: readonly Column<CarrierTrip>[] = [
   },
 ];
 
-/** An amount the trip has none of (not `provided`) is an empty cell. */
+/**
+ * A plain number (`12.40`, no symbol), so a spreadsheet adds the column up
+ * (Linards, 31 Dec); an amount the trip has none of (not `provided`) is an
+ * empty cell. The carrier's file keeps `formatEur`.
+ */
 const amount = (cents: number | null): string =>
-  cents === null ? '' : formatEur(cents);
+  cents === null ? '' : formatDecimal(cents);
 
 const ADMIN_COLUMNS: readonly Column<AdminTrip>[] = [
   ...BASE_COLUMNS,

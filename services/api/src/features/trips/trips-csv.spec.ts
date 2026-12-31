@@ -80,9 +80,9 @@ const adminTrip = (over: Partial<AdminTrip> = {}): AdminTrip => ({
 });
 
 describe('adminTripsCsv (#20)', () => {
-  it('C1: a provided trip is the carrier row plus its carrier and commission (expected)', () => {
+  it('C1: a provided trip is the carrier columns, then fare and commission as plain numbers a spreadsheet can add, and its carrier (expected)', () => {
     expect(onlyRow(adminTripsCsv([adminTrip()], 'en'))).toBe(
-      `${onlyRow(tripsCsv([trip()], 'en'))},SIA Alfa,€1.88`,
+      `${ID},2026-06-15,10:30,Jānis Bērziņš,provided,Provided,,,Rīgas centrs,12.50,SIA Alfa,1.88`,
     );
   });
 

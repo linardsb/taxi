@@ -229,7 +229,7 @@ describe('admin trips (#20, integration)', () => {
     const data = rest.filter((line) => line !== '');
     expect(data).toHaveLength(3);
     const rowOf = (id: string) => data.find((l) => l.startsWith(`${id},`))!;
-    expect(rowOf(r1b)).toMatch(/,€12\.40,SIA Alfa,€1\.86$/);
+    expect(rowOf(r1b)).toMatch(/,12\.40,SIA Alfa,1\.86$/);
     expect(rowOf(r3b)).toMatch(/,,SIA Beta,$/);
   });
 
