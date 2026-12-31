@@ -297,6 +297,8 @@ describe('BookingScreen', () => {
     await renderScreen();
 
     await screen.findByText(t('rider.error.generic'));
+    // The Banner is the failure's only speaker: `useQuote` does not announce it.
+    expect(announce).toHaveBeenCalledWith(t('rider.error.generic'));
     expect(
       screen.getByRole('button', { name: t('rider.book.confirm') }),
     ).toBeDisabled();

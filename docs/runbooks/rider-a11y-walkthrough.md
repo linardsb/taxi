@@ -281,13 +281,15 @@ TalkBack on this stack (#259 R11). Proven only by RNTL (`TextField.test.tsx`);
 no screen reader has heard it on the rider app.
 
 - **Gesture:** on the verify screen, type six wrong digits. On `/book/status`,
-  open «Atcelt braucienu», pick a reason that needs a note, leave the note empty
-  and activate «Apstiprināt atcelšanu».
+  open «Atcelt braucienu», pick «Cits iemesls» (the only rider reason that needs
+  a note; any other reason cancels the ride at once), leave the note empty and
+  activate «Apstiprināt atcelšanu».
 - **Pass (TalkBack and VoiceOver):**
   - after the wrong code, «Kods. Nepareizs vai novecojis kods» is spoken once;
   - after the empty note, «Iemesls, bez vārdiem un tālruņa numuriem. Uzrakstiet
     īsu iemeslu» is spoken once.
-- **Note:** the wrong-code path also clears and refocuses the field
-  (`verify-screen.tsx`), and the field's hint is the error, so the error may be
-  read a second time (`derived`). Record whether it is.
+- **Fail:** the error is spoken twice. The wrong-code path also clears and
+  refocuses the field (`verify-screen.tsx`), and the field's hint is the error,
+  so a second reading is possible (`derived`). Verbosity is a cost: record it as
+  a finding, with what was heard each time.
 - **Record the answer here.**
