@@ -220,7 +220,9 @@ describe('StatusScreen', () => {
   });
 
   it('T9 shows the ETA and the position time, and speaks neither (expected — a11y, #17)', async () => {
-    const at = '2026-12-31T10:15:00.000Z';
+    // Built from local clock values, so the expected text is a literal in any
+    // time zone, and a wrong format or zone on the screen fails it.
+    const at = new Date(2026, 11, 31, 9, 5).toISOString();
     Object.assign(mockStatus, { status: 'arriving' });
     mockLive.value = { etaMinutes: 4, positionAt: at, leg: 'pickup' };
     const { rerender } = await render(<StatusScreen />);
@@ -228,12 +230,8 @@ describe('StatusScreen', () => {
     expect(screen.getByTestId('live-eta')).toHaveTextContent(
       'Šoferis būs klāt pēc ~4 min',
     );
-    const time = new Date(at).toLocaleTimeString('lv-LV', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
     expect(screen.getByTestId('live-position')).toHaveTextContent(
-      `Šofera atrašanās vieta atjaunota ${time}`,
+      'Šofera atrašanās vieta atjaunota 09:05',
     );
 
     // The ETA moves every few seconds; it must never talk over the status.

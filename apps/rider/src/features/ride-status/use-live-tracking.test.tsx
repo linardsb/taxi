@@ -96,7 +96,6 @@ describe('useLiveTracking (#17)', () => {
       positionAt: AT,
       leg: 'pickup',
     });
-    expect(TRACKING_POLL_MS).toBe(5_000);
     await advance(4_999);
     expect(reads()).toBe(1);
     await advance(1);
