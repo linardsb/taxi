@@ -19,6 +19,7 @@ import { TRIP_HISTORY_DAYS } from './trips.policy';
 import { TripsRepository, type DriverTripScope } from './trips.repository';
 
 const ownTrips = (user: JwtClaims): DriverTripScope => ({
+  kind: 'driver',
   driverId: user.sub,
   days: TRIP_HISTORY_DAYS,
 });

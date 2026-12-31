@@ -86,6 +86,29 @@ export const carrierTripPageSchema = z.object({
 export type CarrierTripPage = z.infer<typeof carrierTripPageSchema>;
 
 /**
+ * One trip on the admin's list (#20): a ride a driver accepted, any carrier's,
+ * with the carrier's columns plus whose carrier it was and the commission. The
+ * fare and the commission are filled only on a `provided` trip, so a summed
+ * column counts no quoted fare of a cancelled ride. Never a rider field.
+ */
+export const adminTripSchema = carrierTripSchema.extend({
+  /** `null` on an offer from before migration 0035, which stamped no carrier. */
+  carrierName: z.string().min(1).nullable(),
+  fareCents: nonNegativeCentsSchema.nullable(),
+  /** The amount, not the percentage: fare minus this is the driver's net. */
+  commissionCents: nonNegativeCentsSchema.nullable(),
+});
+export type AdminTrip = z.infer<typeof adminTripSchema>;
+
+/** `GET /admin/trips`, newest first. */
+export const adminTripPageSchema = z.object({
+  trips: z.array(adminTripSchema),
+  /** Pass as `before` for the next page; `null` on the last. Never infer it from the row count. */
+  nextBefore: z.string().uuid().nullable(),
+});
+export type AdminTripPage = z.infer<typeof adminTripPageSchema>;
+
+/**
  * One past ride on the rider's own list (#17): a ride of theirs that a driver
  * took. Never the commission, the driver, a cancel reason or a tracking field.
  */
@@ -124,12 +147,16 @@ const rangeInOrder = (q: CarrierTripFilter): boolean =>
   q.from === undefined || q.to === undefined || q.from <= q.to;
 const RANGE_ERROR = { message: 'from_after_to', path: ['to'] };
 
+/** `GET /carrier/trips`, and `GET /admin/trips` too (#20). */
 export const carrierTripListQuerySchema = carrierTripFilterSchema
   .extend({ before: z.string().uuid().optional() })
   .refine(rangeInOrder, RANGE_ERROR);
 export type CarrierTripListQuery = z.infer<typeof carrierTripListQuerySchema>;
 
-/** `GET /carrier/trips/export`. `lang` is the screen's, for the label columns. */
+/**
+ * `GET /carrier/trips/export`, and `GET /admin/trips/export` too (#20). `lang`
+ * is the screen's, for the label columns.
+ */
 export const carrierTripExportQuerySchema = carrierTripFilterSchema
   .extend({ lang: z.enum(LANGUAGES).default('lv') })
   .refine(rangeInOrder, RANGE_ERROR);

@@ -15,15 +15,17 @@ const LANG: Language = 'lv';
 const t = (key: MessageKey) => formatMessage(LANG, key);
 
 /**
- * [Eksportēt CSV] for the filters on screen (#323). The file is fetched with
+ * [Eksportēt CSV] for the filters on screen, on both trips screens (#323, the
+ * admin's #20): `path` is the screen's export route. The file is fetched with
  * the bearer token and handed to the browser as a Blob, since a plain link
  * cannot carry the token. The api refuses an over-cap export whole (422
  * `export_too_large`), so a file that arrives is complete.
  */
 export function ExportTripsButton({
+  path,
   filter,
   onSignOut,
-}: Readonly<{ filter: TripFilter; onSignOut: () => void }>) {
+}: Readonly<{ path: string; filter: TripFilter; onSignOut: () => void }>) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
 
@@ -33,7 +35,7 @@ export function ExportTripsButton({
     setError(null);
     try {
       const blob = await adminFetchBlob(
-        `/carrier/trips/export?${tripQuery(filter, { lang: LANG })}`,
+        `${path}?${tripQuery(filter, { lang: LANG })}`,
       );
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');

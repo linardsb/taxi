@@ -1183,7 +1183,7 @@ describe('carrier portal (#323, integration)', () => {
         sql`now() - interval '1 hour'`,
       );
       const repo = ctx.app.get(TripsRepository);
-      const scope = { carrierId: d.id };
+      const scope = { kind: 'carrier' as const, carrierId: d.id };
       const ids = (
         r: Awaited<ReturnType<TripsRepository['exportForCarrier']>>,
       ) => (r === 'too_large' ? r : r.map((t) => t.id));

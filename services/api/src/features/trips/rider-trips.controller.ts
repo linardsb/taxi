@@ -23,6 +23,9 @@ export class RiderTripsController {
     @CurrentUser() user: JwtClaims,
     @Query(new ZodValidationPipe(tripListQuerySchema)) query: TripListQuery,
   ): Promise<RiderTripPage> {
-    return this.trips.listForRider({ riderId: user.sub }, query.before);
+    return this.trips.listForRider(
+      { kind: 'rider', riderId: user.sub },
+      query.before,
+    );
   }
 }
