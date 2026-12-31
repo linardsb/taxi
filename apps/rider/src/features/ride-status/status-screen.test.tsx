@@ -131,7 +131,7 @@ describe('StatusScreen', () => {
     expect(announce).toHaveBeenCalledWith(t('rider.status.still_searching'));
   });
 
-  it('reads a matched ride as matched, whatever the status past requested (edge)', async () => {
+  it('reads an accepted ride as matched (edge)', async () => {
     Object.assign(mockStatus, { status: 'accepted' });
     await render(<StatusScreen />);
     expect(screen.getByText(t('rider.status.matched'))).toBeTruthy();
@@ -185,13 +185,47 @@ describe('StatusScreen', () => {
     expect(announce).toHaveBeenCalledWith(t('rider.status.arrived'));
   });
 
-  it("still reads arriving as matched — that detail is #17's (edge)", async () => {
-    // Only `arrived` was carved out. `arriving` means the driver is en route,
-    // which the screen has no way to render honestly (no ETA, no position), so
-    // it stays at «Auto ir atrasts» rather than claiming knowledge it lacks.
+  it('gives each step of the ride its own line, spoken once and in order (expected — #17)', async () => {
+    Object.assign(mockStatus, { status: 'accepted', pickupPin: '0042' });
+    const { rerender } = await render(<StatusScreen />);
+    const line = () => screen.getByTestId('status-line');
+    expect(line()).toHaveTextContent('Auto ir atrasts');
+
     Object.assign(mockStatus, { status: 'arriving' });
-    await render(<StatusScreen />);
-    expect(screen.getByText(t('rider.status.matched'))).toBeTruthy();
+    await rerender(<StatusScreen />);
+    expect(line()).toHaveTextContent('Šoferis ir ceļā');
+    expect(screen.getByTestId('pickup-pin')).toBeTruthy();
+
+    Object.assign(mockStatus, { status: 'arrived' });
+    await rerender(<StatusScreen />);
+    expect(line()).toHaveTextContent('Auto ir klāt. PIN: 0 0 4 2');
+
+    Object.assign(mockStatus, { status: 'in_progress' });
+    await rerender(<StatusScreen />);
+    expect(line()).toHaveTextContent('Brauciens ir sācies');
+    expect(screen.queryByTestId('pickup-pin')).toBeNull();
+
+    expect(announce.mock.calls.map(([text]: [string]) => text)).toEqual([
+      'Auto ir atrasts',
+      'Šoferis ir ceļā',
+      'Auto ir klāt. PIN: 0 0 4 2',
+      'Brauciens ir sācies',
+    ]);
+  });
+
+  it('goes back to searching when a dispatcher takes the car away (edge — #17)', async () => {
+    Object.assign(mockStatus, { status: 'arriving' });
+    const { rerender } = await render(<StatusScreen />);
+    Object.assign(mockStatus, { status: 'requested' });
+    await rerender(<StatusScreen />);
+
+    expect(screen.getByTestId('status-line')).toHaveTextContent(
+      'Meklējam auto…',
+    );
+    expect(announce.mock.calls.map(([text]: [string]) => text)).toEqual([
+      'Šoferis ir ceļā',
+      'Meklējam auto…',
+    ]);
   });
 
   it('shows a reconnecting line while the socket is down (edge)', async () => {
@@ -245,6 +279,20 @@ describe('StatusScreen', () => {
       await rerender(<StatusScreen />);
 
       expect(spoken()).toEqual([t('rider.status.searching')]);
+    });
+
+    it('opening at in_progress speaks only that the ride has started (failure — #17, earlier events missed)', async () => {
+      Object.assign(mockStatus, FIRST_FRAME);
+      const { rerender } = await render(<StatusScreen />);
+      Object.assign(mockStatus, {
+        status: 'in_progress',
+        connected: true,
+        joined: true,
+        linkAttempted: true,
+      });
+      await rerender(<StatusScreen />);
+
+      expect(spoken()).toEqual(['Brauciens ir sācies']);
     });
 
     it('a drop after a live link speaks the reconnecting line once (expected)', async () => {

@@ -84,6 +84,7 @@ export const lvRider = {
   // with its reason (#326).
   'rider.status.still_searching': 'Vēl meklējam auto.',
   'rider.status.matched': 'Auto ir atrasts',
+  'rider.status.arriving': 'Šoferis ir ceļā',
   // «klāt», not «atbraucis»: the driver is AT the pickup point now, which is
   // the one thing this line has to mean. #135 stops the arrival SMS for app
   // bookings, so this line and #17's push (`push.rider_arrived_*`) are the app
@@ -94,6 +95,7 @@ export const lvRider = {
   'rider.status.request_announce': 'Palūgt šoferi pieteikties',
   'rider.status.request_announce_hint': 'Šoferis skaļi sauks „Sakta”.',
   'rider.status.announce_sent': 'Pieprasījums nosūtīts šoferim.',
+  'rider.status.in_progress': 'Brauciens ir sācies',
   'rider.status.cancelled': 'Brauciens ir atcelts',
   'rider.status.cancelled_with_reason':
     'Brauciens ir atcelts. Iemesls: {reason}',
