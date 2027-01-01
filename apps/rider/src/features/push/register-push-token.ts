@@ -147,17 +147,19 @@ export interface StatusOnScreen {
 }
 
 /**
- * Whether a push is about the status screen in front: its order (#22), which
- * shows every car; a push without an order id, by its ride, as before #22.
+ * Whether a push is about the status screen in front: its ride, or its order
+ * (#22), which shows every car. Either id alone may be missing: a push without
+ * an order id, or a screen opened from one.
  */
 export function isAbout(
   push: RiderPushData,
   screen: StatusOnScreen | null,
 ): boolean {
   if (screen === null) return false;
-  return push.orderId === undefined
-    ? push.rideId === screen.rideId
-    : push.orderId === screen.orderId;
+  return (
+    push.rideId === screen.rideId ||
+    (push.orderId !== undefined && push.orderId === screen.orderId)
+  );
 }
 
 /**

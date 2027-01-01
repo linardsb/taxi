@@ -318,10 +318,10 @@ cars.
   3» again, and book. On `/book/status`, swipe through the list of cars, activate
   the second car's row, and go back to the first. Wait for the third car to end
   without a driver, activate «Pasūtīt citu auto», then go back. Put the third
-  driver online, activate «Pasūtīt citu auto» again and book one car. Go back to
-  the first order, activate «Rādīt citu pasūtījumu», then activate it again. With
-  the new order in front, let the first order's first driver mark the arrival,
-  tap the push it brings, then go back twice. Cancel the second car.
+  driver online, activate «Pasūtīt citu auto» again and book one car. With the
+  new order in front, let the first order's first driver mark the arrival, tap
+  the push it brings, then go back twice. On the first order, activate «Rādīt
+  citu pasūtījumu», then activate it again. Cancel the second car.
 - **Pass (TalkBack and VoiceOver):**
   - each count is one stop, a radio button that says «Auto skaits: …» and
     whether it is chosen; with a price on screen, each new count speaks the
@@ -337,10 +337,11 @@ cars.
     says that a driver is being looked for again;
   - behind `/book` the status screen is silent; going back lands on «Jūsu
     pasūtījums» and repeats nothing already spoken;
-  - «Rādīt citu pasūtījumu» opens the other order with its own status, PIN line
-    and cancel; the cursor lands on its title and its status is spoken once;
   - the push opens the first order; the first "back" returns to the new order,
     with its own status and cancel, and the second to the first order;
+  - «Rādīt citu pasūtījumu» opens the other order with its own status, PIN line
+    and cancel; the cursor lands on its title and its status is spoken once;
+    activated again, it returns to the first order;
   - the cancel sheet says «Tiks atcelts tikai auto 2.», and afterwards the rider
     is still on the order.
 - **Record the answer here.**

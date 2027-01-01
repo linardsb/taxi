@@ -134,9 +134,13 @@ describe.each(['ride_arrived', 'ride_cancelled'])(
       expect(await receive(kind)).toMatchObject(HIDDEN);
     });
 
-    it("without an order id, is hidden by its ride while that ride's status is in front, and shown otherwise (edge — #22)", async () => {
+    it("is hidden by its ride while that ride's status is in front, when either side lacks the order id, and shown otherwise (edge — #22)", async () => {
       await open('/book/status?rideId=r-1&orderId=o-7');
       expect(await receive(kind, {})).toMatchObject(HIDDEN);
+
+      // A status opened by a push without an order id has none in its route.
+      await act(async () => router.replace('/book/status?rideId=r-1'));
+      expect(await receive(kind)).toMatchObject(HIDDEN);
 
       await act(async () => router.replace('/book/status?rideId=r-4'));
       expect(await receive(kind, {})).toMatchObject(SHOWN);

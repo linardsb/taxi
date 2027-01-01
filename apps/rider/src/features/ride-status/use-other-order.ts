@@ -9,15 +9,17 @@ type LiveRide = RiderLiveRides['rides'][number];
  * screen's switch (#22): a car booked separately, with its PIN and cancel,
  * stays one tap away. Null when there is none.
  *
- * `GET /rides` is read on mount and whenever the screen comes back into focus:
- * the order booked from «Pasūtīt citu auto» is made on `/book`, after this
- * screen mounted. A failed read keeps the last answer; the switch is a
- * shortcut, and the order on screen does not depend on it.
+ * `GET /rides` is read on mount, whenever the screen comes back into focus, and
+ * when the socket connects again: the order booked from «Pasūtīt citu auto» is
+ * made on `/book`, after this screen mounted, and a read that failed on a weak
+ * signal is tried again once the link is back. A failed read keeps the last
+ * answer; the order on screen does not depend on it.
  */
 export function useOtherOrder(
   rideId: string | null,
   orderId: string | null,
   focused: boolean,
+  connected: boolean,
 ): LiveRide | null {
   const { api } = useSession();
   const [rides, setRides] = useState<LiveRide[]>([]);
@@ -34,7 +36,7 @@ export function useOtherOrder(
     return () => {
       cancelled = true;
     };
-  }, [api, focused, orderId, rideId]);
+  }, [api, connected, focused, orderId, rideId]);
 
   // The route may carry no order id (a push without one): find it by the ride.
   const shown = orderId ?? rides.find((r) => r.rideId === rideId)?.orderId;

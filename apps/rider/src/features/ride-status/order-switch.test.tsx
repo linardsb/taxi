@@ -8,6 +8,7 @@ import {
   waitFor,
 } from 'expo-router/testing-library';
 import { AccessibilityInfo } from 'react-native';
+import { ApiError } from '@/features/auth';
 import { StatusScreen } from './status-screen';
 import type { OrderLeg } from './use-ride-status';
 
@@ -45,9 +46,29 @@ const mockStatus = {
   orderRead: true,
   legs: [] as OrderLeg[],
 };
-jest.mock('./use-ride-status', () => ({
-  useRideStatus: () => mockStatus,
-}));
+/** The socket's link, which a case drops and restores under mounted screens. */
+const mockLink = {
+  connected: true,
+  listeners: new Set<() => void>(),
+  set(connected: boolean) {
+    this.connected = connected;
+    for (const listener of this.listeners) listener();
+  },
+};
+jest.mock('./use-ride-status', () => {
+  const { useSyncExternalStore } =
+    jest.requireActual<typeof import('react')>('react');
+  const subscribe = (listener: () => void) => {
+    mockLink.listeners.add(listener);
+    return () => void mockLink.listeners.delete(listener);
+  };
+  return {
+    useRideStatus: () => ({
+      ...mockStatus,
+      connected: useSyncExternalStore(subscribe, () => mockLink.connected),
+    }),
+  };
+});
 jest.mock('./use-trip-card', () => ({
   useTripCard: () => ({ card: null, failed: false }),
 }));
@@ -70,6 +91,8 @@ const statusOf = (o: typeof A) =>
 
 /** What `GET /rides` answers: the rider's live cars, oldest first. */
 let live: (typeof A)[] = [];
+/** Whether `GET /rides` fails, as on a weak signal. */
+let listFails = false;
 const listReads = () =>
   mockRequest.mock.calls.filter(([m, p]) => m === 'GET' && p === '/rides')
     .length;
@@ -92,9 +115,13 @@ describe('the switch between live orders on /book/status (#22)', () => {
   let focus: jest.SpyInstance;
   beforeEach(() => {
     mockRequest.mockReset();
-    mockRequest.mockImplementation(async (method: string, path: string) =>
-      method === 'GET' && path === '/rides' ? { rides: live } : undefined,
-    );
+    mockLink.connected = true;
+    listFails = false;
+    mockRequest.mockImplementation(async (method: string, path: string) => {
+      if (method !== 'GET' || path !== '/rides') return undefined;
+      if (listFails) throw new ApiError(0, 'offline');
+      return { rides: live };
+    });
     announce = jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation();
@@ -148,6 +175,28 @@ describe('the switch between live orders on /book/status (#22)', () => {
 
     await switchTo(app, B);
     await switchTo(app, A);
+  });
+
+  it('reads the orders again when the socket connects after the read on return failed (failure — #22)', async () => {
+    live = [A];
+    const app = open(statusOf(A));
+    await app;
+    await waitFor(() => expect(listReads()).toBe(1));
+
+    // B is booked on `/book`, and the link drops before the rider is back.
+    live = [A, B];
+    await act(async () => router.push('/book'));
+    await act(async () => mockLink.set(false));
+    listFails = true;
+    const reads = listReads();
+    await act(async () => router.back());
+    await waitFor(() => expect(listReads()).toBe(reads + 1));
+    expect(switchButton()).toBeNull();
+
+    listFails = false;
+    await act(async () => mockLink.set(true));
+    await screen.findByRole('button', { name: t('rider.order.switch') });
+    await switchTo(app, B);
   });
 
   it('cancelling a one-car order keeps the rider where the other order is one tap away (edge — #22)', async () => {

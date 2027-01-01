@@ -117,7 +117,12 @@ export function StatusScreen() {
     card?.assigned?.plate ?? null,
   );
   const announce = useAnnounceRequest(rideId);
-  const otherOrder = useOtherOrder(rideId, params.orderId ?? null, focused);
+  const otherOrder = useOtherOrder(
+    rideId,
+    params.orderId ?? null,
+    focused,
+    connected,
+  );
   const [busy, setBusy] = useState(false);
   // [Cancel ride] opens the reason sheet; only its [Confirm] sends (#326).
   // [Rules and complaints] opens the texts. Both belong to the car they were
