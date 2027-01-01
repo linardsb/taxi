@@ -15,19 +15,19 @@ import {
  */
 
 /**
- * How many cars of an order are missing while its other cars still come
- * (#22, Linards's Q1), from the legs' statuses; `null` when none still comes
- * (every leg cancelled, or the rest finished), so the rider is never told
- * that cars are coming when none are. The count is `orderProgressFor`'s, the
- * one owner of an order's status.
+ * How many cars of an order are missing while another of its cars has a
+ * driver (#22, Linards's Q1), from the legs' statuses; `null` otherwise, so
+ * the rider is never told that cars are coming when none are. `active` only,
+ * not `pending`: with no driver at all, every unoffered leg shares one
+ * `created_at` and times out in the same sweeper pass, so the first cancel
+ * still sees its siblings waiting. The count is `orderProgressFor`'s, the one
+ * owner of an order's status.
  */
 export function carsMissingWhileOthersCome(
   legStatuses: readonly RideStatus[],
 ): number | null {
   const progress = orderProgressFor(legStatuses);
-  return progress.status === 'pending' || progress.status === 'active'
-    ? progress.missingCars
-    : null;
+  return progress.status === 'active' ? progress.missingCars : null;
 }
 
 /**

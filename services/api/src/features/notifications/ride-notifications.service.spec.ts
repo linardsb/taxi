@@ -745,15 +745,13 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
       ]);
     });
 
-    it('sends the ordinary cancel push when no car still comes (edge)', async () => {
+    it('sends the ordinary cancel push when no other car has a driver (edge)', async () => {
+      // No driver at all: the unoffered legs share one `created_at` and time
+      // out in one sweeper pass, so the first cancel sees its siblings waiting.
       const { service, pushed } = build({
         language: 'lv',
         details: orderLeg,
-        legStatuses: [
-          'cancelled_by_system',
-          'cancelled_by_system',
-          'cancelled_by_rider',
-        ],
+        legStatuses: ['cancelled_by_system', 'requested', 'requested'],
       });
 
       await service.onStatus(
