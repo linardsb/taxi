@@ -96,6 +96,9 @@ const open = (initialUrl: string) =>
     { initialUrl },
   );
 
+const DROPOFF = ['dropoff-row', 'Lidosta'] as const;
+const PICKUP = ['pickup-row', 'Stacija'] as const;
+
 const shown = (row: 'pickup-row' | 'dropoff-row', address: string) =>
   expect(within(screen.getByTestId(row)).getByText(address)).toBeTruthy();
 
@@ -139,30 +142,37 @@ describe('coming back to /book from the search sheet (#22)', () => {
   }
 
   it.each([
-    { from: 'opened first (expected)', url: '/book', push: [], behind: [] },
+    {
+      from: 'opened first (expected)',
+      url: '/book',
+      push: [],
+      order: [DROPOFF, PICKUP],
+      behind: [],
+    },
     {
       from: 'opened over a ride under way (edge)',
       url: '/book/status?rideId=r-1&orderId=o-7',
       push: ['/book'] as const,
+      order: [PICKUP, DROPOFF],
       behind: ['/book/status'],
     },
   ])(
     'keeps three cars through both addresses, and takes focus, on a /book $from',
-    async ({ url, push, behind }) => {
+    async ({ url, push, order, behind }) => {
       const app = open(url);
       await app;
       for (const path of push) await act(async () => router.push(path));
       await fireEvent.press(screen.getByTestId('cars-3'));
 
-      await search('dropoff-row', 'Lidosta');
-      expect(focus).toHaveBeenCalledTimes(1);
-      await search('pickup-row', 'Stacija');
-      expect(focus).toHaveBeenCalledTimes(1);
+      for (const [row, query] of order) {
+        await search(row, query);
+        expect(focus).toHaveBeenCalledTimes(1);
+      }
 
       expect(screen.getByTestId('cars-3')).toBeChecked();
       shown('dropoff-row', 'Lidosta RIX');
       shown('pickup-row', 'Stacijas laukums 1');
-      // 3 × €9.00, the second corridor's price.
+      // 3 × €9.00, the price from the station.
       expect(
         within(screen.getByTestId('quote-card')).getByText('€27.00'),
       ).toBeTruthy();

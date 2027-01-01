@@ -307,19 +307,23 @@ no screen reader has heard it on the rider app.
 ### 18 — Several cars in one order (#22)
 
 **Not yet run.** Proven only by RNTL (`booking-screen.test.tsx`,
-`status-screen.test.tsx`); no screen reader has heard the picker or the list of
-cars.
+`booking-return.test.tsx`, `status-screen.test.tsx`, `push-registrar.test.tsx`);
+no screen reader has heard the picker or the list of cars.
 
-- **Setup:** two drivers online, so that one car of three finds no driver.
+- **Setup:** two drivers online, so that one car of three finds no driver; a
+  third driver ready to go online later.
 - **Gesture:** on `/book`, activate «Auto skaits: 3», search for a destination,
-  then search for another pickup, then book. On `/book/status`, swipe through the
-  list of cars, activate the second car's row, and go back to the first. Wait for
-  the third car to end without a driver, activate «Pasūtīt citu auto», then go
-  back. Activate it again and book one car. With that order in front, tap a push
-  about the first order, then go back twice. Cancel the second car.
+  then search for another pickup. Activate «Auto skaits: 2», then «Auto skaits:
+  3» again, and book. On `/book/status`, swipe through the list of cars, activate
+  the second car's row, and go back to the first. Wait for the third car to end
+  without a driver, activate «Pasūtīt citu auto», then go back. Put the third
+  driver online, activate «Pasūtīt citu auto» again and book one car. With that
+  order in front, let the first order's first driver mark the arrival, tap the
+  push it brings, then go back twice. Cancel the second car.
 - **Pass (TalkBack and VoiceOver):**
   - each count is one stop, a radio button that says «Auto skaits: …» and
-    whether it is chosen;
+    whether it is chosen; with a price on screen, each new count speaks the
+    order's new price once;
   - after each search the cursor lands on the title of `/book`, «Auto skaits: 3»
     is still chosen, and the price spoken is for three cars;
   - the price card is one stop: the total, then what one car costs;
