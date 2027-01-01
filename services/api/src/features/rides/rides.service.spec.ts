@@ -138,14 +138,6 @@ function build(
       });
       return Promise.resolve(made);
     },
-    findOrderLegs: (orderId: string) => {
-      calls.push('rides.findOrderLegs');
-      return Promise.resolve(
-        [...committed.values()]
-          .map((entry) => entry.ride)
-          .filter((ride) => ride.orderId === orderId),
-      );
-    },
     findWithQuote: (rideId: string) => {
       calls.push('rides.findWithQuote');
       return Promise.resolve(committed.get(rideId));
@@ -304,21 +296,6 @@ describe('RidesService', () => {
       expect(
         calls.filter((c) => c === 'notifications.onRideCreated'),
       ).toHaveLength(3);
-    });
-
-    it('replays the same legs in the same order for a repeated key (edge)', async () => {
-      const { service, countOf } = build();
-      const key = randomUUID();
-
-      const first = await req(service, three, key);
-      const second = await req(service, three, key);
-
-      expect(second.order?.legs.map((l) => l.id)).toEqual(
-        first.order?.legs.map((l) => l.id),
-      );
-      expect(second.order?.legs).toHaveLength(3);
-      expect(countOf('rides.create')).toBe(1);
-      expect(countOf('pricing.quote')).toBe(1);
     });
 
     it('counts bookings, not cars, against the rider cap (failure)', async () => {

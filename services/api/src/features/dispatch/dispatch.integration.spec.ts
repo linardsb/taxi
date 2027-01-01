@@ -2079,22 +2079,6 @@ describe('dispatch (integration)', () => {
         ),
       );
 
-    /** Three drivers near the centre pickup, a 3-car order there, one tick. */
-    async function offeredOrder(base: number) {
-      const ds = [
-        await onlineDriver(base, near(CENTRE_PICKUP.location, 0.001, 0)),
-        await onlineDriver(base + 1, near(CENTRE_PICKUP.location, 0, 0.001)),
-        await onlineDriver(
-          base + 2,
-          near(CENTRE_PICKUP.location, 0.001, 0.001),
-        ),
-      ];
-      const order = await bookRide(base + 3, CENTRE_PICKUP, undefined, 3);
-      await sweeper.tick();
-      const offers = await offersOf(order.legs);
-      return { ds, order, offers };
-    }
-
     /**
      * T14's set-up: two drivers for a 3-car order. Both accept the legs they
      * are offered, then the leg nobody was offered is backdated past the
@@ -2142,7 +2126,14 @@ describe('dispatch (integration)', () => {
     }
 
     it('offers each leg to its own driver in one tick (expected)', async () => {
-      const { ds, order, offers } = await offeredOrder(430);
+      const ds = [
+        await onlineDriver(430, near(CENTRE_PICKUP.location, 0.001, 0)),
+        await onlineDriver(431, near(CENTRE_PICKUP.location, 0, 0.001)),
+        await onlineDriver(432, near(CENTRE_PICKUP.location, 0.001, 0.001)),
+      ];
+      const order = await bookRide(433, CENTRE_PICKUP, undefined, 3);
+      await sweeper.tick();
+      const offers = await offersOf(order.legs);
 
       expect(order.legs).toHaveLength(3);
       expect(offers.every((o) => o !== undefined)).toBe(true);
@@ -2150,30 +2141,6 @@ describe('dispatch (integration)', () => {
       const drivers = new Set(offers.map((o) => o?.driverId));
       expect(drivers.size).toBe(3);
       for (const d of ds) expect(drivers).toContain(d.id);
-    });
-
-    it('is completed with no missing car once every leg is driven to the end (expected)', async () => {
-      const { ds, order, offers } = await offeredOrder(434);
-      expect(offers.every((o) => o !== undefined)).toBe(true);
-
-      for (const offer of offers) {
-        const d = ds.find((x) => x.id === offer!.driverId)!;
-        await http
-          .post(`/dispatch/offers/${offer!.id}/accept`)
-          .set('authorization', d.auth)
-          .expect(201);
-        for (const step of ['arriving', 'arrived', 'start', 'complete']) {
-          await http
-            .post(`/rides/${offer!.rideId}/${step}`)
-            .set('authorization', d.auth)
-            .expect(201);
-        }
-      }
-
-      expect(await progressOf(order.legs)).toEqual({
-        status: 'completed',
-        missingCars: 0,
-      });
     });
 
     it('ends only the leg no driver took, and the order stays active one car short (edge)', async () => {

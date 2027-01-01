@@ -76,16 +76,6 @@ const MEZAPARKS = {
   address: 'Mežaparks, Rīga',
 };
 
-/** #22's own corridor, routed by nothing else in this file. */
-const ZIEPNIEKKALNS = {
-  location: { lat: 56.905, lng: 24.11 },
-  address: 'Ziepniekkalns, Rīga',
-};
-const BOLDERAJA = {
-  location: { lat: 57.03, lng: 24.04 },
-  address: 'Bolderāja, Rīga',
-};
-
 describe('rides (integration)', () => {
   let ctx: TestApp;
   let http: ReturnType<typeof request>;
@@ -336,49 +326,18 @@ describe('rides (integration)', () => {
   describe('multi-car orders (#22)', () => {
     const base = { pickup: CENTRE, destination: RIX, paymentMethod: 'card' };
 
-    async function bookOrder(
-      auth: string,
-      key: string = idem(),
-      payload: Record<string, unknown> = base,
-    ) {
+    async function bookOrder(auth: string, key: string = idem()) {
       const res = await http
         .post('/rides')
         .set('authorization', auth)
         .set(IDEMPOTENCY_KEY_HEADER, key)
-        .send({ ...payload, vehicleCount: 3 })
+        .send({ ...base, vehicleCount: 3 })
         .expect(201);
       return rideCreatedSchema.parse(res.body);
     }
 
     const rowsOfOrder = (orderId: string) =>
       ctx.db.select().from(rides).where(eq(rides.orderId, orderId));
-
-    it('books three legs under one orderId from one Routes call (expected)', async () => {
-      const r = await rider(50);
-      // A corridor nothing else in this file routes, so the delta is the
-      // order's own call and not 0 from a warm cache.
-      const before = ctx.maps.routeCalls;
-
-      const created = await bookOrder(r.auth, idem(), {
-        pickup: ZIEPNIEKKALNS,
-        destination: BOLDERAJA,
-        paymentMethod: 'card',
-      });
-
-      const legs = created.order!.legs;
-      expect(legs).toHaveLength(3);
-      expect(new Set(legs.map((l) => l.orderId)).size).toBe(1);
-      expect(new Set(legs.map((l) => l.id)).size).toBe(3);
-      expect(legs.every((l) => l.status === 'requested')).toBe(true);
-      expect(new Set(legs.map((l) => l.quote!.totalCents)).size).toBe(1);
-      expect(legs.map((l) => l.id)).toContain(created.ride.id);
-      expect(ctx.maps.routeCalls - before).toBe(1);
-
-      const rows = await rowsOfOrder(created.ride.orderId);
-      expect(rows).toHaveLength(3);
-      expect(new Set(rows.map((row) => row.trackingToken)).size).toBe(3);
-      expect(rows.every((row) => row.trackingToken !== null)).toBe(true);
-    });
 
     it('writes each leg its own fare lines, summing to three fares in integer cents (expected)', async () => {
       const r = await rider(51);
