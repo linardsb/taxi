@@ -10,6 +10,7 @@ import { AccessibilityInfo, BackHandler } from 'react-native';
 import { ApiError } from '@/features/auth';
 import { StatusScreen } from './status-screen';
 import type { LiveTracking } from './use-live-tracking';
+import type { OrderLeg } from './use-ride-status';
 
 const mockRequest = jest.fn();
 const mockSessionContext = {
@@ -34,6 +35,8 @@ const mockStatus = {
   linkAttempted: true,
   pickupPin: null as string | null,
   announceArrival: false,
+  orderRead: true,
+  legs: [] as OrderLeg[],
 };
 jest.mock('./use-ride-status', () => ({
   useRideStatus: () => mockStatus,
@@ -46,6 +49,9 @@ const mockLive = { value: null as LiveTracking | null };
 jest.mock('./use-live-tracking', () => ({
   useLiveTracking: () => mockLive.value,
 }));
+
+// The switch's `GET /rides` would take the answers queued for the cancel.
+jest.mock('./use-other-order', () => ({ useOtherOrder: () => null }));
 
 const CARD: TripCard = {
   pickup: 'Hanzas iela, Rīga',
@@ -70,7 +76,7 @@ const CARD: TripCard = {
 };
 
 const router = jest.requireMock<typeof import('expo-router')>('expo-router');
-const { replace } = router.useRouter();
+const { replace, push, setParams } = router.useRouter();
 
 const RIDE_ID = '2f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
 const t = (
@@ -83,7 +89,9 @@ describe('StatusScreen', () => {
   let focusSpy: jest.SpyInstance;
   beforeEach(() => {
     mockRequest.mockReset();
-    (replace as jest.Mock).mockReset();
+    for (const spy of [replace, push, setParams])
+      (spy as jest.Mock).mockReset();
+    (router.useIsFocused as jest.Mock).mockReturnValue(true);
     (router.useLocalSearchParams as jest.Mock).mockReturnValue({
       rideId: RIDE_ID,
     });
@@ -96,6 +104,8 @@ describe('StatusScreen', () => {
       linkAttempted: true,
       pickupPin: null,
       announceArrival: false,
+      orderRead: true,
+      legs: [],
     });
     Object.assign(mockTripCard, { card: null, failed: false });
     mockLive.value = null;
@@ -819,6 +829,358 @@ describe('StatusScreen', () => {
       expect(
         screen.getAllByRole('button').map((b) => b.props.accessibilityLabel),
       ).toEqual([t('rider.rules.title'), t('rider.status.book_again')]);
+    });
+  });
+
+  describe('several cars in one order (#22)', () => {
+    const ORDER_ID = '9d8c7b6a-5f4e-4d3c-8b2a-190817263544';
+    const IDS = [
+      RIDE_ID,
+      '3a2b4c5d-6e7f-4b8c-8d1e-2f3a4b5c6d7e',
+      '4b3c5d6e-7f8a-4c9d-9e2f-3a4b5c6d7e8f',
+    ] as const;
+    type Car = Partial<Omit<OrderLeg, 'rideId'>>;
+    /**
+     * The order as `useRideStatus` returns it, with car `shown` (1-based) in
+     * the route: the top-level fields are always that car's own leg.
+     */
+    const order = (shown: number, ...cars: Car[]) => {
+      const legs = cars.map((car, i) => ({
+        rideId: IDS[i]!,
+        status: 'requested' as const,
+        cancelReasonCode: null,
+        pickupPin: null,
+        ...car,
+      }));
+      const { rideId, ...state } = legs[shown - 1]!;
+      (router.useLocalSearchParams as jest.Mock).mockReturnValue({
+        rideId,
+        orderId: ORDER_ID,
+      });
+      Object.assign(mockStatus, state, { legs });
+    };
+    const NO_DRIVER: Car = {
+      status: 'cancelled_by_system',
+      cancelReasonCode: 'system_no_driver_found',
+    };
+    const car = (number: number, status: string) =>
+      t('rider.order.car', { number: String(number), status });
+    const missing = (count: number) =>
+      t('rider.order.missing', { count: String(count) });
+    /** Sorted: which of two lines changed in one render speaks first is not a rule. */
+    const spoken = () =>
+      announce.mock.calls.map(([text]: [string]) => text).sort();
+    const line = () => screen.getByTestId('status-line');
+    const buttons = () =>
+      screen
+        .getAllByRole('button')
+        .map((b) => b.props.accessibilityLabel as string);
+    const press = (name: string) =>
+      userEvent.press(screen.getByRole('button', { name }));
+    const openCancel = (number: number) =>
+      press(t('rider.order.cancel_car', { number: String(number) }));
+    const sendCancel = async () => {
+      await press(t('reason.rider_changed_plans'));
+      await press(t('rider.cancel.confirm'));
+    };
+    const sheet = () => screen.queryByText(t('rider.cancel.title'));
+
+    it('T13 lists every car, and a row shows its car, spoken with its number (expected)', async () => {
+      const cars: Car[] = [{ status: 'accepted' }, {}, {}];
+      order(1, ...cars);
+      const { rerender } = await render(<StatusScreen />);
+
+      expect(screen.getByRole('header')).toHaveTextContent(
+        t('rider.order.title'),
+      );
+      expect(screen.getByTestId('order-line')).toHaveTextContent(
+        'Auto skaits: 3. Pasūtījums tiek izpildīts.',
+      );
+      const rows = [1, 2, 3].map((n) => screen.getByTestId(`order-car-${n}`));
+      expect(rows.map((r) => r.props.accessibilityLabel as string)).toEqual([
+        car(1, t('rider.status.matched')),
+        car(2, t('rider.status.searching')),
+        car(3, t('rider.status.searching')),
+      ]);
+      expect(
+        rows.map(
+          (r) => (r.props.accessibilityState as { selected: boolean }).selected,
+        ),
+      ).toEqual([true, false, false]);
+      announce.mockClear();
+
+      await press(car(2, t('rider.status.searching')));
+      expect((setParams as jest.Mock).mock.calls).toEqual([
+        [{ rideId: IDS[1] }],
+      ]);
+
+      order(2, ...cars);
+      await rerender(<StatusScreen />);
+      expect(line()).toHaveTextContent(car(2, t('rider.status.searching')));
+      order(1, ...cars);
+      await rerender(<StatusScreen />);
+
+      expect(announce.mock.calls).toEqual([
+        [car(2, t('rider.status.searching'))],
+        [car(1, t('rider.status.matched'))],
+      ]);
+    });
+
+    it('T14 speaks two cars that change at once, each once and with its own PIN (expected)', async () => {
+      order(
+        1,
+        { status: 'accepted', pickupPin: '0042' },
+        { status: 'accepted', pickupPin: '1111' },
+      );
+      const { rerender } = await render(<StatusScreen />);
+      announce.mockClear();
+
+      order(
+        1,
+        { status: 'arriving', pickupPin: '0042' },
+        { status: 'arrived', pickupPin: '1111' },
+      );
+      await rerender(<StatusScreen />);
+
+      expect(spoken()).toEqual([
+        'Auto 1: Šoferis ir ceļā',
+        'Auto 2: Auto ir klāt. PIN: 1 1 1 1',
+      ]);
+      expect(screen.getByTestId('pickup-pin')).toHaveTextContent(
+        'Auto 1: Jūsu PIN kods: 0 0 4 2',
+      );
+    });
+
+    it.each([
+      ['active', 'accepted'],
+      ['pending', 'requested'],
+    ] as const)(
+      'T15 speaks a car that will not come as the missing count, in an order that is %s (failure)',
+      async (orderStatus, second) => {
+        order(1, {}, { status: second }, {});
+        const { rerender } = await render(<StatusScreen />);
+        announce.mockClear();
+
+        order(1, {}, { status: second }, NO_DRIVER);
+        await rerender(<StatusScreen />);
+
+        expect(screen.getByTestId('order-line')).toHaveTextContent(
+          t(`rider.order.${orderStatus}`, { count: '3' }),
+        );
+        // The whole list: the count is the only thing said about car 3.
+        expect(spoken()).toEqual([missing(1)]);
+        await press(t('rider.order.book_another'));
+        expect((push as jest.Mock).mock.calls).toEqual([['/book']]);
+        announce.mockClear();
+
+        order(1, NO_DRIVER, { status: second }, NO_DRIVER);
+        await rerender(<StatusScreen />);
+        expect(spoken()).toEqual([
+          'Auto 1: Brauciens ir atcelts. Iemesls: Šoferis netika atrasts',
+          missing(2),
+        ]);
+      },
+    );
+
+    it('T16 cancels only the car shown, and stays with the others (expected)', async () => {
+      mockRequest.mockResolvedValue(undefined);
+      order(2, { status: 'accepted' }, { status: 'accepted' }, {});
+      await render(<StatusScreen />);
+
+      await openCancel(2);
+      expect(
+        screen.getByText(t('rider.order.cancel_consequence', { number: '2' })),
+      ).toBeTruthy();
+      await sendCancel();
+
+      await waitFor(() => expect(sheet()).toBeNull());
+      expect(mockRequest.mock.calls).toEqual([
+        [
+          'POST',
+          `/rides/${IDS[1]}/cancel`,
+          { body: { reasonCode: 'rider_changed_plans', reasonText: null } },
+        ],
+      ]);
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it('T16b does not leave after a cancel sent before the order is read: there may be other cars (edge)', async () => {
+      mockRequest.mockResolvedValue(undefined);
+      Object.assign(mockStatus, { status: 'accepted', orderRead: false });
+      await render(<StatusScreen />);
+
+      await press(t('rider.status.cancel'));
+      await sendCancel();
+
+      await waitFor(() => expect(sheet()).toBeNull());
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it('T17 closes the cancel sheet when another car is shown, and sends nothing (edge)', async () => {
+      const cars: Car[] = [{ status: 'accepted' }, { status: 'accepted' }];
+      order(1, ...cars);
+      const { rerender } = await render(<StatusScreen />);
+      await openCancel(1);
+      expect(sheet()).toBeTruthy();
+
+      order(2, ...cars);
+      await rerender(<StatusScreen />);
+      expect(sheet()).toBeNull();
+
+      order(1, ...cars);
+      await rerender(<StatusScreen />);
+      expect(sheet()).toBeNull();
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
+
+    it("T17 a refusal of car 1's cancel does not show on car 2's sheet (failure)", async () => {
+      let refuse!: () => void;
+      mockRequest.mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            refuse = () => reject(new ApiError(0, 'offline'));
+          }),
+      );
+      const cars: Car[] = [{ status: 'accepted' }, { status: 'accepted' }];
+      order(1, ...cars);
+      const { rerender } = await render(<StatusScreen />);
+      await openCancel(1);
+      await sendCancel();
+
+      order(2, ...cars);
+      await rerender(<StatusScreen />);
+      await openCancel(2);
+      await act(async () => refuse());
+
+      expect(
+        screen.getByText(t('rider.order.cancel_consequence', { number: '2' })),
+      ).toBeTruthy();
+      expect(screen.queryByTestId('cancel-error')).toBeNull();
+    });
+
+    it('T17 another car that arrives while the cancel sheet is open is spoken once, and [Back] repeats nothing (edge — a11y)', async () => {
+      order(1, { status: 'accepted' }, { status: 'accepted' });
+      const { rerender } = await render(<StatusScreen />);
+      await openCancel(1);
+      announce.mockClear();
+
+      order(1, { status: 'accepted' }, { status: 'arrived' });
+      await rerender(<StatusScreen />);
+
+      const arrived = car(2, t('rider.status.arrived'));
+      expect(sheet()).toBeTruthy();
+      expect(screen.queryByTestId('order-line')).toBeNull();
+      expect(screen.queryByTestId('order-car-1')).toBeNull();
+      expect(screen.queryByTestId('order-car-2')).toBeNull();
+      expect(announce.mock.calls).toEqual([[arrived]]);
+
+      await press(t('rider.cancel.back'));
+
+      expect(screen.getByTestId('order-line')).toBeTruthy();
+      expect(screen.getByTestId('order-car-1')).toBeTruthy();
+      expect(screen.getByTestId('order-car-2').props.accessibilityLabel).toBe(
+        arrived,
+      );
+      expect(announce.mock.calls).toEqual([[arrived]]);
+    });
+
+    it('T18 is silent behind another screen; back in front, it takes focus and repeats nothing (edge — a11y)', async () => {
+      order(1, { status: 'accepted' }, { status: 'accepted' }, NO_DRIVER);
+      const { rerender } = await render(<StatusScreen />);
+      expect(spoken()).toEqual([car(1, t('rider.status.matched')), missing(1)]);
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+      announce.mockClear();
+
+      (router.useIsFocused as jest.Mock).mockReturnValue(false);
+      await rerender(<StatusScreen />);
+      order(1, { status: 'accepted' }, { status: 'arrived' }, NO_DRIVER);
+      await rerender(<StatusScreen />);
+      expect(screen.getByTestId('order-car-2').props.accessibilityLabel).toBe(
+        car(2, t('rider.status.arrived')),
+      );
+      expect(announce).not.toHaveBeenCalled();
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+
+      (router.useIsFocused as jest.Mock).mockReturnValue(true);
+      await rerender(<StatusScreen />);
+      expect(focusSpy).toHaveBeenCalledTimes(2);
+      expect(announce).not.toHaveBeenCalled();
+    });
+
+    it('T18 a change to the car shown waits for the rider to come back; a link lost and regained meanwhile is never spoken (edge)', async () => {
+      order(1, { status: 'accepted' }, { status: 'accepted' });
+      const { rerender } = await render(<StatusScreen />);
+      announce.mockClear();
+
+      (router.useIsFocused as jest.Mock).mockReturnValue(false);
+      order(1, { status: 'arriving' }, { status: 'accepted' });
+      Object.assign(mockStatus, { connected: false, joined: false });
+      await rerender(<StatusScreen />);
+      expect(announce).not.toHaveBeenCalled();
+
+      (router.useIsFocused as jest.Mock).mockReturnValue(true);
+      Object.assign(mockStatus, { connected: true, joined: true });
+      await rerender(<StatusScreen />);
+      expect(announce.mock.calls).toEqual([
+        [car(1, t('rider.status.arriving'))],
+      ]);
+    });
+
+    it("the answer to car 1's call-out request is not shown for car 2 (edge — #259)", async () => {
+      mockRequest.mockResolvedValue({ ok: true });
+      const cars: Car[] = [{ status: 'arrived' }, { status: 'arrived' }];
+      order(1, ...cars);
+      Object.assign(mockStatus, { announceArrival: true });
+      const { rerender } = await render(<StatusScreen />);
+      await press(t('rider.status.request_announce'));
+      await screen.findByTestId('announce-sent');
+
+      order(2, ...cars);
+      await rerender(<StatusScreen />);
+
+      expect(screen.queryByTestId('announce-sent')).toBeNull();
+    });
+
+    it('T18b offers one new booking once every car has ended, and no cancel (edge)', async () => {
+      order(1, { status: 'completed' }, NO_DRIVER, {
+        status: 'cancelled_by_rider',
+      });
+      await render(<StatusScreen />);
+
+      expect(screen.getByTestId('order-line')).toHaveTextContent(
+        t('rider.order.completed', { count: '3' }),
+      );
+      expect(buttons()).toEqual([
+        car(1, t('rider.status.completed')),
+        'Auto 2: Brauciens ir atcelts. Iemesls: Šoferis netika atrasts',
+        car(3, t('rider.status.cancelled')),
+        t('rider.rules.title'),
+        t('rider.status.book_again'),
+      ]);
+    });
+
+    it('T18b offers neither for a cancelled car while another is still coming (edge)', async () => {
+      order(1, { status: 'cancelled_by_rider' }, { status: 'accepted' });
+      await render(<StatusScreen />);
+
+      expect(buttons()).toEqual([
+        car(1, t('rider.status.cancelled')),
+        car(2, t('rider.status.matched')),
+        t('rider.rules.title'),
+      ]);
+    });
+
+    it('T18c an event before the first read waits for it, and is spoken once with its car (edge)', async () => {
+      Object.assign(mockStatus, { status: 'accepted', orderRead: false });
+      const { rerender } = await render(<StatusScreen />);
+      expect(announce).not.toHaveBeenCalled();
+
+      order(1, { status: 'accepted' }, {}, {});
+      Object.assign(mockStatus, { orderRead: true });
+      await rerender(<StatusScreen />);
+
+      expect(announce.mock.calls).toEqual([['Auto 1: Auto ir atrasts']]);
     });
   });
 });

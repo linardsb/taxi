@@ -1,8 +1,8 @@
 import type { CancelReasonCode, PickupPin, Ride } from '@taxi/shared';
 
 /**
- * What `GET /rides/:rideId` hands a rider: the ride row with `split` FORCED
- * NULL, never merely absent.
+ * One car as `GET /rides/:rideId` hands it to a rider: the ride row with
+ * `split` FORCED NULL, never merely absent.
  *
  * A `Promise<Ride>` signature let a future edit `return found.ride` and
  * typecheck cleanly — `rideSchema.split` is `fareSplitSchema.nullable()`, so the
@@ -19,16 +19,22 @@ import type { CancelReasonCode, PickupPin, Ride } from '@taxi/shared';
  * schema for this read is `riderRideSchema`. `cancelReasonCode` (#326) is added
  * the same way: null unless the rider may read why the ride was cancelled.
  */
-export type RiderVisibleRide = Omit<Ride, 'split'> & {
+export type RiderVisibleLeg = Omit<Ride, 'split'> & {
   split: null;
   pickupPin: PickupPin | null;
   cancelReasonCode: CancelReasonCode | null;
 };
 
-export function toRiderRide(
+/**
+ * The whole answer (#22): the car asked for, plus every car of its order in
+ * `inLegOrder`, itself included; `legs` is empty for a one-car ride.
+ */
+export type RiderVisibleRide = RiderVisibleLeg & { legs: RiderVisibleLeg[] };
+
+export function toRiderLeg(
   snap: { ride: Ride; pickupPin: PickupPin | null },
   cancelReasonCode: CancelReasonCode | null,
-): RiderVisibleRide {
+): RiderVisibleLeg {
   return {
     ...snap.ride,
     split: null,

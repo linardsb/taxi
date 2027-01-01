@@ -56,6 +56,27 @@ describe('Banner announcements', () => {
     },
   );
 
+  it('turned back on, it speaks only a text other than the last one it spoke (edge — #22)', async () => {
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation();
+    try {
+      const { rerender } = await render(<Banner tone="info" text="One" />);
+      await rerender(<Banner tone="info" text="One" announce={false} />);
+      await rerender(<Banner tone="info" text="One" />);
+      expect(announce.mock.calls).toEqual([['One']]);
+
+      await rerender(<Banner tone="info" text="One" announce={false} />);
+      await rerender(<Banner tone="info" text="Two" announce={false} />);
+      expect(announce.mock.calls).toEqual([['One']]);
+
+      await rerender(<Banner tone="info" text="Two" />);
+      expect(announce.mock.calls).toEqual([['One'], ['Two']]);
+    } finally {
+      announce.mockRestore();
+    }
+  });
+
   it('carries no accessibilityLiveRegion — a second Android speaker if RN ever wires it', async () => {
     await render(<Banner tone="info" text="Hello" testID="b" />);
 

@@ -4,6 +4,7 @@ import {
   driverRideSchema,
   IDEMPOTENCY_KEY_HEADER,
   rideCreatedSchema,
+  riderLiveRidesSchema,
   riderRideSchema,
   rideSchema,
   RT,
@@ -11,7 +12,7 @@ import {
   type RideOfferEvent,
   type RideStatusEvent,
 } from '@taxi/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import type { Socket } from 'socket.io-client';
@@ -632,7 +633,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
   /** The app's own order: book, connect, then the read that joins the ride room. */
   async function riderOnRide(
     riderNo: number,
-    bookRide: (riderAuth: string) => Promise<{ id: string }>,
+    bookRide: (riderAuth: string) => Promise<{ id: string; orderId: string }>,
   ) {
     const r = await rider(riderNo);
     const pushToken = `ExponentPushToken[ridereadcancel${riderNo}]`;
@@ -654,8 +655,9 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     return {
       ride,
       read,
-      nextStatus: () =>
-        waitForEvent<RideStatusEvent>(socket, RT.rideStatus, ride.id),
+      socket,
+      nextStatus: (rideId = ride.id) =>
+        waitForEvent<RideStatusEvent>(socket, RT.rideStatus, rideId),
       pushes: () => ctx.push.sent.filter((s) => s.token === pushToken),
     };
   }
@@ -683,7 +685,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     });
     await waitUntil(() => pushes().length > 0, 'the cancel push');
     expect(pushes().map((s) => s.message.data)).toEqual([
-      { kind: 'ride_cancelled', rideId: ride.id },
+      { kind: 'ride_cancelled', rideId: ride.id, orderId: ride.orderId },
     ]);
   });
 
@@ -724,7 +726,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     expect(riderRideSchema.parse(await read())).toMatchObject(shown);
     await waitUntil(() => pushes().length > 0, 'the cancel push');
     expect(pushes().map((s) => s.message.data)).toEqual([
-      { kind: 'ride_cancelled', rideId: ride.id },
+      { kind: 'ride_cancelled', rideId: ride.id, orderId: ride.orderId },
     ]);
   });
 
@@ -743,5 +745,150 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     expect(await status).toMatchObject(shown);
     expect(riderRideSchema.parse(await read())).toMatchObject(shown);
     await waitUntil(() => pushes().length > 0, 'the cancel push');
+  });
+
+  // ---- #22: one read of one car covers every car of the order ----
+
+  /** A three-car order: the first car, and the ids of all three. */
+  async function bookThree(riderAuth: string) {
+    const res = await http
+      .post('/rides')
+      .set('authorization', riderAuth)
+      .set(IDEMPOTENCY_KEY_HEADER, randomUUID())
+      .send({
+        pickup: CENTRE_PICKUP,
+        destination: DESTINATION,
+        paymentMethod: 'card',
+        vehicleCount: 3,
+        options: { pickupPin: true },
+      })
+      .expect(201);
+    const created = rideCreatedSchema.parse(res.body);
+    const ids = created.order!.legs.map((leg) => leg.id);
+    createdRides.push(...ids);
+    return { ride: created.ride, ids };
+  }
+
+  const cancelNoDriver = (rideId: string) =>
+    ctx.app.get(RideLifecycleService).cancel({
+      rideId,
+      eventActor: 'system',
+      actorId: null,
+      reasonCode: 'system_no_driver_found',
+      reasonText: null,
+    });
+
+  it('reading one car of three brings live news and the state of them all (expected — #22)', async () => {
+    let ids: string[] = [];
+    const { ride, read, nextStatus, pushes } = await riderOnRide(
+      68,
+      async (auth) => {
+        const three = await bookThree(auth);
+        ids = three.ids;
+        return three.ride;
+      },
+    );
+    const others = ids.filter((id) => id !== ride.id);
+    expect(others).toHaveLength(2);
+
+    // The socket connected after the booking, so only the read of car 1 can
+    // have put it in the rooms of cars 2 and 3.
+    const heard = Promise.all(others.map((id) => nextStatus(id)));
+    for (const rideId of others) await cancelNoDriver(rideId);
+    const gone = {
+      status: 'cancelled_by_system',
+      cancelReasonCode: 'system_no_driver_found',
+    };
+    expect(await heard).toMatchObject([gone, gone]);
+
+    const { legs } = riderRideSchema.parse(await read());
+    expect(legs).toHaveLength(3);
+    expect(legs.find((leg) => leg.id === ride.id)).toMatchObject({
+      status: 'requested',
+      cancelReasonCode: null,
+    });
+    for (const id of others) {
+      expect(legs.find((leg) => leg.id === id)).toMatchObject(gone);
+    }
+
+    // Each car's own PIN. Two of three random PINs may be equal, so compare
+    // with the rows; not all equal proves the rows do not share one.
+    for (const leg of legs) {
+      expect(leg.pickupPin).toMatch(/^\d{4}$/);
+      expect(leg.pickupPin).toBe((await rideRow(leg.id)).pickupPin);
+    }
+    expect(new Set(legs.map((leg) => leg.pickupPin)).size).toBeGreaterThan(1);
+
+    await waitUntil(() => pushes().length > 1, 'both cancel pushes');
+  });
+
+  it("leaves a car of the order that is not the caller's out of their read and its room (failure — #22)", async () => {
+    const stranger = await rider(70);
+    let ids: string[] = [];
+    let moved = '';
+    // Moved before the read the app makes, which is the one that joins rooms.
+    const { ride, read, socket, nextStatus } = await riderOnRide(
+      69,
+      async (auth) => {
+        const three = await bookThree(auth);
+        ids = three.ids;
+        moved = ids.find((id) => id !== three.ride.id)!;
+        await ctx.db
+          .update(rides)
+          .set({ riderId: stranger.id })
+          .where(eq(rides.id, moved));
+        return three.ride;
+      },
+    );
+    const own = ids.find((id) => id !== ride.id && id !== moved)!;
+
+    const heard = collectStatuses(socket);
+    const ownHeard = nextStatus(own);
+    await cancelNoDriver(moved);
+    await cancelNoDriver(own);
+    // The caller's own car proves the socket hears the order at all.
+    await ownHeard;
+    await settle();
+    heard.stop();
+    expect(heard.seen.map((e) => e.rideId)).toEqual([own]);
+
+    const { legs } = riderRideSchema.parse(await read());
+    expect(legs.map((leg) => leg.id).sort()).toEqual([ride.id, own].sort());
+  });
+
+  it("GET /rides lists the caller's cars still coming, oldest first, and nobody else's (expected — #22)", async () => {
+    const r = await rider(71);
+    const other = await rider(72);
+    const d = await onlineDriver(13, near(CENTRE_PICKUP.location, 0.001, 0));
+    const accepted = await bookAndAccept(r.auth, d.auth);
+    const done = await book(r.auth);
+    const dropped = await book(r.auth);
+    await ctx.db
+      .update(rides)
+      .set({ status: 'completed' })
+      .where(eq(rides.id, done.id));
+    await ctx.db
+      .update(rides)
+      .set({ status: 'cancelled_by_rider' })
+      .where(eq(rides.id, dropped.id));
+    const { ride: first, ids } = await bookThree(r.auth);
+    await book(other.auth);
+    // Booked last, made oldest: the list follows the rides' age, not the
+    // order the rows were written in.
+    await ctx.db
+      .update(rides)
+      .set({ createdAt: sql`${rides.createdAt} - interval '1 hour'` })
+      .where(eq(rides.orderId, first.orderId));
+
+    const res = await http
+      .get('/rides')
+      .set('authorization', r.auth)
+      .expect(200);
+
+    // One order's cars share their age, so they follow by id.
+    expect(riderLiveRidesSchema.parse(res.body).rides).toEqual([
+      ...[...ids].sort().map((rideId) => ({ rideId, orderId: first.orderId })),
+      { rideId: accepted.id, orderId: accepted.orderId },
+    ]);
   });
 });

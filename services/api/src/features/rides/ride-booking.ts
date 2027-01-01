@@ -51,16 +51,50 @@ export function notifyRider(
 }
 
 /**
- * The booking response, for a create and its replay alike (#22). Legs are
- * listed by ascending id, decided here once, so both list them in the same
- * order: every leg shares one `created_at` (one transaction), so time cannot.
- * One leg is the one-car response, with no `order` key.
+ * Puts the rider's live sockets in the room of each ride given (#22): every car
+ * of an order, for the ride read and for a booking replay. Best-effort per car,
+ * like `notifyRider`: a realtime failure costs live updates, never the answer,
+ * and one car's failure does not cost the others their join.
+ */
+export function joinRideRooms(
+  realtime: RealtimeService,
+  logger: Logger,
+  event: 'ride.read.join_failed' | 'ride.request.notify_failed',
+  riderId: string,
+  rideIds: readonly string[],
+): void {
+  for (const rideId of rideIds) {
+    try {
+      realtime.joinRideRoom(riderId, rideId);
+    } catch (error) {
+      logger.warn({
+        event,
+        rideId,
+        reason: error instanceof Error ? error.message : 'unknown',
+        at: new Date().toISOString(),
+      });
+    }
+  }
+}
+
+/**
+ * The one order of an order's cars: ascending id. Every leg shares one
+ * `created_at` (one transaction), so time cannot decide it. The booking
+ * response and the rider's read both use it, so "car 2" is the same car in both.
+ */
+export function inLegOrder<T extends { id: string }>(legs: readonly T[]): T[] {
+  return [...legs].sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+
+/**
+ * The booking response, for a create and its replay alike (#22). One leg is
+ * the one-car response, with no `order` key.
  */
 export function toRideCreated(
   legs: readonly Ride[],
   split: FareSplit,
 ): RideCreated {
-  const sorted = [...legs].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const sorted = inLegOrder(legs);
   const [ride] = sorted;
   if (!ride) throw new Error('a booking has at least one ride');
   if (sorted.length === 1) return { ride, split };

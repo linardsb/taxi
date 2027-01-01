@@ -45,6 +45,15 @@ describe('rideRequestSchema', () => {
     expect(parsed.scheduledFor).toBeInstanceOf(Date);
   });
 
+  it('takes an order of five cars and refuses six (edge + failure — #22)', () => {
+    expect(
+      rideRequestSchema.parse({ ...base, vehicleCount: 5 }).vehicleCount,
+    ).toBe(5);
+    expect(
+      rideRequestSchema.safeParse({ ...base, vehicleCount: 6 }).success,
+    ).toBe(false);
+  });
+
   it('rejects an unknown payment method (failure)', () => {
     expect(
       rideRequestSchema.safeParse({ ...base, paymentMethod: 'crypto' }).success,

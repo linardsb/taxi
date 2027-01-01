@@ -66,8 +66,9 @@ interface Results {
  * exactly the same way: type, hear the suggestions, tap one.
  *
  * The result goes back to `/book` through route params rather than a shared
- * store: `router.navigate` reuses the `/book` already in the stack, so the back
- * button still means "back", and the params are re-parsed through
+ * store: `router.dismissTo` goes back to the `/book` this sheet was opened from,
+ * which keeps the rest of its draft, the number of cars included (#22);
+ * `navigate` would push a second, empty one. The params are re-parsed through
  * `addressPointSchema` on arrival because a param is a string.
  */
 export function SearchSheet() {
@@ -212,7 +213,7 @@ export function SearchSheet() {
     lng: number,
     placeId: string | null,
   ) {
-    router.navigate({
+    router.dismissTo({
       pathname: '/book',
       params: {
         field,
@@ -220,6 +221,9 @@ export function SearchSheet() {
         lat: String(lat),
         lng: String(lng),
         placeId: placeId ?? '',
+        // Makes every pick a new one to `/book`, which may have moved on from
+        // this same address since (a saved place).
+        pickId: newUuid(),
       },
     });
   }

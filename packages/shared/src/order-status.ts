@@ -19,6 +19,9 @@ export const ORDER_STATUSES = [
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
+/** The most cars one order can have (#22): the api refuses more, the picker offers no more. */
+export const MAX_ORDER_CARS = 5;
+
 export const orderProgressSchema = z.object({
   status: z.enum(ORDER_STATUSES),
   /**

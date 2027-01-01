@@ -50,6 +50,8 @@ const mockSocket = {
   removeAllListeners: jest.fn(),
 };
 jest.mock('./socket', () => ({ createRiderSocket: () => mockSocket }));
+// The switch's `GET /rides` would take the answers queued for the ride reads.
+jest.mock('./use-other-order', () => ({ useOtherOrder: () => null }));
 
 const router = jest.requireMock<typeof import('expo-router')>('expo-router');
 
@@ -96,6 +98,7 @@ const ride = (status: string, driverId: string | null = null) => ({
   pickupPin: null,
   cancelReasonCode: null,
   request: { options: { announceArrival: false } },
+  legs: [],
 });
 
 const trackView: TrackingView = {

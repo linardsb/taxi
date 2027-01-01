@@ -15,8 +15,7 @@ import {
   nonPositiveCentsSchema,
   positiveCentsSchema,
 } from '../money';
-import { orderProgressSchema } from '../order-status';
-import { CANCEL_REASON_CODES } from '../reasons';
+import { MAX_ORDER_CARS, orderProgressSchema } from '../order-status';
 import { RIDE_STATUSES } from '../ride-state-machine';
 import { addressPointSchema } from './geo';
 import { trackingTokenSchema } from './tracking';
@@ -104,7 +103,7 @@ export const rideRequestSchema = z.object({
   /** Set for "izsaukumi uz laiku" — scheduled rides enter the machine as `scheduled`. */
   scheduledFor: z.coerce.date().optional(),
   /** Multi-taxi orders (transfers): how many cars this order needs. Each becomes its own ride. */
-  vehicleCount: z.number().int().min(1).max(5).default(1),
+  vehicleCount: z.number().int().min(1).max(MAX_ORDER_CARS).default(1),
   /** Rider's own price offer in cents (rider_bid pricing model only). */
   offeredPriceCents: positiveCentsSchema.optional(),
 });
@@ -441,27 +440,6 @@ export const rideStartSchema = z
   .object({ pin: pickupPinSchema.optional() })
   .default({});
 export type RideStart = z.infer<typeof rideStartSchema>;
-
-/**
- * The rider's own `GET /rides/:rideId` (#258): a `Ride` plus its pickup PIN
- * (null when the rider did not opt in).
- *
- * This is the only RIDE schema that carries the PIN; the one other carrier is
- * `dispatcherPickupPinSchema` (#275), a standalone response for the logged
- * dispatcher read at `arrived`, not a ride shape. `rideSchema` must never gain
- * it: the driver read, `complete`, `settle` and the dispatcher's `RideCreated`
- * are all `rideSchema`, and leaving the PIN off it keeps them clean by
- * construction — a forgotten path strips it rather than leaks it. `.extend`
- * keeps a plain `ZodObject`.
- *
- * `cancelReasonCode` (#326) is the same field `ride:status` carries, for a
- * rider who was not connected when the ride was cancelled.
- */
-export const riderRideSchema = rideSchema.extend({
-  pickupPin: pickupPinSchema.nullable(),
-  cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable().default(null),
-});
-export type RiderRide = z.infer<typeof riderRideSchema>;
 
 /**
  * The `POST /rides` response (#9).

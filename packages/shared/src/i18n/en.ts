@@ -284,10 +284,15 @@ export const en = {
   'push.rider_cancelled_by_driver_title': 'The driver cancelled your ride',
   'push.rider_cancelled_title': 'Your ride was cancelled',
   'push.rider_cancelled_body': 'Reason: {reason}',
-  // No driver for one or more cars of an order, while the rest still come (#22).
+  // No driver for one or more cars of an order (#22): the first body while
+  // another car has a driver, the second when none does. The second title when
+  // every car of the order is cancelled and none was carried.
   'push.rider_order_cars_missing_title': 'Not every car was found',
+  'push.rider_order_no_car_title': 'No car was found',
   'push.rider_order_cars_missing_body':
     'Cars missing: {count}. The other cars are still coming.',
+  'push.rider_order_cars_missing_rebook_body':
+    'Cars missing: {count}. You can book separately.',
   'push.announce_requested_title': 'The rider is looking for you',
   'push.announce_requested_body': 'Get out and call "Sakta" aloud.',
   'driver.offer.title': 'New ride',
@@ -379,6 +384,10 @@ export const en = {
   'rider.book.min_chars': 'Type at least {count} characters',
   'rider.book.quote_total': 'Price {total}',
   'rider.book.quote_breakdown': 'Base {base}, distance {distance}, time {time}',
+  'rider.book.cars_label': 'Number of cars',
+  'rider.book.cars_option': 'Number of cars: {count}',
+  'rider.book.quote_cars':
+    'Cars: {count}, {price} each. Each car is paid for separately.',
   'rider.book.payment_label': 'Payment',
   'rider.book.payment_card': 'Card',
   'rider.book.payment_a11y': 'Payment: card',
@@ -428,6 +437,18 @@ export const en = {
   'rider.status.book_again': 'Book another ride',
   'rider.status.reconnecting': 'Reconnecting…',
   'rider.push.channel_name': 'Ride notifications',
+  'rider.order.title': 'Your order',
+  'rider.order.car': 'Car {number}: {status}',
+  'rider.order.pending': 'Number of cars: {count}. Finding drivers.',
+  'rider.order.active': 'Number of cars: {count}. Your order is under way.',
+  'rider.order.completed': 'Number of cars: {count}. Your order is complete.',
+  'rider.order.cancelled': 'Number of cars: {count}. Your order is cancelled.',
+  'rider.order.missing':
+    'Cars missing: {count}. We will not look for another car automatically; you can book one separately.',
+  'rider.order.book_another': 'Book another car',
+  'rider.order.switch': 'Show another order',
+  'rider.order.cancel_car': 'Cancel car {number}',
+  'rider.order.cancel_consequence': 'Only car {number} will be cancelled.',
   'rider.a11y.quote_arrived': 'Price {total}',
   'rider.a11y.quote_failed': 'The price could not be calculated',
   'rider.a11y.ride_requested': 'Ride requested',
@@ -438,8 +459,6 @@ export const en = {
   'rider.error.idempotent_request_in_progress':
     'Your booking is still being processed…',
   'rider.error.scheduled_in_past': 'That time has already passed',
-  'rider.error.multi_taxi_not_supported':
-    'Booking several cars is not available yet',
   'rider.error.place_not_found':
     'That address is no longer available — search again',
   'rider.error.invalid_or_expired_code': 'Wrong or expired code',

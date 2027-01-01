@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import { colors, fontSize, radius, spacing } from '@taxi/shared';
 import { Button } from './Button';
@@ -47,6 +47,10 @@ export interface BannerProps {
  * whose event already has an announcer that speaks whichever screen is
  * mounted (an app-wide reducer effect), or whose text changes on a timer,
  * passes `announce={false}` (#259 T0).
+ *
+ * `announce` may also follow whether the screen is in front (#22): turning it
+ * back on speaks the text only if it is not the one last spoken, so returning
+ * to a screen repeats nothing and still speaks what changed meanwhile.
  */
 export function Banner({
   tone,
@@ -56,10 +60,11 @@ export function Banner({
   announce = true,
   testID,
 }: BannerProps) {
+  const spoken = useRef<string | null>(null);
   useEffect(() => {
-    if (announce) {
-      AccessibilityInfo.announceForAccessibility(text);
-    }
+    if (!announce || spoken.current === text) return;
+    spoken.current = text;
+    AccessibilityInfo.announceForAccessibility(text);
   }, [text, announce]);
   return (
     <View testID={testID} style={[styles.base, tones[tone]]}>

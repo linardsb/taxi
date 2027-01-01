@@ -5,7 +5,7 @@ import type { ApiClient } from '@/features/auth';
 import {
   installNotificationHandling,
   registerPushToken,
-  rideIdOf,
+  riderPushOf,
 } from './register-push-token';
 
 jest.mock('expo-notifications', () => ({
@@ -132,15 +132,18 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
 
   const notification = (data: unknown) => ({ request: { content: { data } } });
 
-  it("suppresses OUR arrival push while its ride's status is on screen (expected)", async () => {
+  it("suppresses OUR arrival push while its order's status is on screen (expected)", async () => {
     // The rider is on `/book/status`, which already reads «Auto ir klāt» and
     // has already announced it. A banner on top is the double-announcement
     // the status screen was explicitly fixed to avoid.
     AppState.currentState = 'active';
-    installNotificationHandling(jest.fn(), () => 'r-1');
+    installNotificationHandling(jest.fn(), () => ({
+      rideId: 'r-1',
+      orderId: 'o-7',
+    }));
 
     const shown = await handler()(
-      notification({ kind: 'ride_arrived', rideId: 'r-1' }),
+      notification({ kind: 'ride_arrived', rideId: 'r-1', orderId: 'o-7' }),
     );
 
     expect(shown.shouldShowBanner).toBe(false);
@@ -149,10 +152,13 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
 
   it("suppresses the driver's cancel push too, which the status screen already says (expected — #326)", async () => {
     AppState.currentState = 'active';
-    installNotificationHandling(jest.fn(), () => 'r-1');
+    installNotificationHandling(jest.fn(), () => ({
+      rideId: 'r-1',
+      orderId: 'o-7',
+    }));
 
     const shown = await handler()(
-      notification({ kind: 'ride_cancelled', rideId: 'r-1' }),
+      notification({ kind: 'ride_cancelled', rideId: 'r-1', orderId: 'o-7' }),
     );
 
     expect(shown.shouldShowBanner).toBe(false);
@@ -162,10 +168,13 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
     // The whole point of #17: this is the ONLY arrival signal a backgrounded
     // rider gets, since #135 stopped their SMS.
     AppState.currentState = 'background';
-    installNotificationHandling(jest.fn(), () => 'r-1');
+    installNotificationHandling(jest.fn(), () => ({
+      rideId: 'r-1',
+      orderId: 'o-7',
+    }));
 
     const shown = await handler()(
-      notification({ kind: 'ride_arrived', rideId: 'r-1' }),
+      notification({ kind: 'ride_arrived', rideId: 'r-1', orderId: 'o-7' }),
     );
 
     expect(shown.shouldShowBanner).toBe(true);
@@ -181,7 +190,7 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
     expect(shown.shouldShowBanner).toBe(true);
   });
 
-  it('routes a tapped arrival to its ride, and a junk payload nowhere (failure)', () => {
+  it('routes a tapped arrival to its ride and order, and a junk payload nowhere (failure)', () => {
     const onTap = jest.fn();
     installNotificationHandling(onTap, () => null);
     const listener = (
@@ -191,12 +200,20 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
     }) => void;
 
     listener({
-      notification: notification({ kind: 'ride_arrived', rideId: 'r-9' }),
+      notification: notification({
+        kind: 'ride_arrived',
+        rideId: 'r-9',
+        orderId: 'o-9',
+      }),
     });
     listener({ notification: notification({ nonsense: true }) });
 
     expect(onTap).toHaveBeenCalledTimes(1);
-    expect(onTap).toHaveBeenCalledWith('r-9');
+    expect(onTap).toHaveBeenCalledWith({
+      kind: 'ride_arrived',
+      rideId: 'r-9',
+      orderId: 'o-9',
+    });
   });
 
   it('routes the tap that LAUNCHED the app, exactly once per notification (failure)', async () => {
@@ -210,6 +227,8 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
       ({
         notification: { request: { identifier, content: { data } } },
       }) as unknown as Notifications.NotificationResponse;
+    const cold = { kind: 'ride_arrived', rideId: 'r-3', orderId: 'o-3' };
+    const cold2 = { kind: 'ride_arrived', rideId: 'r-4', orderId: 'o-4' };
     const flush = async () => {
       await Promise.resolve();
       await Promise.resolve();
@@ -217,27 +236,23 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
 
     (
       Notifications.getLastNotificationResponseAsync as jest.Mock
-    ).mockResolvedValue(
-      response('rider-cold-1', { kind: 'ride_arrived', rideId: 'r-cold' }),
-    );
+    ).mockResolvedValue(response('rider-cold-1', cold));
     installNotificationHandling(onTap, () => null);
     installNotificationHandling(onTap, () => null);
     await flush();
 
     expect(onTap).toHaveBeenCalledTimes(1);
-    expect(onTap).toHaveBeenCalledWith('r-cold');
+    expect(onTap).toHaveBeenCalledWith(cold);
 
     // A genuinely new tap is a new notification and routes again.
     (
       Notifications.getLastNotificationResponseAsync as jest.Mock
-    ).mockResolvedValue(
-      response('rider-cold-2', { kind: 'ride_arrived', rideId: 'r-cold-2' }),
-    );
+    ).mockResolvedValue(response('rider-cold-2', cold2));
     installNotificationHandling(onTap, () => null);
     await flush();
 
     expect(onTap).toHaveBeenCalledTimes(2);
-    expect(onTap).toHaveBeenLastCalledWith('r-cold-2');
+    expect(onTap).toHaveBeenLastCalledWith(cold2);
   });
 
   it('a cold-start response carrying an unknown kind routes nowhere (edge)', async () => {
@@ -251,7 +266,9 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
       notification: {
         request: {
           identifier: 'rider-cold-junk',
-          content: { data: { kind: 'ride_refunded', rideId: 'r-x' } },
+          content: {
+            data: { kind: 'ride_refunded', rideId: 'r-5', orderId: 'o-5' },
+          },
         },
       },
     });
@@ -264,35 +281,39 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
   });
 });
 
-describe('rideIdOf — remote payload, read defensively (#17)', () => {
-  it('reads the ride id out of the arrival payload (expected)', () => {
-    expect(rideIdOf({ kind: 'ride_arrived', rideId: 'r-1' })).toBe('r-1');
-  });
-
-  it('reads the ride id out of a cancel, so its tap opens that ride (expected — #326)', () => {
-    expect(rideIdOf({ kind: 'ride_cancelled', rideId: 'r-2' })).toBe('r-2');
-  });
+describe('riderPushOf — remote payload, read defensively (#17)', () => {
+  it.each(['ride_arrived', 'ride_cancelled'])(
+    'reads the ride and its order out of a %s payload, so its tap opens that car (expected — #326, #22)',
+    (kind) => {
+      const push = { kind, rideId: 'r-1', orderId: 'o-7' };
+      expect(riderPushOf(push)).toEqual(push);
+    },
+  );
 
   it('routes nowhere for a kind it has never met (edge)', () => {
     // A future push kind must not open the status screen on a ride id that
     // means something else; nor a retired one.
     expect(
-      rideIdOf({ kind: 'ride_cancelled_by_driver', rideId: 'r-1' }),
+      riderPushOf({
+        kind: 'ride_cancelled_by_driver',
+        rideId: 'r-1',
+        orderId: 'o-7',
+      }),
     ).toBeNull();
   });
 
-  it('refuses every shape that is not a usable id (failure)', () => {
-    for (const bad of [
-      null,
-      undefined,
-      'string',
-      42,
-      {},
-      { kind: 'ride_arrived' },
-      { kind: 'ride_arrived', rideId: '' },
-      { kind: 'ride_arrived', rideId: 7 },
-    ]) {
-      expect(rideIdOf(bad)).toBeNull();
-    }
+  // Each object is wrong in ONE field, or another missing one would hide it.
+  it.each([
+    [null],
+    [undefined],
+    ['string'],
+    [42],
+    [{}],
+    [{ kind: 'ride_arrived', orderId: 'o-7' }],
+    [{ kind: 'ride_arrived', rideId: '', orderId: 'o-7' }],
+    [{ kind: 'ride_arrived', rideId: 7, orderId: 'o-7' }],
+    [{ kind: 'ride_arrived', rideId: 'r-1', orderId: '' }],
+  ])('refuses %j, which is not a usable push (failure)', (bad) => {
+    expect(riderPushOf(bad)).toBeNull();
   });
 });

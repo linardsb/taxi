@@ -1,14 +1,20 @@
 import { formatEur, rideQuotePreviewSchema } from '@taxi/shared';
 import { useEffect } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { useAnnounceChange } from '@/components';
 import { ApiError, useSession } from '@/features/auth';
 import { useT } from '@/features/i18n';
-import type { BookingAction, BookingDraft } from './booking-draft';
+import {
+  orderTotalCents,
+  type BookingAction,
+  type BookingDraft,
+} from './booking-draft';
 
 /**
  * Fires `POST /rides/quote` as soon as both ends are known, and announces the
- * result — the quote arriving is the one moment on this screen where something
- * changes without the rider touching anything, so it has to be spoken.
+ * order's total — the quote arriving is the one moment on this screen where
+ * something changes without the rider touching anything, so it has to be
+ * spoken. Another number of cars changes the total and is spoken the same way
+ * (#22); it does not ask again, because the quote prices one car.
  *
  * NEVER RETRIES. A 429 here carries `retryAfterSeconds` and is shown as copy;
  * retrying is what produced the throttle, and the cap it hit is a money control.
@@ -42,9 +48,6 @@ export function useQuote(
       })
       .then(({ quote }) => {
         dispatch({ type: 'quoteArrived', quote, requestId });
-        AccessibilityInfo.announceForAccessibility(
-          t('rider.a11y.quote_arrived', { total: formatEur(quote.totalCents) }),
-        );
       })
       .catch((e: unknown) => {
         const err = e instanceof ApiError ? e : null;
@@ -65,5 +68,14 @@ export function useQuote(
     // `draft.quoteRequestId` is read, not depended on: including it would
     // re-fire this effect on the very increment it causes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, dispatch, dropoff, pickup, shouldQuote, t]);
+  }, [api, dispatch, dropoff, pickup, shouldQuote]);
+
+  // Null while there is no live quote, so a second corridor at the same price
+  // is spoken too.
+  const totalCents = orderTotalCents(draft);
+  useAnnounceChange(
+    totalCents === null
+      ? null
+      : t('rider.a11y.quote_arrived', { total: formatEur(totalCents) }),
+  );
 }

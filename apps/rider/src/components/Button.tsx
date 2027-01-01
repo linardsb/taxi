@@ -17,12 +17,14 @@ export interface ButtonProps {
   disabled?: boolean;
   /** Renders a spinner and disables — the button IS the loading state. */
   loading?: boolean;
+  /** The spoken name, where the visible label alone is not enough (#22). */
+  accessibilityLabel?: string;
   /**
-   * Everything in this app is a `button`. `switch` is carried for parity with
-   * the driver app's shared shape and has no caller here — the rider app has no
-   * toggle.
+   * `radio` is one choice of a group (the vehicle count, #22). `switch` is
+   * carried for parity with the driver app's shared shape and has no caller
+   * here — the rider app has no toggle.
    */
-  accessibilityRole?: 'button' | 'switch';
+  accessibilityRole?: 'button' | 'switch' | 'radio';
   accessibilityState?: AccessibilityState;
   /** What pressing it does, when the label alone does not say (#259). */
   accessibilityHint?: string;
@@ -45,6 +47,7 @@ export function Button({
   variant = 'primary',
   disabled = false,
   loading = false,
+  accessibilityLabel = label,
   accessibilityRole = 'button',
   accessibilityState,
   accessibilityHint,
@@ -59,7 +62,7 @@ export function Button({
     <Pressable
       testID={testID}
       accessibilityRole={accessibilityRole}
-      accessibilityLabel={label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       accessibilityState={{
         disabled: isDisabled,

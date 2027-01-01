@@ -14,7 +14,7 @@ const RIDE_ID = '2f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
 describe('useAnnounceRequest (#259)', () => {
   beforeEach(() => mockRequest.mockReset());
 
-  it('POSTs the request and tags the result with the status it was sent at (expected)', async () => {
+  it('POSTs the request and tags the result with the ride and the status it was sent at (expected)', async () => {
     mockRequest.mockResolvedValue({ ok: true });
     const { result } = await renderHook(() => useAnnounceRequest(RIDE_ID));
 
@@ -25,6 +25,7 @@ describe('useAnnounceRequest (#259)', () => {
       `/rides/${RIDE_ID}/announce-request`,
     );
     expect(result.current.result).toEqual({
+      forRideId: RIDE_ID,
       forStatus: 'arrived',
       value: 'sent',
     });

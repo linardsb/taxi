@@ -48,6 +48,11 @@ export const lvRider = {
   'rider.book.quote_total': 'Cena {total}',
   'rider.book.quote_breakdown':
     'Pamatlikme {base}, attālums {distance}, laiks {time}',
+  // Several cars in one order (#22). Counts follow a colon, as in `results_count`.
+  'rider.book.cars_label': 'Auto skaits',
+  'rider.book.cars_option': 'Auto skaits: {count}',
+  'rider.book.quote_cars':
+    'Auto: {count}, katrs {price}. Par katru auto maksa atsevišķi.',
   'rider.book.payment_label': 'Apmaksa',
   'rider.book.payment_card': 'Ar karti',
   'rider.book.payment_a11y': 'Apmaksa: ar karti',
@@ -115,6 +120,21 @@ export const lvRider = {
   // in system settings, where a rider can mute it. Named for what it carries,
   // not for the app, so muting it is an informed choice.
   'rider.push.channel_name': 'Paziņojumi par braucienu',
+  'rider.order.title': 'Jūsu pasūtījums',
+  'rider.order.car': 'Auto {number}: {status}',
+  'rider.order.pending': 'Auto skaits: {count}. Meklējam šoferus.',
+  'rider.order.active': 'Auto skaits: {count}. Pasūtījums tiek izpildīts.',
+  'rider.order.completed': 'Auto skaits: {count}. Pasūtījums ir pabeigts.',
+  'rider.order.cancelled': 'Auto skaits: {count}. Pasūtījums ir atcelts.',
+  // #22. `missing` states what the rider can do and blames no driver: a car may
+  // also be missing because a driver or the dispatcher cancelled it.
+  'rider.order.missing':
+    'Trūkst auto: {count}. Jaunu auto automātiski nemeklēsim; varat to pasūtīt atsevišķi.',
+  'rider.order.book_another': 'Pasūtīt citu auto',
+  // Another of the rider's orders with a car still coming (#22).
+  'rider.order.switch': 'Rādīt citu pasūtījumu',
+  'rider.order.cancel_car': 'Atcelt auto {number}',
+  'rider.order.cancel_consequence': 'Tiks atcelts tikai auto {number}.',
   'rider.a11y.quote_arrived': 'Cena {total}',
   'rider.a11y.quote_failed': 'Cenu neizdevās aprēķināt',
   'rider.a11y.ride_requested': 'Brauciens pieteikts',
@@ -125,8 +145,6 @@ export const lvRider = {
   'rider.error.idempotent_request_in_progress':
     'Pieteikums vēl tiek apstrādāts…',
   'rider.error.scheduled_in_past': 'Norādītais laiks jau ir pagājis',
-  'rider.error.multi_taxi_not_supported':
-    'Vairāku auto pasūtījumi vēl nav pieejami',
   'rider.error.place_not_found':
     'Šī adrese vairs nav pieejama — meklējiet vēlreiz',
   'rider.error.invalid_or_expired_code': 'Nepareizs vai novecojis kods',

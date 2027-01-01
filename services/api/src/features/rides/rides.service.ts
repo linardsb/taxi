@@ -20,7 +20,12 @@ import { mintTrackingToken, RideNotificationsService } from '../notifications';
 import { PricingService } from '../pricing';
 import { RealtimeService } from '../realtime';
 import { mintPickupPin } from './pickup-pin';
-import { notifyRider, toRideCreated } from './ride-booking';
+import {
+  inLegOrder,
+  joinRideRooms,
+  notifyRider,
+  toRideCreated,
+} from './ride-booking';
 import { entryStatusFor } from './ride-entry';
 import type { RideEventActor } from './ride-events.repository';
 import { rideFailureReason, rideFailureToThrow } from './ride-failure-reason';
@@ -28,7 +33,7 @@ import {
   assertWithinRideRateLimit,
   recordIdempotency,
 } from './ride-request-guards';
-import { toRiderRide, type RiderVisibleRide } from './rider-visible-ride';
+import { toRiderLeg, type RiderVisibleRide } from './rider-visible-ride';
 import {
   RIDE_IDEMPOTENCY_PENDING,
   RIDE_IDEMPOTENCY_PENDING_TTL_SECONDS,
@@ -225,6 +230,9 @@ export class RidesService {
 
   /**
    * ONE ride, for the rider who owns it (#16) — and THE READ IS ALSO THE JOIN.
+   * For a car of a multi-car order, every car is joined and comes back in
+   * `legs` (#22): the rider app reads one ride on each connect and must hear
+   * them all. There is no order route; the ride's owner owns every car.
    * It ships now rather than with #17 because of a hole in the socket layer,
    * not as a feature request.
    *
@@ -297,24 +305,33 @@ export class RidesService {
       throw new NotFoundException('ride_not_found');
     }
 
-    try {
-      this.realtime.joinRideRoom(riderId, rideId);
-    } catch (error) {
-      this.logger.warn({
-        event: 'ride.read.join_failed',
-        rideId,
-        reason: error instanceof Error ? error.message : 'unknown',
-        at: new Date().toISOString(),
-      });
-    }
+    const legIds =
+      found.ride.request.vehicleCount > 1
+        ? await this.rides.findOrderLegIds(found.ride.orderId, riderId)
+        : [rideId];
+    joinRideRooms(
+      this.realtime,
+      this.logger,
+      'ride.read.join_failed',
+      riderId,
+      legIds,
+    );
 
-    // The snapshot the caller gets, taken after the join — see the docblock.
-    // `riderId` cannot change, so no second ownership check is owed; the
-    // fallback is unreachable (nothing deletes a ride) and exists so a missing
-    // row degrades to the pre-join snapshot rather than a 404 the caller has
-    // already been told does not apply.
-    const snap = (await this.rides.findWithQuote(rideId)) ?? found;
-    return toRiderRide(snap, await this.rides.riderCancelReason(snap.ride));
+    // The snapshots the caller gets, taken after the joins — see the docblock.
+    // `findOrderLegIds` returned only the caller's cars, and `riderId` cannot
+    // change, so no second ownership check is owed.
+    const snaps = await Promise.all(
+      legIds.map((id) => this.rides.findWithQuote(id)),
+    );
+    const toLeg = async (snap: typeof found) =>
+      toRiderLeg(snap, await this.rides.riderCancelReason(snap.ride));
+    const legs = inLegOrder(
+      await Promise.all(snaps.flatMap((snap) => (snap ? [toLeg(snap)] : []))),
+    );
+    // The fallback is unreachable (nothing deletes a ride): a missing row
+    // degrades to the pre-join snapshot rather than to a 404.
+    const asked = legs.find((leg) => leg.id === rideId) ?? (await toLeg(found));
+    return { ...asked, legs: legs.length > 1 ? legs : [] };
   }
 
   /**
@@ -447,7 +464,7 @@ export class RidesService {
     // `orderId`.
     const legs =
       found.ride.request.vehicleCount > 1
-        ? await this.rides.findOrderLegs(found.ride.orderId)
+        ? await this.rides.findOrderLegs(found.ride.orderId, found.ride.riderId)
         : [found.ride];
 
     // Join, but do NOT re-emit. The case that produces a retry is a network
@@ -455,18 +472,13 @@ export class RidesService {
     // replay that skipped this would leave them deaf to every later
     // `ride:status`. Re-emitting is the other error: #10 may have moved the
     // ride on, and `previousStatus: null` would be a lie.
-    for (const leg of legs) {
-      try {
-        this.realtime.joinRideRoom(leg.riderId, leg.id);
-      } catch (error) {
-        this.logger.warn({
-          event: 'ride.request.notify_failed',
-          rideId: leg.id,
-          reason: error instanceof Error ? error.message : 'unknown',
-          at: new Date().toISOString(),
-        });
-      }
-    }
+    joinRideRooms(
+      this.realtime,
+      this.logger,
+      'ride.request.notify_failed',
+      found.ride.riderId,
+      legs.map((leg) => leg.id),
+    );
 
     // Recomputed, never read back: the split is returned and persisted nowhere.
     const split = await this.pricing.previewSplit(found.quote.totalCents);

@@ -8,8 +8,8 @@ import {
   rideAssignmentSchema,
   rideCreatedSchema,
   rideSchema,
-  riderRideSchema,
 } from '../src/schemas/ride';
+import { riderRideSchema } from '../src/schemas/rider-ride';
 
 const riga = { lat: 56.9496, lng: 24.1052 };
 const uuid = '8d1f2c3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f';

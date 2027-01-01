@@ -34,11 +34,14 @@ type RiderCancelCode = (typeof CANCEL_REASONS.rider)[number];
  * sheet: its outcome, and any refusal, is shown here.
  */
 export function CancelSheet({
+  carNumber = null,
   busy,
   errorKey,
   onSubmit,
   onClose,
 }: {
+  /** Which car of a multi-car order this cancels (#22); null for a single ride. */
+  carNumber?: number | null;
   /** The cancel is being sent. */
   busy: boolean;
   /** The last attempt's refusal, already mapped to `rider.error.*`. */
@@ -84,7 +87,11 @@ export function CancelSheet({
       <Text ref={heading} style={styles.title} accessibilityRole="header">
         {t('rider.cancel.title')}
       </Text>
-      <Text style={styles.consequence}>{t('rider.cancel.consequence')}</Text>
+      <Text style={styles.consequence}>
+        {carNumber === null
+          ? t('rider.cancel.consequence')
+          : t('rider.order.cancel_consequence', { number: String(carNumber) })}
+      </Text>
       {errorKey ? (
         <Banner tone="danger" text={t(errorKey)} testID="cancel-error" />
       ) : null}

@@ -22,6 +22,7 @@ import type {
 } from './notifications.repository';
 
 const RIDE_ID = '3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c';
+const ORDER_ID = '11111111-2222-4333-8444-555555555555';
 const RIDER_ID = '99999999-8888-4777-8666-555555555555';
 const DRIVER_ID = 'bb1f2c3e-4b5a-6c7d-8e9f-0a1b2c3d4e12';
 const VEHICLE_ID = 'cc2e3d4f-5a6b-4c7d-8e9f-1b2c3d4e5f01';
@@ -49,7 +50,7 @@ function ride(overrides: Partial<Ride> = {}): Ride {
 function transitioned(status: RideStatus): TransitionedRide {
   return {
     id: RIDE_ID,
-    orderId: '11111111-2222-4333-8444-555555555555',
+    orderId: ORDER_ID,
     status,
     riderId: RIDER_ID,
     driverId: DRIVER_ID,
@@ -61,6 +62,7 @@ function transitioned(status: RideStatus): TransitionedRide {
 function notifiable(overrides: Partial<NotifiableRide> = {}): NotifiableRide {
   return {
     id: RIDE_ID,
+    orderId: ORDER_ID,
     status: 'accepted',
     riderId: RIDER_ID,
     driverId: DRIVER_ID,
@@ -387,6 +389,7 @@ describe('RideNotificationsService.onStatus', () => {
     expect(pushed[0]!.message.data).toEqual({
       kind: 'ride_arrived',
       rideId: RIDE_ID,
+      orderId: ORDER_ID,
     });
     // Placement, still pinned — but the arrival case now legitimately reads
     // two more rows, because a push needs a token and a plate. It is the
@@ -683,7 +686,11 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
           message: {
             title,
             body,
-            data: { kind: 'ride_cancelled', rideId: RIDE_ID },
+            data: {
+              kind: 'ride_cancelled',
+              rideId: RIDE_ID,
+              orderId: ORDER_ID,
+            },
           },
         },
       ]);
@@ -707,7 +714,7 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
       {
         title: 'Brauciens ir atcelts',
         body: 'Iemesls: Šoferis netika atrasts',
-        data: { kind: 'ride_cancelled', rideId: RIDE_ID },
+        data: { kind: 'ride_cancelled', rideId: RIDE_ID, orderId: ORDER_ID },
       },
     ]);
   });
@@ -742,7 +749,7 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
           body: formatMessage('lv', 'push.rider_order_cars_missing_body', {
             count: 2,
           }),
-          data: { kind: 'ride_cancelled', rideId: RIDE_ID },
+          data: { kind: 'ride_cancelled', rideId: RIDE_ID, orderId: ORDER_ID },
         },
       ]);
     });
@@ -767,34 +774,58 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
           body: formatMessage('lv', 'push.rider_order_cars_missing_body', {
             count: 1,
           }),
-          data: { kind: 'ride_cancelled', rideId: RIDE_ID },
+          data: { kind: 'ride_cancelled', rideId: RIDE_ID, orderId: ORDER_ID },
         },
       ]);
     });
 
-    it('sends the ordinary cancel push when no other car has a driver (edge)', async () => {
-      // No driver at all: the unoffered legs share one `created_at` and time
-      // out in one sweeper pass, so the first cancel sees its siblings waiting.
-      const { service, pushed } = build({
-        language: 'lv',
-        details: orderLeg,
-        legStatuses: ['cancelled_by_system', 'requested', 'requested'],
-      });
+    // No driver at all: the cars time out in one sweeper pass, so the first
+    // cancel sees its siblings waiting and the last sees them all cancelled,
+    // which has its own title. A completed car is not on its way either.
+    it.each([
+      [
+        1,
+        ['cancelled_by_system', 'requested', 'requested'],
+        'Ne visi auto ir atrasti',
+      ],
+      [
+        3,
+        ['cancelled_by_system', 'cancelled_by_system', 'cancelled_by_system'],
+        'Neviens auto nav atrasts',
+      ],
+      [
+        1,
+        ['completed', 'requested', 'cancelled_by_system'],
+        'Ne visi auto ir atrasti',
+      ],
+    ] satisfies [number, RideStatus[], string][])(
+      'says %i missing and to book separately when no car is still coming — %j (edge — #22)',
+      async (count, legStatuses, title) => {
+        const { service, pushed } = build({
+          language: 'lv',
+          details: orderLeg,
+          legStatuses,
+        });
 
-      await service.onStatus(
-        transitioned('cancelled_by_system'),
-        'requested',
-        'system_no_driver_found',
-      );
+        await service.onStatus(
+          transitioned('cancelled_by_system'),
+          'requested',
+          'system_no_driver_found',
+        );
 
-      expect(pushed.map((p) => p.message)).toEqual([
-        {
-          title: 'Brauciens ir atcelts',
-          body: 'Iemesls: Šoferis netika atrasts',
-          data: { kind: 'ride_cancelled', rideId: RIDE_ID },
-        },
-      ]);
-    });
+        expect(pushed.map((p) => p.message)).toEqual([
+          {
+            title,
+            body: `Trūkst auto: ${count}. Varat pasūtīt atsevišķi.`,
+            data: {
+              kind: 'ride_cancelled',
+              rideId: RIDE_ID,
+              orderId: ORDER_ID,
+            },
+          },
+        ]);
+      },
+    );
   });
 
   it('a phone booking gets no push and no SMS (edge)', async () => {

@@ -8,7 +8,7 @@ import { IDEMPOTENCY_KEY_HEADER, formatMessage } from '@taxi/shared';
 import { AccessibilityInfo, Pressable, Text } from 'react-native';
 import { ApiError } from '@/features/auth';
 import { initialDraft, type BookingDraft } from './booking-draft';
-import { useBookRide } from './use-book-ride';
+import { useBookRide, type BookedRide } from './use-book-ride';
 
 const mockRequest = jest.fn();
 jest.mock('@/features/auth', () => ({
@@ -33,9 +33,10 @@ const DRAFT: BookingDraft = {
   dropoff: point('Lidosta RIX'),
 };
 
-const RIDE = { ride: { id: 'ride-1' }, split: {} };
+const BOOKED: BookedRide = { id: 'ride-1', orderId: 'order-1' };
+const RIDE = { ride: BOOKED, split: {} };
 
-let lastRideId: string | null | undefined;
+let lastBooked: BookedRide | null | undefined;
 
 function Harness({
   draft = DRAFT,
@@ -55,7 +56,7 @@ function Harness({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="book"
-        onPress={() => void book().then((id) => (lastRideId = id))}
+        onPress={() => void book().then((ride) => (lastBooked = ride))}
       >
         <Text>{busy ? 'busy' : 'idle'}</Text>
       </Pressable>
@@ -68,7 +69,7 @@ describe('useBookRide', () => {
   let announce: jest.SpyInstance;
   beforeEach(() => {
     mockRequest.mockReset();
-    lastRideId = undefined;
+    lastBooked = undefined;
     announce = jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation();
@@ -81,7 +82,7 @@ describe('useBookRide', () => {
 
     await userEvent.press(screen.getByRole('button', { name: 'book' }));
 
-    await waitFor(() => expect(lastRideId).toBe('ride-1'));
+    await waitFor(() => expect(lastBooked).toEqual(BOOKED));
     expect(mockRequest).toHaveBeenCalledWith(
       'POST',
       '/rides',
@@ -91,6 +92,7 @@ describe('useBookRide', () => {
           pickup: DRAFT.pickup,
           destination: DRAFT.dropoff,
           paymentMethod: 'card',
+          vehicleCount: 1,
           options: { pickupPin: false, announceArrival: false },
         },
       }),
@@ -106,7 +108,7 @@ describe('useBookRide', () => {
 
     await userEvent.press(screen.getByRole('button', { name: 'book' }));
 
-    await waitFor(() => expect(lastRideId).toBe('ride-1'));
+    await waitFor(() => expect(lastBooked).toEqual(BOOKED));
     expect(mockRequest).toHaveBeenCalledWith(
       'POST',
       '/rides',
@@ -124,7 +126,7 @@ describe('useBookRide', () => {
 
     await userEvent.press(screen.getByRole('button', { name: 'book' }));
 
-    await waitFor(() => expect(lastRideId).toBe('ride-1'));
+    await waitFor(() => expect(lastBooked).toEqual(BOOKED));
     expect(mockRequest).toHaveBeenCalledWith(
       'POST',
       '/rides',
@@ -146,7 +148,7 @@ describe('useBookRide', () => {
 
     await userEvent.press(screen.getByRole('button', { name: 'book' }));
 
-    await waitFor(() => expect(lastRideId).toBe('ride-1'));
+    await waitFor(() => expect(lastBooked).toEqual(BOOKED));
     expect(mockRequest).toHaveBeenCalledTimes(2);
     // Minting a new key would book a SECOND car — the exact failure
     // `RIDE_IDEMPOTENCY_PENDING` exists to prevent.
@@ -167,7 +169,7 @@ describe('useBookRide', () => {
 
     await userEvent.press(screen.getByRole('button', { name: 'book' }));
 
-    await waitFor(() => expect(lastRideId).toBeNull());
+    await waitFor(() => expect(lastBooked).toBeNull());
     expect(mockRequest).toHaveBeenCalledTimes(2);
     await screen.findByText(
       formatMessage('lv', 'rider.error.idempotent_request_in_progress'),
@@ -181,7 +183,7 @@ describe('useBookRide', () => {
     await userEvent.press(screen.getByRole('button', { name: 'book' }));
 
     await screen.findByText(formatMessage('lv', 'rider.error.offline'));
-    expect(lastRideId).toBeNull();
+    expect(lastBooked).toBeNull();
     // No automatic retry on a network failure, and no new key: the draft still
     // holds the one this attempt used.
     expect(mockRequest).toHaveBeenCalledTimes(1);

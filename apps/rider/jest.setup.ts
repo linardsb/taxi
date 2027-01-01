@@ -138,11 +138,13 @@ const mockRouter = {
   push: jest.fn(),
   replace: jest.fn(),
   back: jest.fn(),
-  // `navigate` is how the search sheet returns its result to `/book`.
+  // `navigate` is how a tapped ride push opens `/book/status` (#326).
   navigate: jest.fn(),
-  // `dismissTo` is how the ride list goes back to the `/book` below it:
-  // `navigate` would push a second one.
+  // `dismissTo` is how the search sheet and the ride list go back to the
+  // `/book` below them: `navigate` would push a second one.
   dismissTo: jest.fn(),
+  // `setParams` is how `/book/status` shows another car of the order (#22).
+  setParams: jest.fn(),
 };
 jest.mock('expo-router', () => {
   const { Text } = require('react-native') as typeof import('react-native');
@@ -150,6 +152,8 @@ jest.mock('expo-router', () => {
   return {
     useRouter: () => mockRouter,
     useLocalSearchParams: jest.fn(() => ({})),
+    // True: the screen under test is in front unless a test says otherwise.
+    useIsFocused: jest.fn(() => true),
     // `SessionGuard` reads the current route from this to tell an authed screen
     // from `/login`, which it must not bounce off.
     useSegments: jest.fn(() => [] as string[]),

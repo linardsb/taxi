@@ -34,7 +34,7 @@ jest.mock('@/features/auth', () => ({
 }));
 
 const mockHandlers = new Map<string, (arg: unknown) => void>();
-const mockSocket = {
+const makeSocket = () => ({
   // See `socket.test.ts`: returning the object from its own initializer makes
   // tsc infer `any`, and nothing under test chains `.on`.
   on: jest.fn((event: string, fn: (arg: unknown) => void) => {
@@ -43,10 +43,28 @@ const mockSocket = {
   connect: jest.fn(),
   disconnect: jest.fn(),
   removeAllListeners: jest.fn(),
-};
-jest.mock('./socket', () => ({ createRiderSocket: () => mockSocket }));
+});
+const mockSocket = makeSocket();
+const mockCreateSocket = jest.fn(() => mockSocket);
+jest.mock('./socket', () => ({ createRiderSocket: () => mockCreateSocket() }));
 
 const RIDE_ID = '2f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
+const ORDER_ID = '3f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6e';
+/** The order of three cars (#22): `RIDE_ID` is car 1. */
+const CAR_2 = '4f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
+const CAR_3 = '5f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
+/** Another order of the same rider, of two cars. */
+const OTHER_ORDER_ID = '6f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6e';
+const OTHER_CAR_1 = '7f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
+const OTHER_CAR_2 = '8f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d';
+/** Short names, so an assertion on `legs` can be read. */
+const CAR_NAMES: Record<string, string> = {
+  [RIDE_ID]: 'car1',
+  [CAR_2]: 'car2',
+  [CAR_3]: 'car3',
+  [OTHER_CAR_1]: 'other1',
+  [OTHER_CAR_2]: 'other2',
+};
 
 // `request` carries the parsed `options` the hook reads (#259); the mock
 // hands the object back unparsed, so it must have the parsed shape.
@@ -67,15 +85,27 @@ const rideAt = (
   quote: null,
   createdAt: '2026-09-02T00:00:00.000Z',
   updatedAt: '2026-09-02T00:00:00.000Z',
+  legs: [] as unknown[],
 });
+
+/** A read of a several-car order, answered for its first car. */
+const orderAt = (...cars: [id: string, status: string, pin: string][]) => {
+  const legs = cars.map(([id, status, pin]) => ({
+    ...rideAt(status, pin),
+    id,
+  }));
+  return { ...legs[0]!, legs };
+};
 
 const event = (
   status: string,
   previousStatus: string | null,
   cancelReasonCode: string | null = null,
+  rideId = RIDE_ID,
+  orderId = ORDER_ID,
 ) => ({
-  rideId: RIDE_ID,
-  orderId: '3f1b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6e',
+  rideId,
+  orderId,
   status,
   previousStatus,
   reason: null,
@@ -83,7 +113,13 @@ const event = (
   at: '2026-09-02T00:00:01.000Z',
 });
 
-function Probe({ rideId = RIDE_ID }: { rideId?: string }) {
+function Probe({
+  rideId = RIDE_ID,
+  orderId,
+}: {
+  rideId?: string;
+  orderId?: string;
+}) {
   const {
     status,
     stillSearching,
@@ -93,7 +129,9 @@ function Probe({ rideId = RIDE_ID }: { rideId?: string }) {
     pickupPin,
     announceArrival,
     cancelReasonCode,
-  } = useRideStatus(rideId);
+    orderRead,
+    legs,
+  } = useRideStatus(rideId, orderId);
   return (
     <>
       <Text>{`${status ?? 'none'}|${stillSearching ? 'still' : 'not'}|${
@@ -109,6 +147,13 @@ function Probe({ rideId = RIDE_ID }: { rideId?: string }) {
       <Text>{`pin:${pickupPin ?? 'none'}`}</Text>
       <Text>{`announce:${announceArrival ? 'on' : 'off'}`}</Text>
       <Text>{`why:${cancelReasonCode ?? 'none'}`}</Text>
+      <Text>{`order:${orderRead ? 'read' : 'unread'}`}</Text>
+      <Text>{`legs:${legs
+        .map(
+          (leg) =>
+            `${CAR_NAMES[leg.rideId] ?? leg.rideId}=${leg.status}/${leg.pickupPin ?? 'none'}`,
+        )
+        .join(' ')}`}</Text>
     </>
   );
 }
@@ -119,6 +164,8 @@ describe('useRideStatus', () => {
     mockRequest.mockReset();
     mockSocket.connect.mockClear();
     mockSocket.disconnect.mockClear();
+    mockCreateSocket.mockReset();
+    mockCreateSocket.mockReturnValue(mockSocket);
     // `rideSchema` parses the read, so a plain object is enough here.
     mockRequest.mockResolvedValue(rideAt('requested'));
   });
@@ -486,6 +533,168 @@ describe('useRideStatus', () => {
       );
 
       await screen.findByText('tried:no');
+    });
+  });
+
+  describe('an order of several cars (#22)', () => {
+    /** The next read stays open until the returned function answers it. */
+    const holdNextRead = () => {
+      let answer!: (ride: unknown) => void;
+      mockRequest.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      return (ride: unknown) => answer(ride);
+    };
+    const hear = (...args: Parameters<typeof event>) =>
+      act(async () => mockHandlers.get(RT.rideStatus)!(event(...args)));
+
+    it('an event for the shown car does not cost the others their read (failure)', async () => {
+      mockRequest.mockResolvedValueOnce(
+        orderAt(
+          [RIDE_ID, 'requested', '1111'],
+          [CAR_2, 'requested', '2222'],
+          [CAR_3, 'arriving', '3333'],
+        ),
+      );
+      await render(<Probe orderId={ORDER_ID} />);
+      await screen.findByText('requested|not|down');
+
+      const answer = holdNextRead();
+      await act(async () => mockHandlers.get('connect')!(undefined));
+      await hear('accepted', 'requested');
+      await act(async () =>
+        answer(
+          orderAt(
+            [RIDE_ID, 'requested', '1111'],
+            [CAR_2, 'requested', '2222'],
+            [CAR_3, 'arrived', '3333'],
+          ),
+        ),
+      );
+
+      // Stale for car 1 only: this read is the one news of car 3.
+      expect(screen.getByText('accepted|not|up')).toBeTruthy();
+      expect(
+        screen.getByText(
+          'legs:car1=accepted/1111 car2=requested/2222 car3=arrived/3333',
+        ),
+      ).toBeTruthy();
+    });
+
+    it('an event for another car before the first read keeps its status, and the read gives its PIN (edge)', async () => {
+      const answer = holdNextRead();
+      await render(<Probe orderId={ORDER_ID} />);
+      await hear('accepted', 'requested', null, CAR_2);
+      // No read yet, so the screen cannot say which car that was.
+      expect(screen.getByText('order:unread')).toBeTruthy();
+      expect(screen.getByText('legs:')).toBeTruthy();
+
+      await act(async () =>
+        answer(
+          orderAt(
+            [RIDE_ID, 'offered', '1111'],
+            [CAR_2, 'requested', '2222'],
+            [CAR_3, 'requested', '3333'],
+          ),
+        ),
+      );
+
+      // The api's order too, though car 2 was heard of first.
+      expect(
+        screen.getByText(
+          'legs:car1=offered/1111 car2=accepted/2222 car3=requested/3333',
+        ),
+      ).toBeTruthy();
+    });
+
+    it("follows every car of the order, and no other order's (expected + edge)", async () => {
+      mockRequest.mockResolvedValue(
+        orderAt(
+          [RIDE_ID, 'requested', '1111'],
+          [CAR_2, 'offered', '2222'],
+          [CAR_3, 'arriving', '3333'],
+        ),
+      );
+      await render(<Probe orderId={ORDER_ID} />);
+      await act(async () => mockHandlers.get('connect')!(undefined));
+      await screen.findByText('joined:yes');
+
+      await hear('accepted', 'offered', null, CAR_2);
+      // Booked meanwhile: the server joins this socket to its rides too.
+      await hear('arrived', 'arriving', null, OTHER_CAR_1, OTHER_ORDER_ID);
+
+      expect(screen.getByText('requested|not|up')).toBeTruthy();
+      expect(
+        screen.getByText(
+          'legs:car1=requested/1111 car2=accepted/2222 car3=arriving/3333',
+        ),
+      ).toBeTruthy();
+    });
+
+    it('shows another car of the order at once, with no read and no new socket (expected)', async () => {
+      mockRequest.mockResolvedValue(
+        orderAt([RIDE_ID, 'requested', '1111'], [CAR_2, 'arriving', '2222']),
+      );
+      const view = await render(<Probe orderId={ORDER_ID} />);
+      await act(async () => mockHandlers.get('connect')!(undefined));
+      await screen.findByText('requested|not|up');
+      expect(screen.getByText('pin:1111')).toBeTruthy();
+      expect(mockRequest).toHaveBeenCalledTimes(2);
+
+      await view.rerender(<Probe rideId={CAR_2} orderId={ORDER_ID} />);
+
+      expect(screen.getByText('arriving|not|up')).toBeTruthy();
+      expect(screen.getByText('pin:2222')).toBeTruthy();
+      expect(mockRequest).toHaveBeenCalledTimes(2);
+      expect(mockCreateSocket).toHaveBeenCalledTimes(1);
+      expect(mockSocket.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('a push tap to another order reads THAT ride, on a new socket (edge)', async () => {
+      const nextSocket = makeSocket();
+      mockCreateSocket
+        .mockReturnValueOnce(mockSocket)
+        .mockReturnValueOnce(nextSocket);
+      mockRequest.mockResolvedValueOnce(
+        orderAt([RIDE_ID, 'requested', '1111'], [CAR_2, 'arriving', '2222']),
+      );
+      const view = await render(<Probe orderId={ORDER_ID} />);
+      await screen.findByText('order:read');
+
+      const answer = holdNextRead();
+      await view.rerender(
+        <Probe rideId={OTHER_CAR_1} orderId={OTHER_ORDER_ID} />,
+      );
+
+      expect(mockRequest).toHaveBeenCalledTimes(2);
+      expect(mockRequest).toHaveBeenLastCalledWith(
+        'GET',
+        `/rides/${OTHER_CAR_1}`,
+        expect.anything(),
+      );
+      expect(mockCreateSocket).toHaveBeenCalledTimes(2);
+      expect(mockSocket.disconnect).toHaveBeenCalledTimes(1);
+      expect(nextSocket.connect).toHaveBeenCalledTimes(1);
+      expect(nextSocket.disconnect).not.toHaveBeenCalled();
+      // Nothing of the first order is shown as the second's.
+      expect(screen.getByText('none|not|down')).toBeTruthy();
+      expect(screen.getByText('order:unread')).toBeTruthy();
+      expect(screen.getByText('legs:')).toBeTruthy();
+
+      await act(async () =>
+        answer(
+          orderAt(
+            [OTHER_CAR_1, 'accepted', '4444'],
+            [OTHER_CAR_2, 'offered', '5555'],
+          ),
+        ),
+      );
+      expect(screen.getByText('order:read')).toBeTruthy();
+      expect(
+        screen.getByText('legs:other1=accepted/4444 other2=offered/5555'),
+      ).toBeTruthy();
     });
   });
 });

@@ -28,8 +28,14 @@ export interface BookingOptions {
   announceArrival: boolean;
 }
 
+export interface BookedRide {
+  id: string;
+  orderId: string;
+}
+
 export interface BookRide {
-  book(): Promise<string | null>;
+  /** The ride to show first and its order, or null when nothing was booked. */
+  book(): Promise<BookedRide | null>;
   busy: boolean;
   error: MessageKey | null;
 }
@@ -38,8 +44,9 @@ export interface BookRide {
  * `POST /rides`, with the idempotency rule the whole feature rests on.
  *
  * THE KEY COMES FROM THE DRAFT AND IS NEVER MINTED HERE. The draft rotates it
- * when the corridor changes and only then, so every retry of one attempt —
- * including the 409 retry below — carries the key the first try used.
+ * when the corridor or the number of cars changes and only then, so every retry
+ * of one attempt — including the 409 retry below — carries the key the first
+ * try used.
  *
  * A 409 `idempotent_request_in_progress` means the FIRST request is still in
  * flight. Retrying with the SAME key resolves to the ride it created. Minting a
@@ -55,7 +62,7 @@ export function useBookRide(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<MessageKey | null>(null);
 
-  const book = useCallback(async (): Promise<string | null> => {
+  const book = useCallback(async (): Promise<BookedRide | null> => {
     if (draft.pickup === null || draft.dropoff === null) return null;
     setBusy(true);
     setError(null);
@@ -67,6 +74,7 @@ export function useBookRide(
               pickup: draft.pickup,
               destination: draft.dropoff,
               paymentMethod: 'card',
+              vehicleCount: draft.vehicleCount,
               options: { pickupPin, announceArrival },
             },
             headers: { [IDEMPOTENCY_KEY_HEADER]: draft.idempotencyKey },
@@ -75,7 +83,7 @@ export function useBookRide(
           AccessibilityInfo.announceForAccessibility(
             t('rider.a11y.ride_requested'),
           );
-          return ride.id;
+          return { id: ride.id, orderId: ride.orderId };
         } catch (e) {
           const err = e instanceof ApiError ? e : null;
           if (err?.status !== 409 || attempt >= MAX_RETRIES) {

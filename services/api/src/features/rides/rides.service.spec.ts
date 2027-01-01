@@ -38,6 +38,9 @@ const body = {
   paymentMethod: 'card',
 } as unknown as RideRequestBody;
 
+/** A three-car order (#22). */
+const three = { ...body, vehicleCount: 3 } as RideRequestBody;
+
 const quote: FareQuote = {
   model: 'upfront_fixed',
   currency: 'EUR',
@@ -132,7 +135,8 @@ function build(
           status: input.status,
           createdAt: CREATED_AT,
         } as unknown as Ride;
-        committed.set(ride.id, { ride, quote });
+        // A split on the stored row, so a null one in an answer was stripped.
+        committed.set(ride.id, { ride: { ...ride, split }, quote });
         madeRides.push(ride);
         return ride;
       });
@@ -141,6 +145,16 @@ function build(
     findWithQuote: (rideId: string) => {
       calls.push('rides.findWithQuote');
       return Promise.resolve(committed.get(rideId));
+    },
+    findOrderLegIds: (orderId: string, riderId: string) => {
+      calls.push('rides.findOrderLegIds');
+      const ids = [...committed.values()]
+        .filter(
+          ({ ride }) => ride.orderId === orderId && ride.riderId === riderId,
+        )
+        .map(({ ride }) => ride.id);
+      // Descending, never the answer's order: the query has no ORDER BY.
+      return Promise.resolve(ids.sort().reverse());
     },
     riderCancelReason: () => Promise.resolve(null),
   } as unknown as RidesRepository;
@@ -156,9 +170,13 @@ function build(
    */
   let joinAdvance: string | null = null;
 
+  /** The ride id of every `joinRideRoom` attempt, the throwing ones included. */
+  const joined: string[] = [];
+
   const realtime = {
-    joinRideRoom: () => {
+    joinRideRoom: (_userId: string, rideId: string) => {
       calls.push('joinRideRoom');
+      joined.push(rideId);
       if (options.realtimeThrows) throw new Error('socket server is gone');
       if (joinAdvance !== null) {
         for (const [id, entry] of committed) {
@@ -209,6 +227,7 @@ function build(
     countOf: (call: string) => calls.filter((c) => c === call).length,
     createCalls,
     madeRides,
+    joined,
     notified,
   };
 }
@@ -262,8 +281,6 @@ describe('RidesService', () => {
   });
 
   describe('multi-car orders (#22)', () => {
-    const three = { ...body, vehicleCount: 3 } as RideRequestBody;
-
     it('writes three legs under one orderId from ONE quote, in ONE create (expected)', async () => {
       const { service, countOf, createCalls } = build();
 
@@ -682,6 +699,47 @@ describe('RidesService', () => {
       const read = await service.findForRider(RIDER_ID, created.ride.id);
 
       expect(read.split).toBeNull();
+    });
+
+    it('joins every car of the order, then reads them all into legs (expected — #22)', async () => {
+      const { service, calls, joined, madeRides } = build();
+      await req(service, three);
+      const ids = madeRides.map((r) => r.id).sort();
+      calls.length = 0;
+      joined.length = 0;
+
+      // The middle car: first in neither the lookup's order nor the answer's.
+      const read = await service.findForRider(RIDER_ID, ids[1]!);
+
+      expect(calls).toEqual([
+        'rides.findWithQuote',
+        'rides.findOrderLegIds',
+        ...Array<string>(3).fill('joinRideRoom'),
+        ...Array<string>(3).fill('rides.findWithQuote'),
+      ]);
+      expect([...joined].sort()).toEqual(ids);
+      expect(read.id).toBe(ids[1]);
+      expect(read.legs.map((leg) => leg.id)).toEqual(ids);
+      expect([read, ...read.legs].map((ride) => ride.split)).toEqual([
+        null,
+        null,
+        null,
+        null,
+      ]);
+    });
+
+    it('tries every car and still answers with all three when each join throws (failure — #22)', async () => {
+      const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const { service, joined, madeRides } = build({ realtimeThrows: true });
+      const created = await req(service, three);
+      const ids = madeRides.map((r) => r.id).sort();
+      joined.length = 0;
+
+      const read = await service.findForRider(RIDER_ID, created.ride.id);
+
+      expect([...joined].sort()).toEqual(ids);
+      expect(read.legs.map((leg) => leg.id)).toEqual(ids);
+      warned.mockRestore();
     });
   });
 });

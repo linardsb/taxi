@@ -227,6 +227,47 @@ describe('bookingDraftReducer', () => {
     expect(after.idempotencyKey).toBe(chosen.idempotencyKey);
   });
 
+  it('another number of cars mints a fresh key and keeps the live quote (expected — #22)', () => {
+    const newKey = keys();
+    const one = run(
+      [
+        { type: 'setPickup', point: point('Brīvības 1') },
+        { type: 'setDropoff', point: point('Lidosta RIX'), placeId: 'p-1' },
+        { type: 'quoteRequested' },
+        { type: 'quoteArrived', quote: QUOTE, requestId: 1 },
+      ],
+      newKey,
+    );
+    expect(one.vehicleCount).toBe(1);
+
+    const three = bookingDraftReducer(
+      one,
+      { type: 'setVehicleCount', count: 3 },
+      newKey,
+    );
+
+    expect(three.vehicleCount).toBe(3);
+    // The old key would return the order booked with the old count.
+    expect(three.idempotencyKey).not.toBe(one.idempotencyKey);
+    expect(three.quote).toBe(one.quote);
+    expect(three.quoteState).toBe('ready');
+
+    // The body is the same, so the key must be too: a new one on a retry would
+    // book a second order.
+    expect(
+      bookingDraftReducer(three, { type: 'setVehicleCount', count: 3 }, newKey),
+    ).toBe(three);
+  });
+
+  it('keeps the number of cars when the dropoff changes (edge — #22)', () => {
+    const draft = run([
+      { type: 'setVehicleCount', count: 3 },
+      { type: 'setDropoff', point: point('Centrāltirgus'), placeId: 'p-2' },
+    ]);
+
+    expect(draft.vehicleCount).toBe(3);
+  });
+
   it('still fills an EMPTY pickup from the device (expected — H2)', () => {
     const draft = run([
       { type: 'setPickupIfEmpty', point: point('Brīvības iela 45') },

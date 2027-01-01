@@ -20,15 +20,25 @@ import type { QuoteState } from './booking-draft';
  * the container is what merges the four Texts into one; four separate stops for
  * one number is exactly the audio cost §1.2 measures.
  *
+ * For several cars (#22) the headline is the whole order's total, and a second
+ * line gives the price of one and says each is paid for separately. The
+ * breakdown after it is one car's.
+ *
  * Money comes from integer cents through `formatEur` — never a float, never a
  * division that leaves one.
  */
 export function QuoteCard({
   quote,
   state,
+  vehicleCount,
+  totalCents,
 }: {
+  /** The price of ONE car. */
   quote: FareQuote | null;
   state: QuoteState;
+  vehicleCount: number;
+  /** The whole order, from `orderTotalCents`. */
+  totalCents: number | null;
 }) {
   const t = useT();
 
@@ -43,9 +53,16 @@ export function QuoteCard({
       </View>
     );
   }
-  if (quote === null || state !== 'ready') return null;
+  if (quote === null || totalCents === null || state !== 'ready') return null;
 
-  const total = formatEur(quote.totalCents);
+  const total = formatEur(totalCents);
+  const perCar =
+    vehicleCount > 1
+      ? t('rider.book.quote_cars', {
+          count: String(vehicleCount),
+          price: formatEur(quote.totalCents),
+        })
+      : null;
   const breakdown = t('rider.book.quote_breakdown', {
     base: formatEur(quote.breakdown.baseCents),
     distance: formatEur(quote.breakdown.distanceCents),
@@ -56,10 +73,13 @@ export function QuoteCard({
     <View
       testID="quote-card"
       accessible
-      accessibilityLabel={`${t('rider.book.quote_total', { total })}. ${breakdown}.`}
+      accessibilityLabel={`${t('rider.book.quote_total', { total })}. ${
+        perCar === null ? '' : `${perCar} `
+      }${breakdown}.`}
       style={styles.card}
     >
       <Text style={styles.total}>{total}</Text>
+      {perCar === null ? null : <Text style={styles.cars}>{perCar}</Text>}
       <Text style={styles.breakdown}>{breakdown}</Text>
     </View>
   );
@@ -75,5 +95,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgSurface,
   },
   total: { fontSize: fontSize.xl, fontWeight: '700', color: colors.fg },
+  cars: { fontSize: fontSize.md, color: colors.fg },
   breakdown: { fontSize: fontSize.sm, color: colors.fgMuted },
 });

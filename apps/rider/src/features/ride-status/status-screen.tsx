@@ -1,94 +1,40 @@
 import {
   colors,
   fontSize,
-  REASON_LABEL_KEYS,
+  orderProgressFor,
   spaced,
-  type CancelReasonCode,
   type MessageKey,
   type RideCancel,
-  type RideStatus,
 } from '@taxi/shared';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { Banner, Button, Screen, useScreenFocus } from '@/components';
 import { ApiError, useSession } from '@/features/auth';
 import { errorMessageKey, useLanguage, useT } from '@/features/i18n';
 import { CancelSheet } from './cancel-sheet';
+import { OrderCars } from './order-cars';
 import { RulesSheet } from './rules-sheet';
+import { isOver, statusText } from './status-copy';
 import { TripCardView } from './trip-card';
 import { useAnnounceRequest } from './use-announce-request';
 import { useLiveTracking } from './use-live-tracking';
+import { useOtherOrder } from './use-other-order';
 import { useRideStatus } from './use-ride-status';
 import { useTripCard } from './use-trip-card';
 
 /**
- * Status → catalog copy. `requested` is "finding a car"; `arriving` is "the
- * driver is on the way"; `arrived` is "the car is here"; `in_progress` is "the
- * ride has started"; any other status past requested that has no line of its own
- * is "a car has been found".
- *
- * `arrived` is called out on its own because #135 stopped sending the
- * `driver_arrived` SMS to app bookings — while this screen is in front this line
- * is the rider's only arrival signal, and `Banner` speaks it; everywhere else
- * they get #17's push.
- *
- * `arriving` says only what the driver's own tap made true (#17). The minutes
- * have their own line below (`useLiveTracking`), which is shown and never
- * spoken: an ETA that changes every few seconds would talk over this one.
- *
- * A cancel says why when the api sent a reason (#326): it sends one only when
- * the rider may read it, so this picks the wording and decides nothing.
- */
-function statusKey(
-  status: RideStatus | null,
-  stillSearching: boolean,
-  hasPin: boolean,
-  cancelReasonCode: CancelReasonCode | null,
-): MessageKey {
-  if (status === null || status === 'requested' || status === 'scheduled') {
-    return stillSearching
-      ? 'rider.status.still_searching'
-      : 'rider.status.searching';
-  }
-  if (status.startsWith('cancelled') && cancelReasonCode !== null) {
-    return status === 'cancelled_by_driver'
-      ? 'rider.status.cancelled_by_driver'
-      : 'rider.status.cancelled_with_reason';
-  }
-  if (status.startsWith('cancelled')) return 'rider.status.cancelled';
-  if (isOver(status)) return 'rider.status.completed';
-  if (status === 'arrived') {
-    return hasPin ? 'rider.status.arrived_pin' : 'rider.status.arrived';
-  }
-  if (status === 'arriving') return 'rider.status.arriving';
-  if (status === 'in_progress') return 'rider.status.in_progress';
-  return 'rider.status.matched';
-}
-
-/**
- * The ride is finished — nothing more will happen to it, so the only sensible
- * control is a way back to booking.
- *
- * `completed` and `settled` used to fall through to `rider.status.matched`,
- * which told a rider whose ride had ended «Auto ir atrasts».
- */
-function isOver(status: RideStatus): boolean {
-  return status === 'completed' || status === 'settled';
-}
-
-/**
  * The screen's header, in its own component so that focus returns to it when
- * the cancel or the rules sheet closes: `useScreenFocus` runs once per mount,
- * and a sheet's closing remounts this (#326).
+ * the cancel or the rules sheet closes: closing one remounts this, and
+ * `useScreenFocus` runs on mount (#326). It also returns when the rider comes
+ * back from a screen opened over this one (#22).
  */
-function StatusTitle() {
-  const t = useT();
+function StatusTitle({ text }: { text: string }) {
   const heading = useRef<Text>(null);
-  useScreenFocus(heading);
+  useScreenFocus(heading, { onReturn: true });
   return (
     <Text ref={heading} style={styles.title} accessibilityRole="header">
-      {t('rider.status.title')}
+      {text}
     </Text>
   );
 }
@@ -117,13 +63,29 @@ function StatusTitle() {
  * lines (#326). Those stay mounted while a sheet opens and closes, so `Banner`
  * speaks each change and repeats nothing. A second `return` for a sheet, or a
  * changing `key`, would remount them and speak the same line again.
+ *
+ * SEVERAL CARS ARE ONE SCREEN (#22). The route's `rideId` says which car the
+ * lines and controls below the list are about; a row, or a tapped push, changes
+ * that param and nothing remounts. Each line about a car then names it («Auto
+ * 2: …»). `orderProgressFor` is the only source of the order's status. A
+ * one-car ride shows none of this.
+ *
+ * SILENT WHILE ANOTHER SCREEN IS IN FRONT: «Pasūtīt citu auto» opens `/book`
+ * over this one, and the pushes speak for it there.
+ *
+ * ANOTHER ORDER IS ONE TAP AWAY (#22): «Rādīt citu pasūtījumu» replaces this
+ * screen with the rider's next order that has a car still coming, so a car
+ * booked separately keeps its PIN and cancel reachable. A fresh screen, not new
+ * params: its title takes focus and its status is spoken even when both orders
+ * read the same.
  */
 export function StatusScreen() {
   const t = useT();
   const lang = useLanguage();
   const router = useRouter();
   const { api } = useSession();
-  const params = useLocalSearchParams<{ rideId?: string }>();
+  const focused = useIsFocused();
+  const params = useLocalSearchParams<{ rideId?: string; orderId?: string }>();
   const rideId = params.rideId ?? null;
   const {
     status,
@@ -139,7 +101,9 @@ export function StatusScreen() {
     unassignedAt,
     driverId,
     driverReadAt,
-  } = useRideStatus(rideId);
+    orderRead,
+    legs,
+  } = useRideStatus(rideId, params.orderId ?? null);
   const { card, failed } = useTripCard(rideId, {
     revision,
     unassignedAt,
@@ -153,43 +117,60 @@ export function StatusScreen() {
     card?.assigned?.plate ?? null,
   );
   const announce = useAnnounceRequest(rideId);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<MessageKey | null>(null);
-  // [Cancel ride] opens the reason sheet; only its [Confirm] sends (#326).
-  // [Rules and complaints] opens the texts.
-  const [sheet, setSheet] = useState<'cancel' | 'rules' | null>(null);
-
-  const key = statusKey(
-    status,
-    stillSearching,
-    pickupPin !== null,
-    cancelReasonCode,
+  const otherOrder = useOtherOrder(
+    rideId,
+    params.orderId ?? null,
+    focused,
+    connected,
   );
-  // No elapsed-minutes placeholder: a counter rendered once at 60 s and never
-  // updated would say "1 min" to a rider who has waited five, and keeping it
-  // honest costs a ticking timer plus an announcement every minute. The message
-  // only has to mean "we are still looking".
-  // The PIN rides in the arrival line, so the one announcement speaks it (#258).
-  const line = t(key, {
-    pin: spaced(pickupPin ?? ''),
-    reason: cancelReasonCode ? t(REASON_LABEL_KEYS[cancelReasonCode]) : '',
-  });
+  const [busy, setBusy] = useState(false);
+  // [Cancel ride] opens the reason sheet; only its [Confirm] sends (#326).
+  // [Rules and complaints] opens the texts. Both belong to the car they were
+  // opened for (#22): a push tap can show another car under an open sheet, and
+  // its [Confirm] must never cancel that one.
+  const [sheet, setSheet] = useState<{
+    kind: 'cancel' | 'rules';
+    rideId: string | null;
+    error: MessageKey | null;
+  } | null>(null);
+  if (sheet !== null && sheet.rideId !== rideId) setSheet(null);
+
+  // 1-based, as the rows are numbered; null for a one-car ride.
+  const at = legs.findIndex((leg) => leg.rideId === rideId);
+  const carNumber = at === -1 ? null : at + 1;
+  const ofCar = (text: string) =>
+    carNumber === null
+      ? text
+      : t('rider.order.car', { number: String(carNumber), status: text });
+  const line = ofCar(
+    statusText(t, { status, stillSearching, pickupPin, cancelReasonCode }),
+  );
 
   // A ride that has ended, one way or the other. The only control that makes
   // sense is a way back: `/book/status` is reached by `router.replace`, so there
-  // is no back entry, and «Atcelt braucienu» on a cancelled or completed ride
+  // is no back entry to `/book`, and «Atcelt braucienu» on a cancelled or completed ride
   // is a button whose only possible outcome is a 409.
   const over =
     status !== null && (status.startsWith('cancelled') || isOver(status));
+  const progress =
+    status === null
+      ? null
+      : orderProgressFor(
+          legs.length > 0 ? legs.map((leg) => leg.status) : [status],
+        );
+  // The way back to booking waits for the ORDER to end: with other cars still
+  // coming, it would take the rider away from them.
+  const orderOver =
+    progress?.status === 'completed' || progress?.status === 'cancelled';
   // A ride that ends while the cancel sheet is open closes it: [Book again]
   // shows. The rules sheet stays: a rider may complain about an ended ride.
-  const cancelOpen = sheet === 'cancel' && !over;
-  const sheetOpen = cancelOpen || sheet === 'rules';
+  const cancelOpen = sheet?.kind === 'cancel' && !over;
+  const sheetOpen = cancelOpen || sheet?.kind === 'rules';
   // Shown from booking until the driver starts the ride — the one moment it is
   // for. No announcement of its own: the arrival line above already speaks it.
   const pinText =
     pickupPin !== null && status !== null && !over && status !== 'in_progress'
-      ? t('rider.status.pin', { pin: spaced(pickupPin) })
+      ? ofCar(t('rider.status.pin', { pin: spaced(pickupPin) }))
       : null;
   // Two plain lines, read when the rider moves to them and never announced.
   // Same locale map as the tracking page.
@@ -213,23 +194,41 @@ export function StatusScreen() {
         });
 
   // The request's result belongs to the status it was sent at: once the ride
-  // leaves `arrived`, it is gone — derived here, never reset by an effect.
+  // leaves `arrived`, or another car is shown, it is gone — derived here, never
+  // reset by an effect.
   const announceShown =
-    announce.result !== null && announce.result.forStatus === status
+    announce.result !== null &&
+    announce.result.forRideId === rideId &&
+    announce.result.forStatus === status
       ? announce.result.value
       : null;
 
   async function cancel(reason: RideCancel) {
     if (rideId === null) return;
+    // The answer goes to the sheet that asked, if it is still open: the rider
+    // may be looking at another car by then.
+    const settle = (error: MessageKey | null) =>
+      setSheet((s) =>
+        s?.kind !== 'cancel' || s.rideId !== rideId
+          ? s
+          : error === null
+            ? null
+            : { ...s, error },
+      );
     setBusy(true);
-    setError(null);
+    setSheet((s) => (s === null ? s : { ...s, error: null }));
     try {
       // The body carries only the reason; the ACTOR comes from the JWT role.
       await api.request('POST', `/rides/${rideId}/cancel`, { body: reason });
-      router.replace('/book');
+      // One car of several (#22): the rider stays with the others. Before the
+      // order is read there may be others, so the rider stays then too. So
+      // does a rider with another order under way, or the switch to it is lost.
+      if (orderRead && legs.length === 0 && otherOrder === null) {
+        router.replace('/book');
+      } else settle(null);
     } catch (e) {
       const err = e instanceof ApiError ? e : null;
-      setError(errorMessageKey(err?.code ?? 'generic'));
+      settle(errorMessageKey(err?.code ?? 'generic'));
     } finally {
       setBusy(false);
     }
@@ -237,15 +236,34 @@ export function StatusScreen() {
 
   return (
     <Screen>
-      {sheetOpen ? null : <StatusTitle />}
+      {sheetOpen ? null : (
+        <StatusTitle
+          text={t(
+            carNumber === null ? 'rider.status.title' : 'rider.order.title',
+          )}
+        />
+      )}
+      {progress !== null && legs.length > 0 ? (
+        <OrderCars
+          legs={legs}
+          progress={progress}
+          shownRideId={rideId}
+          sheetOpen={sheetOpen}
+          announce={focused}
+          onShow={(shown) => router.setParams({ rideId: shown })}
+          onBookAnother={() => router.push('/book')}
+        />
+      ) : null}
       {/* Silent on the first frame: `status` is null until the first read,
           and the line would say «Meklējam auto…» whatever the ride is doing.
           The text and `announce` change together, so the first real status
-          speaks once — `requested` included, whose text is the same. */}
+          speaks once — `requested` included, whose text is the same. An event
+          can come before that read: it waits for it, or the line would be
+          spoken twice, the second time with the car's number (#22). */}
       <Banner
         tone="info"
         text={line}
-        announce={status !== null}
+        announce={focused && orderRead && status !== null}
         testID="status-line"
       />
       {pinText !== null && !sheetOpen ? (
@@ -279,20 +297,18 @@ export function StatusScreen() {
         <Banner
           tone="warning"
           text={t('rider.status.reconnecting')}
-          announce={linkAttempted}
+          announce={focused && linkAttempted}
         />
       ) : null}
       {cancelOpen ? (
         <CancelSheet
+          carNumber={carNumber}
           busy={busy}
-          errorKey={error}
+          errorKey={sheet.error}
           onSubmit={(reason) => void cancel(reason)}
-          onClose={() => {
-            setSheet(null);
-            setError(null);
-          }}
+          onClose={() => setSheet(null)}
         />
-      ) : sheet === 'rules' ? (
+      ) : sheet?.kind === 'rules' ? (
         <RulesSheet
           email={card?.complaintsEmail ?? null}
           onClose={() => setSheet(null)}
@@ -306,12 +322,14 @@ export function StatusScreen() {
             <Banner
               tone="info"
               text={t('rider.status.announce_sent')}
+              announce={focused}
               testID="announce-sent"
             />
           ) : announceShown !== null ? (
             <Banner
               tone="danger"
               text={t(announceShown)}
+              announce={focused}
               testID="announce-error"
             />
           ) : null}
@@ -329,21 +347,37 @@ export function StatusScreen() {
           {status?.startsWith('cancelled') ? null : (
             <TripCardView card={card} failed={failed} />
           )}
+          {otherOrder === null ? null : (
+            <Button
+              label={t('rider.order.switch')}
+              onPress={() =>
+                router.replace({
+                  pathname: '/book/status',
+                  params: otherOrder,
+                })
+              }
+              variant="secondary"
+            />
+          )}
           <Button
             label={t('rider.rules.title')}
-            onPress={() => setSheet('rules')}
+            onPress={() => setSheet({ kind: 'rules', rideId, error: null })}
             variant="secondary"
             testID="open-rules"
           />
-          {over ? (
+          {orderOver ? (
             <Button
               label={t('rider.status.book_again')}
               onPress={() => router.replace('/book')}
             />
-          ) : (
+          ) : over ? null : (
             <Button
-              label={t('rider.status.cancel')}
-              onPress={() => setSheet('cancel')}
+              label={
+                carNumber === null
+                  ? t('rider.status.cancel')
+                  : t('rider.order.cancel_car', { number: String(carNumber) })
+              }
+              onPress={() => setSheet({ kind: 'cancel', rideId, error: null })}
               variant="danger"
               disabled={rideId === null}
             />
