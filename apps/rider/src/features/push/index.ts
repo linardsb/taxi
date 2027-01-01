@@ -2,7 +2,7 @@ export { PushRegistrar } from './push-registrar';
 export {
   installNotificationHandling,
   registerPushToken,
-  rideIdOf,
+  riderPushOf,
   RIDE_CHANNEL,
 } from './register-push-token';
 export type { PushRegistration } from './register-push-token';

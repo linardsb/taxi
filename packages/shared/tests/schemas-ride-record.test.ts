@@ -8,8 +8,8 @@ import {
   rideAssignmentSchema,
   rideCreatedSchema,
   rideSchema,
-  riderRideSchema,
 } from '../src/schemas/ride';
+import { riderRideSchema } from '../src/schemas/rider-ride';
 
 const riga = { lat: 56.9496, lng: 24.1052 };
 const uuid = '8d1f2c3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f';
@@ -223,5 +223,11 @@ describe('riderRideSchema (#258)', () => {
       }).cancelReasonCode,
     ).toBe('driver_vehicle_problem');
     expect(riderRideSchema.parse(read).cancelReasonCode).toBeNull();
+  });
+
+  it('reads an answer with no legs key as a one-car ride (edge — #22)', () => {
+    expect(riderRideSchema.parse({ ...ride, pickupPin: null }).legs).toEqual(
+      [],
+    );
   });
 });

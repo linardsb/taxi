@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   formatMessage,
+  orderProgressFor,
   RT,
   type CancelReasonCode,
   type Language,
@@ -26,11 +27,7 @@ import {
   NotificationsRepository,
   type NotifiableRide,
 } from './notifications.repository';
-import {
-  carsMissingWhileOthersCome,
-  NO_DRIVER_CODES,
-  riderCancelPush,
-} from './rider-cancel-push';
+import { NO_DRIVER_CODES, riderCancelPush } from './rider-cancel-push';
 import { smsDriverName } from './sms-templates';
 
 /** The `kind` a rider push is logged under; `RiderPushData.kind` is the wire's. */
@@ -237,8 +234,8 @@ export class RideNotificationsService {
   /**
    * A cancel whose reason the rider may read (#326): the driver's, or no
    * driver found. The app rider is told, with the reason in their language.
-   * No driver for a car of a multi-car order whose other cars still come
-   * (#22, Linards's Q1) tells them how many cars are missing instead.
+   * No driver for a car of a multi-car order says how many cars are missing
+   * instead (#22, Linards's Q1); `riderCancelPush` picks the wording.
    * Its own `try`, because a failure here is a lost push: in `onStatus`'s it
    * would raise the dispatcher's SMS alarm.
    */
@@ -251,14 +248,14 @@ export class RideNotificationsService {
       if (details?.bookingChannel !== 'app') return;
       // Linards's Q1 (#22) is about a car no driver was found for; a driver's
       // cancel keeps the single-ride push, as Q2 says.
-      const missing =
+      const order =
         NO_DRIVER_CODES.includes(code) && details.request.vehicleCount > 1
-          ? carsMissingWhileOthersCome(
+          ? orderProgressFor(
               await this.repository.orderLegStatuses(ride.orderId),
             )
           : null;
       await this.pushToRider(details, 'ride_cancelled', (language) =>
-        riderCancelPush(language, ride, code, missing),
+        riderCancelPush(language, ride, code, order),
       );
     } catch (error) {
       this.logPushFailed(
@@ -290,6 +287,7 @@ export class RideNotificationsService {
         data: {
           kind: 'ride_arrived',
           rideId: details.id,
+          orderId: details.orderId,
         } satisfies RiderPushData,
       };
     });

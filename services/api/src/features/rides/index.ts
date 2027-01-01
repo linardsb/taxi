@@ -26,7 +26,8 @@
  *   and `trackingToken` ARE on it, `assignment` is null because `toRide`
  *   hardcodes it, and there is no driver identity — no name, no plate, no
  *   phone — no position and no ETA, which are #17's; `RiderVisibleRide` puts
- *   the stripped split in the type. The DRIVER branch
+ *   the stripped split in the type. For a multi-car order it joins every car's
+ *   room and returns each car the same way in `legs` (#22). The DRIVER branch
  *   (`RideLifecycleService.findForDriver`) returns the same row WITH the split
  *   once settled — it is their own commission line — and 404s a ride that is
  *   not theirs with the same shape as a missing one. Since #261 it also

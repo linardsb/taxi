@@ -1,4 +1,8 @@
-import { PUSH_CHANNEL_ID, riderPushDataSchema } from '@taxi/shared';
+import {
+  PUSH_CHANNEL_ID,
+  riderPushDataSchema,
+  type RiderPushData,
+} from '@taxi/shared';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
@@ -75,28 +79,29 @@ const routedColdStartTaps = new Set<string>();
  * Foreground presentation, taps, and the cold-start tap (#17).
  *
  * A push about a ride (`riderPushDataSchema`: the arrival, or the driver's
- * cancel) is suppressed only while the app is ACTIVE with that ride's
- * `/book/status` in front: the screen reads «Auto ir klāt», or why the driver
- * cancelled, and `Banner` has announced it. Showing a banner on top of the
- * screen that just said the same thing is the double-announcement the status
- * screen was explicitly fixed to avoid. On any other screen the push is the
+ * cancel) is suppressed only while the app is ACTIVE with that ride's ORDER on
+ * `/book/status` in front: the screen shows every car of the order (#22) and
+ * has spoken the change itself. Showing a banner on top of the screen that just
+ * said the same thing is the double-announcement the status screen was
+ * explicitly fixed to avoid. On any other screen the push is the
  * rider's only signal, so it shows (#326): a relaunched app opens on `/book`,
  * which says nothing about a ride under way.
  *
- * `rideOnScreen` answers which ride's status screen is in front, or null.
+ * `orderOnScreen` answers which order's status screen is in front, or null. A
+ * single ride is an order of one.
  */
 export function installNotificationHandling(
-  onTap: (rideId: string) => void,
-  rideOnScreen: () => string | null,
+  onTap: (push: RiderPushData) => void,
+  orderOnScreen: () => string | null,
 ): () => void {
   Notifications.setNotificationHandler({
     handleNotification: (notification) => {
-      // An unrecognised payload still shows: it has no ride id, so no screen
+      // An unrecognised payload still shows: it has no order id, so no screen
       // can be saying the same thing.
-      const rideId = rideIdOf(notification.request.content.data);
+      const push = riderPushOf(notification.request.content.data);
       const quiet =
-        rideId !== null &&
-        rideId === rideOnScreen() &&
+        push !== null &&
+        push.orderId === orderOnScreen() &&
         AppState.currentState === 'active';
       return Promise.resolve({
         shouldShowBanner: !quiet,
@@ -108,8 +113,8 @@ export function installNotificationHandling(
   });
   const tapped = Notifications.addNotificationResponseReceivedListener(
     (response) => {
-      const rideId = rideIdOf(response.notification.request.content.data);
-      if (rideId) onTap(rideId);
+      const push = riderPushOf(response.notification.request.content.data);
+      if (push) onTap(push);
     },
   );
   // The tap that LAUNCHED the app does not reach the listener above — it is
@@ -125,12 +130,12 @@ export function installNotificationHandling(
   void Notifications.getLastNotificationResponseAsync()
     .then((response) => {
       if (!response) return;
-      const rideId = rideIdOf(response.notification.request.content.data);
-      if (!rideId) return;
+      const push = riderPushOf(response.notification.request.content.data);
+      if (!push) return;
       const id = response.notification.request.identifier;
       if (routedColdStartTaps.has(id)) return;
       routedColdStartTaps.add(id);
-      onTap(rideId);
+      onTap(push);
     })
     .catch(() => undefined);
   return () => tapped.remove();
@@ -141,7 +146,7 @@ export function installNotificationHandling(
  * this is REMOTE input, parsed rather than cast. An unknown `kind` routes
  * nowhere instead of opening a wrong screen.
  */
-export function rideIdOf(data: unknown): string | null {
+export function riderPushOf(data: unknown): RiderPushData | null {
   const parsed = riderPushDataSchema.safeParse(data);
-  return parsed.success ? parsed.data.rideId : null;
+  return parsed.success ? parsed.data : null;
 }

@@ -7,7 +7,7 @@ import {
   type CancelReasonCode,
   type RideStatus,
 } from '@taxi/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSession } from '@/features/auth';
 import { createRiderSocket } from './socket';
 
@@ -46,7 +46,8 @@ export const STILL_SEARCHING_MS = 60_000;
 export const READ_RETRY_MS = 1_000;
 export const READ_RETRY_MAX_MS = 30_000;
 
-export interface RideStatusState {
+/** What the screen knows of one car (#22: an order has several). */
+interface CarState {
   status: RideStatus | null;
   previousStatus: RideStatus | null;
   /**
@@ -54,27 +55,6 @@ export interface RideStatusState {
    * It belongs to `status` and always changes with it.
    */
   cancelReasonCode: CancelReasonCode | null;
-  stillSearching: boolean;
-  connected: boolean;
-  /**
-   * Whether THIS socket is in the ride room — that is, whether a read issued
-   * after the current `connect` has come back.
-   *
-   * `connected` cannot answer it. The join is a separate HTTP request
-   * (`GET /rides/:rideId`), so a socket can be perfectly connected and hear
-   * nothing because that one request failed. Keeping the two apart is what
-   * stops the screen reassuring a rider it is live while no event can reach it.
-   */
-  joined: boolean;
-  /**
-   * Whether the live link has been TRIED: a join has landed, a read has
-   * failed, or the socket reported `connect_error`. Never cleared for the
-   * ride. Before it, `!joined` means "not up yet", which is not news; after
-   * it, a missing link is a drop or a first link that failed, and the screen
-   * speaks it (PR #293 F1). Without it, every open spoke «Atjaunojam
-   * savienojumu…» on the first frame, before there was a link to lose.
-   */
-  linkAttempted: boolean;
   /**
    * The rider's pickup PIN (#258), or null when they did not opt in. From the
    * REST read only — no socket event carries it.
@@ -110,8 +90,103 @@ export interface RideStatusState {
   driverReadAt: number;
 }
 
+/** The live link: one per order, whichever car is shown. */
+interface LinkState {
+  connected: boolean;
+  /**
+   * Whether THIS socket is in the ride room — that is, whether a read issued
+   * after the current `connect` has come back.
+   *
+   * `connected` cannot answer it. The join is a separate HTTP request
+   * (`GET /rides/:rideId`), so a socket can be perfectly connected and hear
+   * nothing because that one request failed. Keeping the two apart is what
+   * stops the screen reassuring a rider it is live while no event can reach it.
+   */
+  joined: boolean;
+  /**
+   * Whether the live link has been TRIED: a join has landed, a read has
+   * failed, or the socket reported `connect_error`. Never cleared for the
+   * order. Before it, `!joined` means "not up yet", which is not news; after
+   * it, a missing link is a drop or a first link that failed, and the screen
+   * speaks it (PR #293 F1). Without it, every open spoke «Atjaunojam
+   * savienojumu…» on the first frame, before there was a link to lose.
+   */
+  linkAttempted: boolean;
+}
+
+/** One car of a multi-car order, as the order's list shows it (#22). */
+export interface OrderLeg {
+  rideId: string;
+  status: RideStatus;
+  cancelReasonCode: CancelReasonCode | null;
+  pickupPin: string | null;
+}
+
+/** The car asked for, the link, and the order around it. */
+export interface RideStatusState extends CarState, LinkState {
+  stillSearching: boolean;
+  /**
+   * Whether a read of this car's order has been applied. Before one, an empty
+   * `legs` does not mean "one car", so the screen cannot yet say which car an
+   * event was about.
+   */
+  orderRead: boolean;
+  /** Every car of the order, in the api's order; `[]` for one car or none read. */
+  legs: OrderLeg[];
+}
+
+const UNKNOWN_CAR: CarState = {
+  status: null,
+  previousStatus: null,
+  cancelReasonCode: null,
+  pickupPin: null,
+  announceArrival: false,
+  trackingToken: null,
+  revision: 0,
+  unassignedAt: 0,
+  driverId: null,
+  driverReadAt: 0,
+};
+
+/**
+ * One car after an event or a read. Everything moves in one step: the reason
+ * set apart from its status would make the screen speak the cancel twice. Only
+ * a read passes `driverId`.
+ */
+function moved(
+  car: CarState,
+  to: Pick<CarState, 'previousStatus' | 'cancelReasonCode'> & {
+    status: RideStatus;
+    driverId?: string | null;
+  },
+): CarState {
+  const revision = car.revision + 1;
+  const hasDriver = isInStatusSet(DRIVER_IDENTITY_VISIBLE_STATUSES, to.status);
+  return {
+    ...car,
+    status: to.status,
+    previousStatus: to.previousStatus,
+    cancelReasonCode: to.cancelReasonCode,
+    revision,
+    unassignedAt: hasDriver ? car.unassignedAt : revision,
+    driverId: !hasDriver
+      ? null
+      : to.driverId === undefined
+        ? car.driverId
+        : to.driverId,
+    driverReadAt: to.driverId === undefined ? car.driverReadAt : revision,
+  };
+}
+
 /**
  * The live ride, over the socket, with the room hole patched (D4).
+ *
+ * ONE SOCKET PER ORDER (#22). `rideId` says which car the caller shows;
+ * `orderId` says which order the socket follows. A read returns, and joins,
+ * every car of the order, and every event is kept under its own ride id, so
+ * showing another car opens nothing and reads nothing. Without an `orderId` (a
+ * link typed by hand) the ride id stands in for it: a single ride is an order
+ * of one.
  *
  * ON EVERY `connect`, INCLUDING THE FIRST, the ride is refetched over REST —
  * and that read is what puts THIS socket in the ride room, server-side, in
@@ -142,86 +217,70 @@ export interface RideStatusState {
  * trip for a race between the response and the socket's handshake.
  *
  * BOTH OF THOSE READS ARE IN FLIGHT AT ONCE, so they are ordered against each
- * other by `issued`/`newestRead` and not only against events. `applied` counts
- * EVENTS; two reads with no event between them both pass an `applied` check, so
+ * other by `issued`/`newestRead` and not only against events. `heard` counts
+ * EVENTS; two reads with no event between them both pass a `heard` check, so
  * the later-arriving response would win even when it holds the older snapshot —
  * and the screen would fall back to «Meklējam auto…» on an accepted ride, and
  * announce it. `booking-draft.ts`'s `quoteRequestId` is the monotonic-id half
- * of this rule; `applied` is the event half. Both are needed.
+ * of this rule; `heard` is the event half. Both are needed.
+ *
+ * `heard` counts PER CAR (#22). One count for the order would let an event for
+ * car 1 throw away a whole read, and with it the only news of car 3.
  *
  * STATUS CAN MOVE BACKWARD (E8). #19's dispatcher release emits
  * `accepted → requested`. Nothing here ratchets: the newest event wins, whatever
  * direction it points.
  */
-export function useRideStatus(rideId: string | null): RideStatusState {
+export function useRideStatus(
+  rideId: string | null,
+  orderId: string | null = null,
+): RideStatusState {
   const { api, onBeforeSignOut, signOut, state: sessionState } = useSession();
   // Narrowed here so the effect depends on the token it uses rather than on the
   // whole context object, which changes identity on every state transition.
   const session =
     sessionState.status === 'signedIn' ? sessionState.session : null;
-  const [state, setState] = useState<Omit<RideStatusState, 'stillSearching'>>({
-    status: null,
-    previousStatus: null,
-    cancelReasonCode: null,
+  const [state, setState] = useState<
+    LinkState & {
+      cars: Record<string, CarState>;
+      /** The cars of the newest read, in the api's order; one id for one car. */
+      readIds: string[];
+    }
+  >({
+    cars: {},
+    readIds: [],
     connected: false,
     joined: false,
     linkAttempted: false,
-    pickupPin: null,
-    announceArrival: false,
-    trackingToken: null,
-    revision: 0,
-    unassignedAt: 0,
-    driverId: null,
-    driverReadAt: 0,
   });
   const [elapsed, setElapsed] = useState(false);
 
+  // A read may name any car of the order, so it names the one shown now. A ref,
+  // or showing another car would re-run the socket effect. Declared ABOVE that
+  // effect: effects run in order, and a push tap can change both ids at once.
+  const shownRideId = useRef(rideId);
   useEffect(() => {
-    if (rideId === null || session === null) return;
+    shownRideId.current = rideId;
+  }, [rideId]);
 
-    // One update for them all: the reason set apart from its status would
-    // make the screen speak the cancel twice. `readDriverId` is only passed by
-    // a read.
-    const apply = (
-      status: RideStatus,
-      previousStatus: RideStatus | null,
-      cancelReasonCode: CancelReasonCode | null,
-      readDriverId?: string | null,
-    ) =>
-      setState((s) => {
-        const revision = s.revision + 1;
-        const hasDriver = isInStatusSet(
-          DRIVER_IDENTITY_VISIBLE_STATUSES,
-          status,
-        );
-        return {
-          ...s,
-          status,
-          previousStatus,
-          cancelReasonCode,
-          revision,
-          unassignedAt: hasDriver ? s.unassignedAt : revision,
-          driverId: !hasDriver
-            ? null
-            : readDriverId === undefined
-              ? s.driverId
-              : readDriverId,
-          driverReadAt: readDriverId === undefined ? s.driverReadAt : revision,
-        };
-      });
+  const orderKey = rideId === null ? null : (orderId ?? rideId);
+  useEffect(() => {
+    if (orderKey === null || session === null) return;
+
     const attempted = () =>
       setState((s) => (s.linkAttempted ? s : { ...s, linkAttempted: true }));
 
     /**
-     * How many `ride:status` events this socket has applied. A read that
-     * resolves AFTER one of them is stale and is dropped: the snapshot was
-     * taken before the event, and status can move BACKWARD (E8), so which of
-     * the two is newer cannot be decided from the statuses themselves.
+     * How many `ride:status` events this socket has heard for each car. A read
+     * that resolves AFTER one of them is stale FOR THAT CAR and leaves it as it
+     * is: the snapshot was taken before the event, and status can move BACKWARD
+     * (E8), so which of the two is newer cannot be decided from the statuses
+     * themselves.
      */
-    let applied = 0;
+    const heard = new Map<string, number>();
     /**
      * A monotonic READ id, which is what orders two reads against each other.
-     * `applied` cannot: it counts events, and the pair that overlaps on a cold
+     * `heard` cannot: it counts events, and the pair that overlaps on a cold
      * start usually has no event between them.
      */
     let issued = 0;
@@ -237,43 +296,64 @@ export function useRideStatus(rideId: string | null): RideStatusState {
     let retryDelay = READ_RETRY_MS;
 
     const refetch = (readEpoch: number) => {
-      const at = applied;
+      const heardAt = new Map(heard);
       const id = ++issued;
       void api
-        .request('GET', `/rides/${rideId}`, { schema: riderRideSchema })
+        .request('GET', `/rides/${shownRideId.current ?? ''}`, {
+          schema: riderRideSchema,
+        })
         .then((ride) => {
           if (disposed) return;
-          // BEFORE the staleness guard below, null included. The PIN never
-          // changes, so a stale read's PIN is still the right one — and the
-          // guard drops exactly the read that matters: an `offered` event
-          // beating both cold-start reads, the normal order right after
-          // booking. Behind it the rider would see no PIN until a reconnect,
-          // and the driver could lock out a ride the rider could have started.
-          // The announce flag (#259) and the tracking token (#17) ride here
-          // for the same reason.
-          const announceArrival = ride.request.options.announceArrival;
-          const trackingToken = ride.trackingToken ?? null;
-          setState((s) =>
-            s.pickupPin === ride.pickupPin &&
-            s.announceArrival === announceArrival &&
-            s.trackingToken === trackingToken
-              ? s
-              : {
-                  ...s,
-                  pickupPin: ride.pickupPin,
-                  announceArrival,
-                  trackingToken,
-                },
+          const read = ride.legs.length > 0 ? ride.legs : [ride];
+          const inOrder = id >= newestRead;
+          if (inOrder) newestRead = id;
+          const fresh = new Set(
+            inOrder
+              ? read
+                  .map((leg) => leg.id)
+                  .filter((leg) => heard.get(leg) === heardAt.get(leg))
+              : [],
           );
-          retryDelay = READ_RETRY_MS;
           // The join only happened for a socket that was already connected when
           // the server ran it, which is exactly a read from the live epoch.
-          if (readEpoch !== 0 && readEpoch === epoch) {
-            setState((s) => ({ ...s, joined: true, linkAttempted: true }));
-          }
-          if (applied !== at || id < newestRead) return;
-          newestRead = id;
-          apply(ride.status, null, ride.cancelReasonCode, ride.driverId);
+          const joins = readEpoch !== 0 && readEpoch === epoch;
+          retryDelay = READ_RETRY_MS;
+          // One update for the whole order: applied car by car, its status
+          // would pass through values no order ever had.
+          setState((s) => {
+            const cars = { ...s.cars };
+            for (const leg of read) {
+              // Taken from a STALE read too, null included. The PIN never
+              // changes, so a stale read's PIN is still the right one — and the
+              // staleness rule drops exactly the read that matters: an
+              // `offered` event beating both cold-start reads, the normal order
+              // right after booking. Without this the rider would see no PIN
+              // until a reconnect, and the driver could lock out a ride the
+              // rider could have started. The announce flag (#259) and the
+              // tracking token (#17) ride here for the same reason.
+              const car: CarState = {
+                ...(cars[leg.id] ?? UNKNOWN_CAR),
+                pickupPin: leg.pickupPin,
+                announceArrival: leg.request.options.announceArrival,
+                trackingToken: leg.trackingToken ?? null,
+              };
+              cars[leg.id] = fresh.has(leg.id)
+                ? moved(car, {
+                    status: leg.status,
+                    previousStatus: null,
+                    cancelReasonCode: leg.cancelReasonCode,
+                    driverId: leg.driverId,
+                  })
+                : car;
+            }
+            return {
+              ...s,
+              cars,
+              readIds: read.map((leg) => leg.id),
+              joined: s.joined || joins,
+              linkAttempted: s.linkAttempted || joins,
+            };
+          });
         })
         .catch(() => {
           // A read from a superseded connection is not retried — the `connect`
@@ -314,13 +394,25 @@ export function useRideStatus(rideId: string | null): RideStatusState {
     );
     socket.on(RT.rideStatus, (payload) => {
       const parsed = rideStatusEventSchema.safeParse(payload);
-      if (!parsed.success || parsed.data.rideId !== rideId) return;
-      applied += 1;
-      apply(
-        parsed.data.status,
-        parsed.data.previousStatus,
-        parsed.data.cancelReasonCode,
-      );
+      if (!parsed.success) return;
+      const {
+        rideId: car,
+        status,
+        previousStatus,
+        cancelReasonCode,
+      } = parsed.data;
+      heard.set(car, (heard.get(car) ?? 0) + 1);
+      setState((s) => ({
+        ...s,
+        cars: {
+          ...s.cars,
+          [car]: moved(s.cars[car] ?? UNKNOWN_CAR, {
+            status,
+            previousStatus,
+            cancelReasonCode,
+          }),
+        },
+      }));
     });
     socket.connect();
 
@@ -337,22 +429,15 @@ export function useRideStatus(rideId: string | null): RideStatusState {
       unhook();
       socket.removeAllListeners();
       socket.disconnect();
-      // In the cleanup, not the body (`react-hooks/set-state-in-effect`): a
-      // `rideId` change must not carry the previous ride's PIN or tracking
-      // token onto the next, nor its attempted link: the next ride's first
-      // frame is silent too.
-      setState((s) =>
-        s.pickupPin === null && s.trackingToken === null && !s.linkAttempted
-          ? s
-          : {
-              ...s,
-              pickupPin: null,
-              trackingToken: null,
-              linkAttempted: false,
-            },
-      );
+      // In the cleanup, not the body (`react-hooks/set-state-in-effect`): an
+      // order change must not carry the attempted link onto the next order,
+      // whose first frame is silent too. The cars need no reset: each is kept
+      // under its own ride id.
+      setState((s) => (s.linkAttempted ? { ...s, linkAttempted: false } : s));
     };
-  }, [api, onBeforeSignOut, rideId, session, signOut]);
+  }, [api, onBeforeSignOut, orderKey, session, signOut]);
+
+  const car = (rideId === null ? undefined : state.cars[rideId]) ?? UNKNOWN_CAR;
 
   // Elapsed time, not a dispatch event: the app has no `dispatch:unclaimed`, so
   // "still looking" is derived from how long `requested` has lasted.
@@ -362,7 +447,7 @@ export function useRideStatus(rideId: string | null): RideStatusState {
   // cleanup is where it belongs: leaving `requested` is what makes the flag
   // stale, and status CAN move backward (E8), so a ride released back to
   // `requested` has to start its minute over rather than inherit the old one.
-  const searching = state.status === 'requested';
+  const searching = car.status === 'requested';
   useEffect(() => {
     if (!searching) return;
     const timer = setTimeout(() => setElapsed(true), STILL_SEARCHING_MS);
@@ -372,5 +457,27 @@ export function useRideStatus(rideId: string | null): RideStatusState {
     };
   }, [searching]);
 
-  return { ...state, stillSearching: searching && elapsed };
+  // Built from the read's ids, never from every car heard: a second order booked
+  // meanwhile joins this socket to its rides too.
+  const orderRead = rideId !== null && state.readIds.includes(rideId);
+  const legs =
+    orderRead && state.readIds.length > 1
+      ? state.readIds.flatMap((id) => {
+          const { status, cancelReasonCode, pickupPin } =
+            state.cars[id] ?? UNKNOWN_CAR;
+          return status === null
+            ? []
+            : [{ rideId: id, status, cancelReasonCode, pickupPin }];
+        })
+      : [];
+
+  return {
+    ...car,
+    connected: state.connected,
+    joined: state.joined,
+    linkAttempted: state.linkAttempted,
+    stillSearching: searching && elapsed,
+    orderRead,
+    legs,
+  };
 }

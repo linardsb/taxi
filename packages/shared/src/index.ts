@@ -24,6 +24,7 @@ export * from './schemas/driver';
 export * from './schemas/vehicle';
 export * from './schemas/admin-drivers';
 export * from './schemas/ride';
+export * from './schemas/rider-ride';
 export * from './schemas/reasons';
 export * from './schemas/trip';
 export * from './schemas/customer';

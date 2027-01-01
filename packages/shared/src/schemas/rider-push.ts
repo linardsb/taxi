@@ -7,12 +7,15 @@ import { z } from 'zod';
  * api, and the app routes a tap only on a kind listed here.
  *
  * Every value is a string, because Expo forwards `data` verbatim and does not
- * preserve types. The reason for a cancel is in the push's body, not here: the
- * app reads it back from the ride.
+ * preserve types. `orderId` (#22) is what the app hides a push by: the status
+ * screen shows every car of an order, so a push about any of them repeats it.
+ * A single ride is an order of one. The reason for a cancel is in the push's
+ * body, not here: the app reads it back from the ride.
  */
 export const riderPushDataSchema = z.object({
   kind: z.enum(['ride_arrived', 'ride_cancelled']),
   rideId: z.string().min(1),
+  orderId: z.string().min(1),
 });
 
 export type RiderPushData = z.infer<typeof riderPushDataSchema>;

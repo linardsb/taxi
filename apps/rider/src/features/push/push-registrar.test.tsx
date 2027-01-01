@@ -1,7 +1,8 @@
 import * as Notifications from 'expo-notifications';
-import { router, Stack } from 'expo-router';
-import { act, renderRouter } from 'expo-router/testing-library';
-import { AppState } from 'react-native';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { act, renderRouter, screen } from 'expo-router/testing-library';
+import { useEffect } from 'react';
+import { AppState, Text } from 'react-native';
 import { PushRegistrar } from './push-registrar';
 
 /**
@@ -13,7 +14,9 @@ jest.mock('expo-router', () => jest.requireActual('expo-router'));
 
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: jest.fn(),
-  addNotificationResponseReceivedListener: () => ({ remove: jest.fn() }),
+  addNotificationResponseReceivedListener: jest.fn(() => ({
+    remove: jest.fn(),
+  })),
   getLastNotificationResponseAsync: () => Promise.resolve(null),
 }));
 
@@ -24,6 +27,19 @@ jest.mock('@/features/auth', () => ({
     onBeforeSignOut: () => () => undefined,
   }),
 }));
+
+/** Stands in for the status screen: what it shows, and how often it mounted. */
+const mounted = jest.fn();
+function Status() {
+  const { rideId, orderId } = useLocalSearchParams<{
+    rideId: string;
+    orderId: string;
+  }>();
+  useEffect(() => {
+    mounted();
+  }, []);
+  return <Text testID="shown">{`${rideId} ${orderId}`}</Text>;
+}
 
 /** The app's own shape: the registrar beside the Stack, outside any screen. */
 const open = (initialUrl: string) =>
@@ -36,18 +52,30 @@ const open = (initialUrl: string) =>
         </>
       ),
       'book/index': () => null,
-      'book/status': () => null,
+      'book/status': Status,
     },
     { initialUrl },
   );
 
+/** A push about car `r-1` of order `o-7`. */
 const receive = (kind: string) =>
   jest
     .mocked(Notifications.setNotificationHandler)
     .mock.calls.at(-1)![0]!
     .handleNotification({
-      request: { content: { data: { kind, rideId: 'r-1' } } },
+      request: { content: { data: { kind, rideId: 'r-1', orderId: 'o-7' } } },
     } as unknown as Notifications.Notification);
+
+const tap = (data: { rideId: string; orderId: string }) =>
+  act(async () =>
+    jest
+      .mocked(Notifications.addNotificationResponseReceivedListener)
+      .mock.calls.at(-1)![0]({
+        notification: {
+          request: { content: { data: { kind: 'ride_arrived', ...data } } },
+        },
+      } as unknown as Notifications.NotificationResponse),
+  );
 
 const SHOWN = {
   shouldShowBanner: true,
@@ -69,22 +97,60 @@ describe.each(['ride_arrived', 'ride_cancelled'])(
 
     it.each([
       ['/book', 'where a relaunched app opens (expected)'],
-      ['/book?rideId=r-1', 'whatever its params say (edge)'],
-      ['/book/status?rideId=r-2', "on another ride's status (edge)"],
+      ['/book?rideId=r-1&orderId=o-7', 'whatever its params say (edge)'],
+      [
+        '/book/status?rideId=r-4&orderId=o-8',
+        "on another order's status (edge)",
+      ],
     ])('is shown at %s, %s', async (url) => {
       await open(url);
 
       expect(await receive(kind)).toMatchObject(SHOWN);
     });
 
-    it("is hidden only while its own ride's status is in front (edge)", async () => {
+    it("is hidden only while its own order's status is in front (edge)", async () => {
       await open('/book');
 
-      await act(async () => router.navigate('/book/status?rideId=r-1'));
+      await act(async () =>
+        router.navigate('/book/status?rideId=r-1&orderId=o-7'),
+      );
       expect(await receive(kind)).toMatchObject(HIDDEN);
 
       await act(async () => router.replace('/book'));
       expect(await receive(kind)).toMatchObject(SHOWN);
     });
+
+    it('is hidden while another car of its order is shown, but not while /book is open over that (edge — #22)', async () => {
+      await open('/book/status?rideId=r-2&orderId=o-7');
+      expect(await receive(kind)).toMatchObject(HIDDEN);
+
+      await act(async () => router.push('/book'));
+      expect(await receive(kind)).toMatchObject(SHOWN);
+
+      await act(async () => router.back());
+      expect(await receive(kind)).toMatchObject(HIDDEN);
+    });
   },
 );
+
+describe('tapping a ride push while the app is open (#22)', () => {
+  beforeEach(() => mounted.mockClear());
+
+  it('opens the status screen on that car of that order (expected)', async () => {
+    await open('/book');
+
+    await tap({ rideId: 'r-2', orderId: 'o-7' });
+
+    expect(screen.getByTestId('shown')).toHaveTextContent('r-2 o-7');
+  });
+
+  it('about another car of the order in front, shows that car in place (edge)', async () => {
+    await open('/book/status?rideId=r-1&orderId=o-7');
+
+    await tap({ rideId: 'r-2', orderId: 'o-7' });
+
+    expect(screen.getByTestId('shown')).toHaveTextContent('r-2 o-7');
+    // A second copy on the stack would speak the whole screen again.
+    expect(mounted).toHaveBeenCalledTimes(1);
+  });
+});

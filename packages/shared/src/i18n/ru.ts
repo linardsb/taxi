@@ -290,10 +290,13 @@ export const ru = {
   'push.rider_cancelled_by_driver_title': 'Водитель отменил поездку',
   'push.rider_cancelled_title': 'Поездка отменена',
   'push.rider_cancelled_body': 'Причина: {reason}',
-  // No driver for one or more cars of an order, while the rest still come (#22).
+  // No driver for one or more cars of an order (#22): the first body while
+  // another car has a driver, the second when none does.
   'push.rider_order_cars_missing_title': 'Найдены не все машины',
   'push.rider_order_cars_missing_body':
     'Не хватает машин: {count}. Остальные машины по-прежнему в пути.',
+  'push.rider_order_cars_missing_rebook_body':
+    'Не хватает машин: {count}. Вы можете заказать отдельно.',
   'push.announce_requested_title': 'Пассажир ищет вас',
   'push.announce_requested_body': 'Выйдите и громко позовите «Sakta».',
   'driver.offer.title': 'Новый заказ',
@@ -388,6 +391,10 @@ export const ru = {
   'rider.book.quote_total': 'Цена {total}',
   'rider.book.quote_breakdown':
     'Базовый тариф {base}, расстояние {distance}, время {time}',
+  'rider.book.cars_label': 'Количество машин',
+  'rider.book.cars_option': 'Количество машин: {count}',
+  'rider.book.quote_cars':
+    'Машин: {count}, каждая {price}. Каждая машина оплачивается отдельно.',
   'rider.book.payment_label': 'Оплата',
   'rider.book.payment_card': 'Картой',
   'rider.book.payment_a11y': 'Оплата: картой',
@@ -437,6 +444,17 @@ export const ru = {
   'rider.status.book_again': 'Заказать новую поездку',
   'rider.status.reconnecting': 'Восстанавливаем соединение…',
   'rider.push.channel_name': 'Уведомления о поездке',
+  'rider.order.title': 'Ваш заказ',
+  'rider.order.car': 'Машина {number}: {status}',
+  'rider.order.pending': 'Количество машин: {count}. Ищем водителей.',
+  'rider.order.active': 'Количество машин: {count}. Заказ выполняется.',
+  'rider.order.completed': 'Количество машин: {count}. Заказ завершён.',
+  'rider.order.cancelled': 'Количество машин: {count}. Заказ отменён.',
+  'rider.order.missing':
+    'Не хватает машин: {count}. Автоматически искать новую машину не будем; вы можете заказать её отдельно.',
+  'rider.order.book_another': 'Заказать другую машину',
+  'rider.order.cancel_car': 'Отменить машину {number}',
+  'rider.order.cancel_consequence': 'Будет отменена только машина {number}.',
   'rider.a11y.quote_arrived': 'Цена {total}',
   'rider.a11y.quote_failed': 'Не удалось рассчитать цену',
   'rider.a11y.ride_requested': 'Поездка заказана',
@@ -446,8 +464,6 @@ export const ru = {
     'Для этой поездки объявление о прибытии не заказано.',
   'rider.error.idempotent_request_in_progress': 'Заказ ещё обрабатывается…',
   'rider.error.scheduled_in_past': 'Указанное время уже прошло',
-  'rider.error.multi_taxi_not_supported':
-    'Заказ нескольких машин пока недоступен',
   'rider.error.place_not_found':
     'Этот адрес больше недоступен — попробуйте найти снова',
   'rider.error.invalid_or_expired_code': 'Неверный или устаревший код',

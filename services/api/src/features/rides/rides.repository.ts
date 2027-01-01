@@ -66,12 +66,18 @@ export class RidesRepository {
    * Each is read through `findWithQuote`, the one reader of a ride with its quote.
    */
   async findOrderLegs(orderId: string): Promise<Ride[]> {
+    const ids = await this.findOrderLegIds(orderId);
+    const legs = await Promise.all(ids.map((id) => this.findWithQuote(id)));
+    return legs.flatMap((leg) => (leg ? [leg.ride] : []));
+  }
+
+  /** The ride ids of an order's cars (#22), in no particular order. */
+  async findOrderLegIds(orderId: string): Promise<string[]> {
     const rows = await this.db
       .select({ id: rides.id })
       .from(rides)
       .where(eq(rides.orderId, orderId));
-    const legs = await Promise.all(rows.map((r) => this.findWithQuote(r.id)));
-    return legs.flatMap((leg) => (leg ? [leg.ride] : []));
+    return rows.map((r) => r.id);
   }
 
   /**

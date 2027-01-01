@@ -632,7 +632,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
   /** The app's own order: book, connect, then the read that joins the ride room. */
   async function riderOnRide(
     riderNo: number,
-    bookRide: (riderAuth: string) => Promise<{ id: string }>,
+    bookRide: (riderAuth: string) => Promise<{ id: string; orderId: string }>,
   ) {
     const r = await rider(riderNo);
     const pushToken = `ExponentPushToken[ridereadcancel${riderNo}]`;
@@ -654,8 +654,8 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     return {
       ride,
       read,
-      nextStatus: () =>
-        waitForEvent<RideStatusEvent>(socket, RT.rideStatus, ride.id),
+      nextStatus: (rideId = ride.id) =>
+        waitForEvent<RideStatusEvent>(socket, RT.rideStatus, rideId),
       pushes: () => ctx.push.sent.filter((s) => s.token === pushToken),
     };
   }
@@ -683,7 +683,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     });
     await waitUntil(() => pushes().length > 0, 'the cancel push');
     expect(pushes().map((s) => s.message.data)).toEqual([
-      { kind: 'ride_cancelled', rideId: ride.id },
+      { kind: 'ride_cancelled', rideId: ride.id, orderId: ride.orderId },
     ]);
   });
 
@@ -724,7 +724,7 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     expect(riderRideSchema.parse(await read())).toMatchObject(shown);
     await waitUntil(() => pushes().length > 0, 'the cancel push');
     expect(pushes().map((s) => s.message.data)).toEqual([
-      { kind: 'ride_cancelled', rideId: ride.id },
+      { kind: 'ride_cancelled', rideId: ride.id, orderId: ride.orderId },
     ]);
   });
 
@@ -743,5 +743,72 @@ describe('GET /rides/:rideId as a driver (integration, #15)', () => {
     expect(await status).toMatchObject(shown);
     expect(riderRideSchema.parse(await read())).toMatchObject(shown);
     await waitUntil(() => pushes().length > 0, 'the cancel push');
+  });
+
+  // ---- #22: one read of one car covers every car of the order ----
+
+  it('reading one car of three brings live news and the state of them all (expected — #22)', async () => {
+    let ids: string[] = [];
+    const { ride, read, nextStatus, pushes } = await riderOnRide(
+      68,
+      async (auth) => {
+        const res = await http
+          .post('/rides')
+          .set('authorization', auth)
+          .set(IDEMPOTENCY_KEY_HEADER, randomUUID())
+          .send({
+            pickup: CENTRE_PICKUP,
+            destination: DESTINATION,
+            paymentMethod: 'card',
+            vehicleCount: 3,
+            options: { pickupPin: true },
+          })
+          .expect(201);
+        const created = rideCreatedSchema.parse(res.body);
+        ids = created.order!.legs.map((leg) => leg.id);
+        createdRides.push(...ids);
+        return created.ride;
+      },
+    );
+    const others = ids.filter((id) => id !== ride.id);
+    expect(others).toHaveLength(2);
+
+    // The socket connected after the booking, so only the read of car 1 can
+    // have put it in the rooms of cars 2 and 3.
+    const heard = Promise.all(others.map((id) => nextStatus(id)));
+    for (const rideId of others) {
+      await ctx.app.get(RideLifecycleService).cancel({
+        rideId,
+        eventActor: 'system',
+        actorId: null,
+        reasonCode: 'system_no_driver_found',
+        reasonText: null,
+      });
+    }
+    const gone = {
+      status: 'cancelled_by_system',
+      cancelReasonCode: 'system_no_driver_found',
+    };
+    expect(await heard).toMatchObject([gone, gone]);
+
+    const { legs } = riderRideSchema.parse(await read());
+    expect(legs).toHaveLength(3);
+    expect(legs.find((leg) => leg.id === ride.id)).toMatchObject({
+      status: 'requested',
+      cancelReasonCode: null,
+    });
+    for (const id of others) {
+      expect(legs.find((leg) => leg.id === id)).toMatchObject(gone);
+    }
+
+    // Each car's own PIN. Two of three random PINs may be equal, so compare
+    // with the rows; not all equal proves the rows do not share one.
+    for (const leg of legs) {
+      expect(leg.pickupPin).toMatch(/^\d{4}$/);
+      expect(leg.pickupPin).toBe((await rideRow(leg.id)).pickupPin);
+    }
+    expect(new Set(legs.map((leg) => leg.pickupPin)).size).toBeGreaterThan(1);
+
+    await waitUntil(() => pushes().length > 1, 'both cancel pushes');
   });
 });

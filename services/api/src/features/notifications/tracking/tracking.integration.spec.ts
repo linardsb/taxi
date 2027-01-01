@@ -500,6 +500,7 @@ describe('tracking + ride SMS (integration)', () => {
     expect(pushes[0]!.message.data).toEqual({
       kind: 'ride_arrived',
       rideId: ride.id,
+      orderId: ride.orderId,
     });
   });
 

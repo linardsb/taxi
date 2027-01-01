@@ -1,9 +1,9 @@
 import {
   formatMessage,
-  orderProgressFor,
   REASON_LABEL_KEYS,
   type CancelReasonCode,
   type Language,
+  type OrderProgress,
   type PushMessage,
   type RiderPushData,
   type RideStatus,
@@ -24,42 +24,35 @@ export const NO_DRIVER_CODES: readonly CancelReasonCode[] = [
 ];
 
 /**
- * How many cars of an order are missing while another of its cars has a
- * driver (#22, Linards's Q1), from the legs' statuses; `null` otherwise, so
- * the rider is never told that cars are coming when none are. `active` only,
- * not `pending`: with no driver at all, every unoffered leg shares one
- * `created_at` and times out in the same sweeper pass, so the first cancel
- * still sees its siblings waiting. The count is `orderProgressFor`'s, the one
- * owner of an order's status.
- */
-export function carsMissingWhileOthersCome(
-  legStatuses: readonly RideStatus[],
-): number | null {
-  const progress = orderProgressFor(legStatuses);
-  return progress.status === 'active' ? progress.missingCars : null;
-}
-
-/**
- * The cancel push, with the reason in the rider's language; or, when
- * `missingCars` is a number, how many cars of the order are missing and that
- * the others still come.
+ * The cancel push, with the reason in the rider's language. `order` is given
+ * when a car of a multi-car order ended with no driver (#22, Linards's Q1):
+ * the push then says how many cars are missing. Only an `active` order, one
+ * where another car has a driver, also says that the others still come. In
+ * every other case no car is on its way, so it says the rider may book again:
+ * with no driver at all, all the cars time out in one sweeper pass and the
+ * first cancel still sees its siblings waiting (`pending`).
  */
 export function riderCancelPush(
   language: Language,
-  ride: { id: string; status: RideStatus },
+  ride: { id: string; orderId: string; status: RideStatus },
   code: CancelReasonCode,
-  missingCars: number | null,
+  order: OrderProgress | null,
 ): PushMessage {
   const data = {
     kind: 'ride_cancelled',
     rideId: ride.id,
+    orderId: ride.orderId,
   } satisfies RiderPushData;
-  if (missingCars !== null) {
+  if (order !== null) {
     return {
       title: formatMessage(language, 'push.rider_order_cars_missing_title'),
-      body: formatMessage(language, 'push.rider_order_cars_missing_body', {
-        count: missingCars,
-      }),
+      body: formatMessage(
+        language,
+        order.status === 'active'
+          ? 'push.rider_order_cars_missing_body'
+          : 'push.rider_order_cars_missing_rebook_body',
+        { count: order.missingCars },
+      ),
       data,
     };
   }

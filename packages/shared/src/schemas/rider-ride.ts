@@ -1,0 +1,35 @@
+import { z } from 'zod';
+import { CANCEL_REASON_CODES } from '../reasons';
+import { pickupPinSchema, rideSchema } from './ride';
+
+/**
+ * One car as its own rider reads it (#258): a `Ride` plus its pickup PIN (null
+ * when the rider did not opt in).
+ *
+ * This and `riderRideSchema` below, which extends it, are the only RIDE schemas
+ * that carry the PIN; the one other carrier is `dispatcherPickupPinSchema`
+ * (#275), a standalone response for the logged dispatcher read at `arrived`,
+ * not a ride shape. `rideSchema` must never gain it: the driver read,
+ * `complete`, `settle` and the dispatcher's `RideCreated` are all `rideSchema`,
+ * and leaving the PIN off it keeps them clean by construction — a forgotten
+ * path strips it rather than leaks it. `.extend` keeps a plain `ZodObject`.
+ *
+ * `cancelReasonCode` (#326) is the same field `ride:status` carries, for a
+ * rider who was not connected when the ride was cancelled.
+ */
+export const riderLegSchema = rideSchema.extend({
+  pickupPin: pickupPinSchema.nullable(),
+  cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable().default(null),
+});
+export type RiderLeg = z.infer<typeof riderLegSchema>;
+
+/**
+ * The rider's own `GET /rides/:rideId`. `legs` (#22) is every car of a
+ * multi-car order, this one included, in ascending id order; `[]` for a
+ * one-car ride. The order's status is `orderProgressFor` over the legs'
+ * statuses, and is not sent.
+ */
+export const riderRideSchema = riderLegSchema.extend({
+  legs: z.array(riderLegSchema).default([]),
+});
+export type RiderRide = z.infer<typeof riderRideSchema>;

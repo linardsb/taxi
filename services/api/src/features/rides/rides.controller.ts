@@ -90,8 +90,9 @@ export class RidesController {
 
   /**
    * The caller's own ride, and the call that puts their sockets in its ride
-   * room — see `RidesService.findForRider` for why the socket alone never gets
-   * there; the driver read (#15) joins for the same reason, on every socket
+   * room; for a rider, in the room of every car of its order too, each of
+   * which comes back in `legs` (#22) — see `RidesService.findForRider` for why
+   * the socket alone never gets there; the driver read (#15) joins for the same reason, on every socket
    * connect. NOT a pure read, and that is the point.
    *
    * Branches on the JWT role, never on a param: a rider gets the rider

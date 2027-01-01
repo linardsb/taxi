@@ -19,8 +19,9 @@ import {
  * ride pushes — with their plate in the body.
  *
  * `navigate`, not `push`: the rider is usually already on `/book/status` for
- * this ride when the push arrives, and `push` would stack a second copy of
- * the same screen behind the first.
+ * this order when the push arrives, and `push` would stack a second copy of
+ * the same screen behind the first. A push about another car of it changes the
+ * car shown in place (#22).
  */
 export function PushRegistrar() {
   const { state, api, onBeforeSignOut } = useSession();
@@ -35,23 +36,23 @@ export function PushRegistrar() {
   }, [t]);
 
   const pathname = usePathname();
-  const { rideId } = useGlobalSearchParams<{ rideId?: string }>();
-  const rideOnScreen = pathname === '/book/status' ? (rideId ?? null) : null;
+  const { orderId } = useGlobalSearchParams<{ orderId?: string }>();
+  const orderOnScreen = pathname === '/book/status' ? (orderId ?? null) : null;
   // A ref for the same reason: the handler outlives every navigation.
-  const rideOnScreenRef = useRef(rideOnScreen);
+  const orderOnScreenRef = useRef(orderOnScreen);
   useEffect(() => {
-    rideOnScreenRef.current = rideOnScreen;
-  }, [rideOnScreen]);
+    orderOnScreenRef.current = orderOnScreen;
+  }, [orderOnScreen]);
 
   useEffect(
     () =>
       installNotificationHandling(
-        (tapped) =>
+        ({ rideId, orderId }) =>
           router.navigate({
             pathname: '/book/status',
-            params: { rideId: tapped },
+            params: { rideId, orderId },
           }),
-        () => rideOnScreenRef.current,
+        () => orderOnScreenRef.current,
       ),
     [router],
   );

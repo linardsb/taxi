@@ -16,6 +16,7 @@ import { assertRequestNotErased } from '../privacy';
 /** What both the SMS policy and the tracking view need off one ride row. */
 export interface NotifiableRide {
   id: string;
+  orderId: string;
   status: RideStatus;
   riderId: string;
   driverId: string | null;
@@ -40,6 +41,7 @@ type RideRow = typeof rides.$inferSelect;
 function toNotifiable(row: RideRow): NotifiableRide {
   return {
     id: row.id,
+    orderId: row.orderId,
     status: row.status,
     riderId: row.riderId,
     driverId: row.driverId,

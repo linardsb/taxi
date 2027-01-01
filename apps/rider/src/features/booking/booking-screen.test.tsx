@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react-native';
-import { formatMessage } from '@taxi/shared';
+import { formatMessage, MAX_ORDER_CARS } from '@taxi/shared';
 import * as Location from 'expo-location';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AccessibilityInfo, StyleSheet } from 'react-native';
@@ -98,9 +98,10 @@ describe('BookingScreen', () => {
 
   it('fills the pickup from GPS, quotes on the dropoff, and books (expected)', async () => {
     (router.useLocalSearchParams as jest.Mock).mockReturnValue(dropoffParams);
-    mockRequest
-      .mockResolvedValueOnce({ quote: QUOTE })
-      .mockResolvedValueOnce({ ride: { id: 'ride-1' }, split: {} });
+    mockRequest.mockResolvedValueOnce({ quote: QUOTE }).mockResolvedValueOnce({
+      ride: { id: 'ride-1', orderId: 'order-1' },
+      split: {},
+    });
 
     await renderScreen();
 
@@ -117,10 +118,82 @@ describe('BookingScreen', () => {
     await waitFor(() =>
       expect(replace).toHaveBeenCalledWith({
         pathname: '/book/status',
-        params: { rideId: 'ride-1' },
+        params: { rideId: 'ride-1', orderId: 'order-1' },
       }),
     );
     expect(announce).toHaveBeenCalledWith(t('rider.a11y.ride_requested'));
+    // The rider chose no number of cars, so the order is for one (#22).
+    expect(mockRequest).toHaveBeenLastCalledWith(
+      'POST',
+      '/rides',
+      expect.objectContaining({
+        body: expect.objectContaining({ vehicleCount: 1 }),
+      }),
+    );
+  });
+
+  it("books three cars, showing and speaking the whole order's price (expected — #22)", async () => {
+    (router.useLocalSearchParams as jest.Mock).mockReturnValue(dropoffParams);
+    let answer!: (booked: unknown) => void;
+    mockRequest
+      .mockResolvedValueOnce({ quote: QUOTE })
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    await renderScreen();
+    await screen.findByTestId('quote-card');
+
+    const cars = (count: number) =>
+      screen.getByRole('radio', {
+        name: t('rider.book.cars_option', { count }),
+      });
+    await userEvent.press(cars(3));
+
+    // «Auto: 3, katrs €8.40»: the headline is the order, the line under it one
+    // car, and the breakdown is that car's.
+    expect(screen.getByTestId('quote-card').props.accessibilityLabel).toBe(
+      `${t('rider.book.quote_total', { total: '€25.20' })}. ${t(
+        'rider.book.quote_cars',
+        { count: 3, price: '€8.40' },
+      )} ${t('rider.book.quote_breakdown', {
+        base: '€2.00',
+        distance: '€5.40',
+        time: '€1.00',
+      })}.`,
+    );
+    expect(announce).toHaveBeenLastCalledWith(
+      t('rider.a11y.quote_arrived', { total: '€25.20' }),
+    );
+
+    expect(screen.getAllByRole('radio')).toHaveLength(MAX_ORDER_CARS);
+    for (let count = 1; count <= MAX_ORDER_CARS; count += 1) {
+      const radio = cars(count);
+      expect(radio.props.accessibilityState.checked).toBe(count === 3);
+      expect(radio).toBeEnabled();
+      expect(
+        StyleSheet.flatten(radio.props.style).minHeight,
+      ).toBeGreaterThanOrEqual(44);
+    }
+
+    await userEvent.press(
+      screen.getByRole('button', { name: t('rider.book.confirm') }),
+    );
+
+    // Two calls in all: another number of cars does not ask for a new quote.
+    expect(mockRequest).toHaveBeenCalledTimes(2);
+    expect(mockRequest).toHaveBeenLastCalledWith(
+      'POST',
+      '/rides',
+      expect.objectContaining({
+        body: expect.objectContaining({ vehicleCount: 3 }),
+      }),
+    );
+    // A change now would mint a new key under a booking already sent.
+    for (let count = 1; count <= MAX_ORDER_CARS; count += 1) {
+      expect(cars(count)).toBeDisabled();
+    }
+
+    await act(async () =>
+      answer({ ride: { id: 'ride-1', orderId: 'order-1' }, split: {} }),
+    );
   });
 
   it('offers a labelled pickup-PIN switch that toggles and is remembered (expected — #258)', async () => {
@@ -163,9 +236,10 @@ describe('BookingScreen', () => {
 
   it('offers the arrival-announce switch as one stop, and books with it on (expected — #259)', async () => {
     (router.useLocalSearchParams as jest.Mock).mockReturnValue(dropoffParams);
-    mockRequest
-      .mockResolvedValueOnce({ quote: QUOTE })
-      .mockResolvedValueOnce({ ride: { id: 'ride-1' }, split: {} });
+    mockRequest.mockResolvedValueOnce({ quote: QUOTE }).mockResolvedValueOnce({
+      ride: { id: 'ride-1', orderId: 'order-1' },
+      split: {},
+    });
     await renderScreen();
 
     const toggle = await screen.findByRole('switch', {

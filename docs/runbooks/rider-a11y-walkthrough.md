@@ -82,9 +82,9 @@ Each step names the gesture, what should be spoken, and the pass condition.
 
 - **Gesture:** swipe right repeatedly from the top.
 - **Expect to hear, in order:** "Kurp dosimies?, virsraksts" → the pickup row →
-  the dropoff row → (saved places, if any) → the payment line →
-  the PIN switch → the arrival-announce switch → the name row →
-  "Braucienu vēsture" → "Pasūtīt".
+  the dropoff row → (saved places, if any) → "Auto skaits" → its five radio
+  buttons, "Auto skaits: 1" chosen → the payment line → the PIN switch → the
+  arrival-announce switch → the name row → "Braucienu vēsture" → "Pasūtīt".
 - **Pass:** the pickup row speaks a **street line**, not coordinates, and not
   "unlabelled". Nothing announces as a map, an image or a pin.
 
@@ -221,7 +221,7 @@ VERBOSE log, audio not heard):
   `Banner`'s live region never fires (`nodeLiveRegion=0` on every event). The fix
   (`announceForAccessibility` on Android too) is #259's T0.
 - Address search needs `GOOGLE_MAPS_API_KEY`; without it, book with
-  `POST /rides` and open `saktacabrider://book/status?rideId=<id>`.
+  `POST /rides` and open `saktacabrider://book/status?rideId=<id>&orderId=<order id>`.
 
 ### 14 — Arrival announce (#259)
 
@@ -302,4 +302,31 @@ no screen reader has heard it on the rider app.
   refocuses the field (`verify-screen.tsx`), and the field's hint is the error,
   so a second reading is possible (`derived`). Verbosity is a cost: record it as
   a finding, with what was heard each time.
+- **Record the answer here.**
+
+### 18 — Several cars in one order (#22)
+
+**Not yet run.** Proven only by RNTL (`booking-screen.test.tsx`,
+`status-screen.test.tsx`); no screen reader has heard the picker or the list of
+cars.
+
+- **Setup:** two drivers online, so that one car of three finds no driver.
+- **Gesture:** on `/book`, choose a destination, activate «Auto skaits: 3», then
+  book. On `/book/status`, swipe through the list of cars, activate the second
+  car's row, and go back to the first. Wait for the third car to end without a
+  driver, activate «Pasūtīt citu auto», then go back. Cancel the second car.
+- **Pass (TalkBack and VoiceOver):**
+  - each count is one stop, a radio button that says «Auto skaits: …» and
+    whether it is chosen; choosing 3 speaks the order's new price once;
+  - the price card is one stop: the total, then what one car costs;
+  - each car's row is one stop, «Auto 2: …», and the shown car's row says it is
+    selected; activating a row leaves the cursor on it and speaks that car's
+    status once;
+  - a change of a car that is not shown is spoken once, with its number;
+  - the car with no driver is spoken once as «Trūkst auto: 1…», and nothing
+    says that a driver is being looked for again;
+  - behind `/book` the status screen is silent; going back lands on «Jūsu
+    pasūtījums» and repeats nothing already spoken;
+  - the cancel sheet says «Tiks atcelts tikai auto 2.», and afterwards the rider
+    is still on the order.
 - **Record the answer here.**

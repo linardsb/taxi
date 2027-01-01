@@ -10,6 +10,8 @@ export interface BookingDraft {
   quote: FareQuote | null;
   quoteState: QuoteState;
   quoteErrorCode: string | null;
+  /** How many cars to order (#22), 1 to `MAX_ORDER_CARS`. */
+  vehicleCount: number;
   /**
    * The booking attempt's `Idempotency-Key`. One per ATTEMPT, reused across
    * every retry of that attempt — see `bookingDraftReducer` for the rule that
@@ -25,6 +27,7 @@ export type BookingAction =
   /** The device's fix — applied only while the rider has chosen nothing. */
   | { type: 'setPickupIfEmpty'; point: AddressPoint }
   | { type: 'setDropoff'; point: AddressPoint | null; placeId: string | null }
+  | { type: 'setVehicleCount'; count: number }
   | { type: 'quoteRequested' }
   | { type: 'quoteArrived'; quote: FareQuote; requestId: number }
   | { type: 'quoteFailed'; code: string; requestId: number }
@@ -38,6 +41,7 @@ export function initialDraft(idempotencyKey: string): BookingDraft {
     quote: null,
     quoteState: 'idle',
     quoteErrorCode: null,
+    vehicleCount: 1,
     idempotencyKey,
     quoteRequestId: 0,
   };
@@ -48,7 +52,7 @@ export function initialDraft(idempotencyKey: string): BookingDraft {
  * testable — the `presence-state.ts` split in the driver app, for the same
  * reason.
  *
- * TWO RULES CARRY THE WHOLE THING:
+ * THREE RULES CARRY THE WHOLE THING:
  *
  * 1. ANY change to `pickup` or `dropoff` DISCARDS the quote AND MINTS A FRESH
  *    `idempotencyKey`. `idempotency.ts` is explicit about why: "Reusing a key
@@ -62,6 +66,12 @@ export function initialDraft(idempotencyKey: string): BookingDraft {
  *    and only `quoteState` goes back to `idle` for `useQuote` to fire again.
  *    Routing a retry through `setPickup` would satisfy the letter of rule 1 and
  *    break its purpose — a new key for a body nobody edited.
+ *
+ * 3. Another number of cars (#22) MINTS A FRESH KEY AND KEEPS THE QUOTE. The
+ *    body changes, so rule 1's reason for a new key applies: the old key would
+ *    return the order booked with the old count. The quote prices one car and
+ *    does not change; `orderTotalCents` multiplies it. Choosing the count
+ *    already chosen changes nothing.
  */
 export function bookingDraftReducer(
   state: BookingDraft,
@@ -85,6 +95,14 @@ export function bookingDraftReducer(
         { ...state, dropoff: action.point, dropoffPlaceId: action.placeId },
         newKey,
       );
+    case 'setVehicleCount':
+      return action.count === state.vehicleCount
+        ? state
+        : {
+            ...state,
+            vehicleCount: action.count,
+            idempotencyKey: newKey(),
+          };
     case 'quoteRequested':
       return {
         ...state,
@@ -129,6 +147,16 @@ function withFreshAttempt(
     quoteErrorCode: null,
     idempotencyKey: newKey(),
   };
+}
+
+/**
+ * What the whole order costs, in cents, or null while there is no live quote.
+ * Each car is charged the quoted price (#22).
+ */
+export function orderTotalCents(draft: BookingDraft): number | null {
+  return draft.quote !== null && draft.quoteState === 'ready'
+    ? draft.quote.totalCents * draft.vehicleCount
+    : null;
 }
 
 /** Both ends present and a live quote — the only state `Book` may be enabled in. */

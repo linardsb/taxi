@@ -96,6 +96,7 @@ const ride = (status: string, driverId: string | null = null) => ({
   pickupPin: null,
   cancelReasonCode: null,
   request: { options: { announceArrival: false } },
+  legs: [],
 });
 
 const trackView: TrackingView = {

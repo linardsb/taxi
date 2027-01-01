@@ -23,7 +23,7 @@ import {
   useSavedPlaces,
 } from '@/features/places';
 import { NameRow } from '@/features/profile';
-import { isBookable } from './booking-draft';
+import { isBookable, orderTotalCents } from './booking-draft';
 import { PaymentLine } from './payment-line';
 import {
   useAnnounceArrivalPreference,
@@ -34,6 +34,7 @@ import { QuoteCard } from './quote-card';
 import { useBookingDraft } from './use-booking-draft';
 import { useBookRide } from './use-book-ride';
 import { useQuote } from './use-quote';
+import { VehicleCountPicker } from './vehicle-count-picker';
 
 /**
  * `/book` — the one booking screen, and it has NO MAP.
@@ -47,7 +48,8 @@ import { useQuote } from './use-quote';
  * Friction: a saved-address repeat ride is TWO taps from here — the saved row
  * fills the dropoff and fires the quote in one, then Book. A new destination is
  * three. The quote fires on selection rather than behind a "Get price" button,
- * which would be the fourth.
+ * which would be the fourth. Several cars (#22) cost one tap more; one car, the
+ * default, costs none.
  */
 export function BookingScreen() {
   const t = useT();
@@ -120,9 +122,12 @@ export function BookingScreen() {
     dispatch({ type: 'setDropoff', point, placeId: id });
 
   async function confirm() {
-    const rideId = await book();
-    if (rideId !== null) {
-      router.replace({ pathname: '/book/status', params: { rideId } });
+    const ride = await book();
+    if (ride !== null) {
+      router.replace({
+        pathname: '/book/status',
+        params: { rideId: ride.id, orderId: ride.orderId },
+      });
     }
   }
 
@@ -200,7 +205,17 @@ export function BookingScreen() {
           </View>
         ) : null}
 
-        <QuoteCard quote={draft.quote} state={draft.quoteState} />
+        <VehicleCountPicker
+          value={draft.vehicleCount}
+          enabled={!busy}
+          onChange={(count) => dispatch({ type: 'setVehicleCount', count })}
+        />
+        <QuoteCard
+          quote={draft.quote}
+          state={draft.quoteState}
+          vehicleCount={draft.vehicleCount}
+          totalCents={orderTotalCents(draft)}
+        />
         {draft.quoteState === 'failed' ? (
           // The api's OWN code, not the announce string: a 429, a maps outage
           // and an offline phone are three different things to a rider, and
