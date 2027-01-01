@@ -77,10 +77,15 @@ jest.mock('./use-live-tracking', () => ({ useLiveTracking: () => null }));
 const t = (key: Parameters<typeof formatMessage>[1]) =>
   formatMessage('lv', key);
 
-/** Two one-car orders, A booked before B. */
+/** Two orders, A booked before B. */
 const A = {
   rideId: '0a000000-0000-4000-8000-00000000000a',
   orderId: '0a000000-0000-4000-8000-0000000000aa',
+};
+/** A second car of A's order: `GET /rides` answers one row per car. */
+const A2 = {
+  rideId: '0a000000-0000-4000-8000-0000000000a2',
+  orderId: A.orderId,
 };
 const B = {
   rideId: '0b000000-0000-4000-8000-00000000000b',
@@ -149,14 +154,14 @@ describe('the switch between live orders on /book/status (#22)', () => {
   }
 
   it('reads the orders again on return, and switches each way on a fresh screen (expected — #22)', async () => {
-    live = [A];
+    live = [A, A2];
     const app = open(statusOf(A));
     await app;
     await waitFor(() => expect(listReads()).toBe(1));
     expect(switchButton()).toBeNull();
 
     // «Pasūtīt citu auto»: `/book` over A, and the booking replaces it with B.
-    live = [A, B];
+    live = [A, A2, B];
     await act(async () => router.push('/book'));
     await act(async () => router.replace(statusOf(B)));
     expect(
