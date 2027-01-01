@@ -185,9 +185,12 @@ function build(
   // The post-commit SMS hook — fire-and-forget in the service, so a marker in
   // `calls` is all the unit layer needs; the policy itself is specced in
   // features/notifications.
+  /** The ride each `onRideCreated` was called with. */
+  const notified: Ride[] = [];
   const notifications = {
-    onRideCreated: () => {
+    onRideCreated: (ride: Ride) => {
       calls.push('notifications.onRideCreated');
+      notified.push(ride);
       return Promise.resolve();
     },
   } as unknown as RideNotificationsService;
@@ -206,6 +209,7 @@ function build(
     countOf: (call: string) => calls.filter((c) => c === call).length,
     createCalls,
     madeRides,
+    notified,
   };
 }
 
@@ -276,8 +280,8 @@ describe('RidesService', () => {
       expect(new Set(inputs.map((i) => i.trackingToken)).size).toBe(3);
     });
 
-    it('returns every leg, the lowest id as ride, and notifies once per leg (expected)', async () => {
-      const { service, calls, emitted, madeRides, countOf } = build();
+    it('returns every leg, the lowest id as ride, emits once per leg and confirms once per order (expected)', async () => {
+      const { service, emitted, madeRides, countOf, notified } = build();
 
       const result = await req(service, three);
 
@@ -293,9 +297,8 @@ describe('RidesService', () => {
 
       expect(countOf('emitToRide')).toBe(3);
       expect(new Set(emitted.map((e) => e.payload.rideId)).size).toBe(3);
-      expect(
-        calls.filter((c) => c === 'notifications.onRideCreated'),
-      ).toHaveLength(3);
+      // One text per order (#22), sent with the ride the booking returns.
+      expect(notified.map((r) => r.id)).toEqual([result.ride.id]);
     });
 
     it('counts bookings, not cars, against the rider cap (failure)', async () => {
