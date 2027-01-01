@@ -15,6 +15,15 @@ import {
  */
 
 /**
+ * The two ways a car ends with no driver: the sweeper's deadline (#326) and
+ * Dina giving up on it from the board. Either is a missing car of an order (#22).
+ */
+export const NO_DRIVER_CODES: readonly CancelReasonCode[] = [
+  'system_no_driver_found',
+  'dispatcher_no_driver_available',
+];
+
+/**
  * How many cars of an order are missing while another of its cars has a
  * driver (#22, Linards's Q1), from the legs' statuses; `null` otherwise, so
  * the rider is never told that cars are coming when none are. `active` only,

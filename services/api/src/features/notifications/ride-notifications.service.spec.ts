@@ -723,7 +723,9 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
       const { service, pushed, calls } = build({
         language: 'lv',
         details: orderLeg,
-        legStatuses: ['cancelled_by_system', 'accepted', 'requested'],
+        // Unequal counts (2 missing, 1 driving, 0 waiting): only the missing
+        // count reads 2.
+        legStatuses: ['cancelled_by_system', 'cancelled_by_system', 'accepted'],
       });
       const cancelledLeg = transitioned('cancelled_by_system');
 
@@ -734,6 +736,31 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
       );
 
       expect(calls).toContain(`repo.orderLegStatuses(${cancelledLeg.orderId})`);
+      expect(pushed.map((p) => p.message)).toEqual([
+        {
+          title: formatMessage('lv', 'push.rider_order_cars_missing_title'),
+          body: formatMessage('lv', 'push.rider_order_cars_missing_body', {
+            count: 2,
+          }),
+          data: { kind: 'ride_cancelled', rideId: RIDE_ID },
+        },
+      ]);
+    });
+
+    it("counts Dina's no-driver cancel as a missing car too (edge)", async () => {
+      const { service, pushed } = build({
+        language: 'lv',
+        details: { ...orderLeg, status: 'cancelled_by_dispatcher' },
+        // 1 missing, 2 driving, 0 waiting.
+        legStatuses: ['cancelled_by_dispatcher', 'accepted', 'arriving'],
+      });
+
+      await service.onStatus(
+        transitioned('cancelled_by_dispatcher'),
+        'requested',
+        'dispatcher_no_driver_available',
+      );
+
       expect(pushed.map((p) => p.message)).toEqual([
         {
           title: formatMessage('lv', 'push.rider_order_cars_missing_title'),

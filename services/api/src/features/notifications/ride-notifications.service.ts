@@ -28,6 +28,7 @@ import {
 } from './notifications.repository';
 import {
   carsMissingWhileOthersCome,
+  NO_DRIVER_CODES,
   riderCancelPush,
 } from './rider-cancel-push';
 import { smsDriverName } from './sms-templates';
@@ -251,7 +252,7 @@ export class RideNotificationsService {
       // Linards's Q1 (#22) is about a car no driver was found for; a driver's
       // cancel keeps the single-ride push, as Q2 says.
       const missing =
-        code === 'system_no_driver_found' && details.request.vehicleCount > 1
+        NO_DRIVER_CODES.includes(code) && details.request.vehicleCount > 1
           ? carsMissingWhileOthersCome(
               await this.repository.orderLegStatuses(ride.orderId),
             )
