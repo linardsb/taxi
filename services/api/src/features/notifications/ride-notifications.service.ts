@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   formatMessage,
-  REASON_LABEL_KEYS,
   RT,
   type CancelReasonCode,
   type Language,
@@ -27,6 +26,10 @@ import {
   NotificationsRepository,
   type NotifiableRide,
 } from './notifications.repository';
+import {
+  carsMissingWhileOthersCome,
+  riderCancelPush,
+} from './rider-cancel-push';
 import { smsDriverName } from './sms-templates';
 
 /** The `kind` a rider push is logged under; `RiderPushData.kind` is the wire's. */
@@ -43,7 +46,10 @@ type RiderPushKind = 'driver_arrived' | 'ride_cancelled';
  * moments on the ride-status screen WHILE IT IS IN FRONT. A push tells them the
  * car arrived (#17), or that the ride was cancelled and why, when the rider may
  * read the reason (#326); the app hides it only on that ride's own status
- * screen. A phone booking gets no message for a cancel. Budget: 1 SMS/ride app channel, 3 phone channel. A phone
+ * screen. A phone booking gets no message for a cancel. Budget: 1 SMS/ride app channel, 3 phone channel.
+ * A multi-car order (#22) has one confirmation for all its cars, so N cars cost
+ * 1 SMS app channel and 1 + 2N phone channel (`derived`: the confirmation, plus
+ * each car's assigned and arrival texts). A phone
  * ride booked with a pickup PIN (#258) gets `sms.driver_arrived_pin` in place of
  * the plain arrival text — same moment, same budget line, and still one segment
  * (`sms-budget.test.ts`).
@@ -72,7 +78,13 @@ export class RideNotificationsService {
     @Inject(APP_ENV) private readonly env: Env,
   ) {}
 
-  /** Post-commit hook #1: the ride row is committed, `trackingToken` is set. */
+  /**
+   * Post-commit hook #1: the ride row is committed, `trackingToken` is set.
+   * Called once per booking: for a multi-car order (#22) with one of its legs,
+   * and the text names the number of cars. That text carries no link, because
+   * one link cannot track N cars; a phone rider gets each car's link in its
+   * `driver_assigned` text.
+   */
   async onRideCreated(ride: Ride): Promise<void> {
     try {
       const rider = await this.repository.riderContact(ride.riderId);
@@ -85,12 +97,17 @@ export class RideNotificationsService {
             rider.language,
           )
         : null;
+      const cars = ride.request.vehicleCount;
       const body =
-        ride.bookingChannel === 'phone' && link !== null
-          ? formatMessage(rider.language, 'sms.booking_confirmed_phone', {
-              link,
+        cars > 1
+          ? formatMessage(rider.language, 'sms.booking_confirmed_order', {
+              count: cars,
             })
-          : formatMessage(rider.language, 'sms.booking_confirmed');
+          : ride.bookingChannel === 'phone' && link !== null
+            ? formatMessage(rider.language, 'sms.booking_confirmed_phone', {
+                link,
+              })
+            : formatMessage(rider.language, 'sms.booking_confirmed');
 
       await this.sendSms(
         ride.id,
@@ -219,6 +236,8 @@ export class RideNotificationsService {
   /**
    * A cancel whose reason the rider may read (#326): the driver's, or no
    * driver found. The app rider is told, with the reason in their language.
+   * No driver for a car of a multi-car order whose other cars still come
+   * (#22, Linards's Q1) tells them how many cars are missing instead.
    * Its own `try`, because a failure here is a lost push: in `onStatus`'s it
    * would raise the dispatcher's SMS alarm.
    */
@@ -229,21 +248,17 @@ export class RideNotificationsService {
     try {
       const details = await this.repository.rideById(ride.id);
       if (details?.bookingChannel !== 'app') return;
-      await this.pushToRider(details, 'ride_cancelled', (language) => ({
-        title: formatMessage(
-          language,
-          ride.status === 'cancelled_by_driver'
-            ? 'push.rider_cancelled_by_driver_title'
-            : 'push.rider_cancelled_title',
-        ),
-        body: formatMessage(language, 'push.rider_cancelled_body', {
-          reason: formatMessage(language, REASON_LABEL_KEYS[code]),
-        }),
-        data: {
-          kind: 'ride_cancelled',
-          rideId: ride.id,
-        } satisfies RiderPushData,
-      }));
+      // Linards's Q1 (#22) is about a car no driver was found for; a driver's
+      // cancel keeps the single-ride push, as Q2 says.
+      const missing =
+        code === 'system_no_driver_found' && details.request.vehicleCount > 1
+          ? carsMissingWhileOthersCome(
+              await this.repository.orderLegStatuses(ride.orderId),
+            )
+          : null;
+      await this.pushToRider(details, 'ride_cancelled', (language) =>
+        riderCancelPush(language, ride, code, missing),
+      );
     } catch (error) {
       this.logPushFailed(
         ride.id,

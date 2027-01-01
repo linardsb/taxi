@@ -365,11 +365,12 @@ export class RidesService {
       // One key per booking, holding the first leg's id; `replay` finds the
       // others by `orderId`.
       await recordIdempotency(this.kv, this.logger, key, created.ride.id);
+      // Fire-and-forget: onRideCreated catches everything itself — an SMS
+      // failure never fails a booking. Once per booking: an order's one text
+      // names its number of cars (#22).
+      void this.notifications.onRideCreated(created.ride);
       for (const ride of created.order?.legs ?? [created.ride]) {
         notifyRider(this.realtime, this.logger, resolved, ride);
-        // Fire-and-forget: onRideCreated catches everything itself — an SMS
-        // failure never fails a booking.
-        void this.notifications.onRideCreated(ride);
 
         this.logger.log({
           event: 'ride.request.created',

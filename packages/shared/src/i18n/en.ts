@@ -12,6 +12,8 @@ import { enTrips } from './en-trips';
 export const en = {
   'sms.booking_confirmed': 'Your taxi is booked.',
   'sms.booking_confirmed_phone': 'Your taxi is booked. {link}',
+  // A multi-car order (#22): one text for the order, not one per car.
+  'sms.booking_confirmed_order': 'Your order is booked. Taxis: {count}.',
   'sms.driver_assigned': 'Driver {driver}, {plate}, ~{eta} min {link}',
   'sms.driver_arrived': 'Your taxi ({plate}) has arrived.',
   'sms.driver_arrived_pin': 'Your taxi ({plate}) has arrived. PIN: {pin}',
@@ -282,6 +284,10 @@ export const en = {
   'push.rider_cancelled_by_driver_title': 'The driver cancelled your ride',
   'push.rider_cancelled_title': 'Your ride was cancelled',
   'push.rider_cancelled_body': 'Reason: {reason}',
+  // No driver for one or more cars of an order, while the rest still come (#22).
+  'push.rider_order_cars_missing_title': 'Not every car was found',
+  'push.rider_order_cars_missing_body':
+    'Cars missing: {count}. The other cars are still coming.',
   'push.announce_requested_title': 'The rider is looking for you',
   'push.announce_requested_body': 'Get out and call "Sakta" aloud.',
   'driver.offer.title': 'New ride',
