@@ -291,8 +291,10 @@ export const ru = {
   'push.rider_cancelled_title': 'Поездка отменена',
   'push.rider_cancelled_body': 'Причина: {reason}',
   // No driver for one or more cars of an order (#22): the first body while
-  // another car has a driver, the second when none does.
+  // another car has a driver, the second when none does. The second title when
+  // every car of the order is cancelled and none was carried.
   'push.rider_order_cars_missing_title': 'Найдены не все машины',
+  'push.rider_order_no_car_title': 'Машины не найдены',
   'push.rider_order_cars_missing_body':
     'Не хватает машин: {count}. Остальные машины по-прежнему в пути.',
   'push.rider_order_cars_missing_rebook_body':
@@ -453,6 +455,7 @@ export const ru = {
   'rider.order.missing':
     'Не хватает машин: {count}. Автоматически искать новую машину не будем; вы можете заказать её отдельно.',
   'rider.order.book_another': 'Заказать другую машину',
+  'rider.order.switch': 'Показать другой заказ',
   'rider.order.cancel_car': 'Отменить машину {number}',
   'rider.order.cancel_consequence': 'Будет отменена только машина {number}.',
   'rider.a11y.quote_arrived': 'Цена {total}',

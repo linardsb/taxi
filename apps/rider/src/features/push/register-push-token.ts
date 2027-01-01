@@ -87,12 +87,11 @@ const routedColdStartTaps = new Set<string>();
  * rider's only signal, so it shows (#326): a relaunched app opens on `/book`,
  * which says nothing about a ride under way.
  *
- * `orderOnScreen` answers which order's status screen is in front, or null. A
- * single ride is an order of one.
+ * `onScreen` answers which status screen is in front, or null.
  */
 export function installNotificationHandling(
   onTap: (push: RiderPushData) => void,
-  orderOnScreen: () => string | null,
+  onScreen: () => StatusOnScreen | null,
 ): () => void {
   Notifications.setNotificationHandler({
     handleNotification: (notification) => {
@@ -101,7 +100,7 @@ export function installNotificationHandling(
       const push = riderPushOf(notification.request.content.data);
       const quiet =
         push !== null &&
-        push.orderId === orderOnScreen() &&
+        isAbout(push, onScreen()) &&
         AppState.currentState === 'active';
       return Promise.resolve({
         shouldShowBanner: !quiet,
@@ -139,6 +138,26 @@ export function installNotificationHandling(
     })
     .catch(() => undefined);
   return () => tapped.remove();
+}
+
+/** The ride and order of the `/book/status` in front. */
+export interface StatusOnScreen {
+  rideId: string | undefined;
+  orderId: string | undefined;
+}
+
+/**
+ * Whether a push is about the status screen in front: its order (#22), which
+ * shows every car; a push without an order id, by its ride, as before #22.
+ */
+export function isAbout(
+  push: RiderPushData,
+  screen: StatusOnScreen | null,
+): boolean {
+  if (screen === null) return false;
+  return push.orderId === undefined
+    ? push.rideId === screen.rideId
+    : push.orderId === screen.orderId;
 }
 
 /**

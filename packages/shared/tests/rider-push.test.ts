@@ -38,10 +38,9 @@ describe('riderPushDataSchema (#326)', () => {
     ).toBe(false);
   });
 
-  it('refuses a push without the order id the app hides it by (failure — #22)', () => {
+  it('parses a push without the order id, which still opens its ride (edge — #22)', () => {
     expect(
-      riderPushDataSchema.safeParse({ kind: 'ride_arrived', rideId: RIDE_ID })
-        .success,
-    ).toBe(false);
+      riderPushDataSchema.parse({ kind: 'ride_arrived', rideId: RIDE_ID }),
+    ).toEqual({ kind: 'ride_arrived', rideId: RIDE_ID });
   });
 });

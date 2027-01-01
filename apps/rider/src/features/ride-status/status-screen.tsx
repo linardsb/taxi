@@ -19,17 +19,19 @@ import { isOver, statusText } from './status-copy';
 import { TripCardView } from './trip-card';
 import { useAnnounceRequest } from './use-announce-request';
 import { useLiveTracking } from './use-live-tracking';
+import { useOtherOrder } from './use-other-order';
 import { useRideStatus } from './use-ride-status';
 import { useTripCard } from './use-trip-card';
 
 /**
  * The screen's header, in its own component so that focus returns to it when
  * the cancel or the rules sheet closes: closing one remounts this, and
- * `useScreenFocus` runs on mount (#326).
+ * `useScreenFocus` runs on mount (#326). It also returns when the rider comes
+ * back from a screen opened over this one (#22).
  */
 function StatusTitle({ text }: { text: string }) {
   const heading = useRef<Text>(null);
-  useScreenFocus(heading);
+  useScreenFocus(heading, { onReturn: true });
   return (
     <Text ref={heading} style={styles.title} accessibilityRole="header">
       {text}
@@ -70,6 +72,12 @@ function StatusTitle({ text }: { text: string }) {
  *
  * SILENT WHILE ANOTHER SCREEN IS IN FRONT: «Pasūtīt citu auto» opens `/book`
  * over this one, and the pushes speak for it there.
+ *
+ * ANOTHER ORDER IS ONE TAP AWAY (#22): «Rādīt citu pasūtījumu» replaces this
+ * screen with the rider's next order that has a car still coming, so a car
+ * booked separately keeps its PIN and cancel reachable. A fresh screen, not new
+ * params: its title takes focus and its status is spoken even when both orders
+ * read the same.
  */
 export function StatusScreen() {
   const t = useT();
@@ -109,6 +117,7 @@ export function StatusScreen() {
     card?.assigned?.plate ?? null,
   );
   const announce = useAnnounceRequest(rideId);
+  const otherOrder = useOtherOrder(rideId, params.orderId ?? null, focused);
   const [busy, setBusy] = useState(false);
   // [Cancel ride] opens the reason sheet; only its [Confirm] sends (#326).
   // [Rules and complaints] opens the texts. Both belong to the car they were
@@ -207,9 +216,11 @@ export function StatusScreen() {
       // The body carries only the reason; the ACTOR comes from the JWT role.
       await api.request('POST', `/rides/${rideId}/cancel`, { body: reason });
       // One car of several (#22): the rider stays with the others. Before the
-      // order is read there may be others, so the rider stays then too.
-      if (orderRead && legs.length === 0) router.replace('/book');
-      else settle(null);
+      // order is read there may be others, so the rider stays then too. So
+      // does a rider with another order under way, or the switch to it is lost.
+      if (orderRead && legs.length === 0 && otherOrder === null) {
+        router.replace('/book');
+      } else settle(null);
     } catch (e) {
       const err = e instanceof ApiError ? e : null;
       settle(errorMessageKey(err?.code ?? 'generic'));
@@ -330,6 +341,18 @@ export function StatusScreen() {
               its card, and the rules stay reachable after both. */}
           {status?.startsWith('cancelled') ? null : (
             <TripCardView card={card} failed={failed} />
+          )}
+          {otherOrder === null ? null : (
+            <Button
+              label={t('rider.order.switch')}
+              onPress={() =>
+                router.replace({
+                  pathname: '/book/status',
+                  params: otherOrder,
+                })
+              }
+              variant="secondary"
+            />
           )}
           <Button
             label={t('rider.rules.title')}

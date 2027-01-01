@@ -33,3 +33,15 @@ export const riderRideSchema = riderLegSchema.extend({
   legs: z.array(riderLegSchema).default([]),
 });
 export type RiderRide = z.infer<typeof riderRideSchema>;
+
+/**
+ * The rider's `GET /rides` (#22): each of their cars still waiting for or with
+ * a driver, oldest first, so the app can switch between orders. Ids only: the
+ * ride read above is what returns a car, and joins its room.
+ */
+export const riderLiveRidesSchema = z.object({
+  rides: z.array(
+    z.object({ rideId: z.string().uuid(), orderId: z.string().uuid() }),
+  ),
+});
+export type RiderLiveRides = z.infer<typeof riderLiveRidesSchema>;

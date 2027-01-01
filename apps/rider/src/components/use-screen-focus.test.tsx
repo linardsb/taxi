@@ -3,9 +3,17 @@ import { useRef } from 'react';
 import { AccessibilityInfo, Text, View } from 'react-native';
 import { useScreenFocus } from './use-screen-focus';
 
-function Header({ mounted = true }: { mounted?: boolean }) {
+const router = jest.requireMock<typeof import('expo-router')>('expo-router');
+
+function Header({
+  mounted = true,
+  onReturn,
+}: {
+  mounted?: boolean;
+  onReturn?: boolean;
+}) {
   const ref = useRef<Text>(null);
-  useScreenFocus(ref);
+  useScreenFocus(ref, { onReturn });
   return (
     <View>
       {mounted ? (
@@ -48,4 +56,30 @@ describe('useScreenFocus', () => {
       focus.mockRestore();
     }
   });
+
+  it.each([
+    ['moves it once, on mount, without the flag (expected — #22)', {}, 1],
+    ['moves it again with onReturn (edge — #22)', { onReturn: true }, 2],
+  ] as const)(
+    'when the screen comes back into focus, %s',
+    async (_name, props, calls) => {
+      const focus = jest
+        .spyOn(AccessibilityInfo, 'setAccessibilityFocus')
+        .mockImplementation();
+      const isFocused = router.useIsFocused as jest.Mock;
+      try {
+        const { rerender } = await render(<Header {...props} />);
+        // Another screen opens over this one, then closes.
+        isFocused.mockReturnValue(false);
+        await rerender(<Header {...props} />);
+        isFocused.mockReturnValue(true);
+        await rerender(<Header {...props} />);
+
+        expect(focus).toHaveBeenCalledTimes(calls);
+      } finally {
+        isFocused.mockReturnValue(true);
+        focus.mockRestore();
+      }
+    },
+  );
 });

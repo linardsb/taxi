@@ -1,7 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
   formatMessage,
-  orderProgressFor,
   RT,
   type CancelReasonCode,
   type Language,
@@ -248,14 +247,12 @@ export class RideNotificationsService {
       if (details?.bookingChannel !== 'app') return;
       // Linards's Q1 (#22) is about a car no driver was found for; a driver's
       // cancel keeps the single-ride push, as Q2 says.
-      const order =
+      const legStatuses =
         NO_DRIVER_CODES.includes(code) && details.request.vehicleCount > 1
-          ? orderProgressFor(
-              await this.repository.orderLegStatuses(ride.orderId),
-            )
+          ? await this.repository.orderLegStatuses(ride.orderId)
           : null;
       await this.pushToRider(details, 'ride_cancelled', (language) =>
-        riderCancelPush(language, ride, code, order),
+        riderCancelPush(language, ride, code, legStatuses),
       );
     } catch (error) {
       this.logPushFailed(

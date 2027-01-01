@@ -780,16 +780,27 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
     });
 
     // No driver at all: the cars time out in one sweeper pass, so the first
-    // cancel sees its siblings waiting and the last sees them all cancelled.
+    // cancel sees its siblings waiting and the last sees them all cancelled,
+    // which has its own title. A completed car is not on its way either.
     it.each([
-      [1, ['cancelled_by_system', 'requested', 'requested']],
+      [
+        1,
+        ['cancelled_by_system', 'requested', 'requested'],
+        'Ne visi auto ir atrasti',
+      ],
       [
         3,
         ['cancelled_by_system', 'cancelled_by_system', 'cancelled_by_system'],
+        'Neviens auto nav atrasts',
       ],
-    ] satisfies [number, RideStatus[]][])(
-      'says %i missing and to book separately when no car has a driver (edge)',
-      async (count, legStatuses) => {
+      [
+        1,
+        ['completed', 'requested', 'cancelled_by_system'],
+        'Ne visi auto ir atrasti',
+      ],
+    ] satisfies [number, RideStatus[], string][])(
+      'says %i missing and to book separately when no car is still coming — %j (edge — #22)',
+      async (count, legStatuses, title) => {
         const { service, pushed } = build({
           language: 'lv',
           details: orderLeg,
@@ -804,7 +815,7 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
 
         expect(pushed.map((p) => p.message)).toEqual([
           {
-            title: 'Ne visi auto ir atrasti',
+            title,
             body: `Trūkst auto: ${count}. Varat pasūtīt atsevišķi.`,
             data: {
               kind: 'ride_cancelled',

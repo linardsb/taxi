@@ -50,6 +50,9 @@ jest.mock('./use-live-tracking', () => ({
   useLiveTracking: () => mockLive.value,
 }));
 
+// The switch's `GET /rides` would take the answers queued for the cancel.
+jest.mock('./use-other-order', () => ({ useOtherOrder: () => null }));
+
 const CARD: TripCard = {
   pickup: 'Hanzas iela, Rīga',
   destination: 'Teika, Rīga',

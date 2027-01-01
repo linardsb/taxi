@@ -356,8 +356,10 @@ export const lv = {
   'push.rider_cancelled_title': 'Brauciens ir atcelts',
   'push.rider_cancelled_body': 'Iemesls: {reason}',
   // No driver for one or more cars of an order (#22): the first body while
-  // another car has a driver, the second when none does.
+  // another car has a driver, the second when none does. The second title when
+  // every car of the order is cancelled and none was carried.
   'push.rider_order_cars_missing_title': 'Ne visi auto ir atrasti',
+  'push.rider_order_no_car_title': 'Neviens auto nav atrasts',
   'push.rider_order_cars_missing_body':
     'Trūkst auto: {count}. Pārējie auto joprojām ir ceļā.',
   'push.rider_order_cars_missing_rebook_body':

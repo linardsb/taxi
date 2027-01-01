@@ -131,6 +131,8 @@ export const lvRider = {
   'rider.order.missing':
     'Trūkst auto: {count}. Jaunu auto automātiski nemeklēsim; varat to pasūtīt atsevišķi.',
   'rider.order.book_another': 'Pasūtīt citu auto',
+  // Another of the rider's orders with a car still coming (#22).
+  'rider.order.switch': 'Rādīt citu pasūtījumu',
   'rider.order.cancel_car': 'Atcelt auto {number}',
   'rider.order.cancel_consequence': 'Tiks atcelts tikai auto {number}.',
   'rider.a11y.quote_arrived': 'Cena {total}',

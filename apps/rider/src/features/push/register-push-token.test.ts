@@ -137,7 +137,10 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
     // has already announced it. A banner on top is the double-announcement
     // the status screen was explicitly fixed to avoid.
     AppState.currentState = 'active';
-    installNotificationHandling(jest.fn(), () => 'o-7');
+    installNotificationHandling(jest.fn(), () => ({
+      rideId: 'r-1',
+      orderId: 'o-7',
+    }));
 
     const shown = await handler()(
       notification({ kind: 'ride_arrived', rideId: 'r-1', orderId: 'o-7' }),
@@ -149,7 +152,10 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
 
   it("suppresses the driver's cancel push too, which the status screen already says (expected — #326)", async () => {
     AppState.currentState = 'active';
-    installNotificationHandling(jest.fn(), () => 'o-7');
+    installNotificationHandling(jest.fn(), () => ({
+      rideId: 'r-1',
+      orderId: 'o-7',
+    }));
 
     const shown = await handler()(
       notification({ kind: 'ride_cancelled', rideId: 'r-1', orderId: 'o-7' }),
@@ -162,7 +168,10 @@ describe('installNotificationHandling — foreground presentation (#17)', () => 
     // The whole point of #17: this is the ONLY arrival signal a backgrounded
     // rider gets, since #135 stopped their SMS.
     AppState.currentState = 'background';
-    installNotificationHandling(jest.fn(), () => 'o-7');
+    installNotificationHandling(jest.fn(), () => ({
+      rideId: 'r-1',
+      orderId: 'o-7',
+    }));
 
     const shown = await handler()(
       notification({ kind: 'ride_arrived', rideId: 'r-1', orderId: 'o-7' }),

@@ -18,6 +18,7 @@ import {
   type RideQuoteBody,
   type RideQuotePreview,
   type RideRequestBody,
+  type RiderLiveRides,
 } from '@taxi/shared';
 import { ZodValidationPipe } from '../../common/zod-validation.pipe';
 import { CurrentUser, Roles } from '../auth';
@@ -25,6 +26,7 @@ import { IdempotencyKeyHeader } from './idempotency-key.decorator';
 import { RideLifecycleService } from './lifecycle/ride-lifecycle.service';
 import { RideQuoteService } from './ride-quote.service';
 import type { RiderVisibleRide } from './rider-visible-ride';
+import { RidesRepository } from './rides.repository';
 import { RidesService } from './rides.service';
 
 /**
@@ -51,6 +53,7 @@ export class RidesController {
     private readonly rides: RidesService,
     private readonly quotes: RideQuoteService,
     private readonly lifecycle: RideLifecycleService,
+    private readonly repository: RidesRepository,
   ) {}
 
   /**
@@ -89,6 +92,16 @@ export class RidesController {
   }
 
   /**
+   * The caller's cars still waiting for or with a driver (#22), ids only, for
+   * the app's switch between a rider's orders. The repository directly, as
+   * `RiderTripsController` does: `rides.service.ts` sits at the line cap.
+   */
+  @Get()
+  async live(@CurrentUser() user: JwtClaims): Promise<RiderLiveRides> {
+    return { rides: await this.repository.findLiveForRider(user.sub) };
+  }
+
+  /**
    * The caller's own ride, and the call that puts their sockets in its ride
    * room; for a rider, in the room of every car of its order too, each of
    * which comes back in `legs` (#22) — see `RidesService.findForRider` for why
@@ -100,9 +113,8 @@ export class RidesController {
    * (`split` once settled). A dispatcher or admin is refused by `@Roles`
    * before this body runs.
    *
-   * DECLARED LAST among the `@Get`s, and it must stay that way: there is no
-   * other `@Get` on a literal path in this controller today, and adding one
-   * BELOW this would have Nest match the literal as a uuid param.
+   * DECLARED LAST among the `@Get`s, and it must stay that way: a `@Get` on a
+   * literal path BELOW this would have Nest match the literal as a uuid param.
    */
   @Get(':rideId')
   @Roles('rider', 'driver')

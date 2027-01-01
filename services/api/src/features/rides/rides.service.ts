@@ -307,7 +307,7 @@ export class RidesService {
 
     const legIds =
       found.ride.request.vehicleCount > 1
-        ? await this.rides.findOrderLegIds(found.ride.orderId)
+        ? await this.rides.findOrderLegIds(found.ride.orderId, riderId)
         : [rideId];
     joinRideRooms(
       this.realtime,
@@ -318,8 +318,8 @@ export class RidesService {
     );
 
     // The snapshots the caller gets, taken after the joins — see the docblock.
-    // `riderId` cannot change and every car of an order has the same one, so
-    // no second ownership check is owed.
+    // `findOrderLegIds` returned only the caller's cars, and `riderId` cannot
+    // change, so no second ownership check is owed.
     const snaps = await Promise.all(
       legIds.map((id) => this.rides.findWithQuote(id)),
     );
@@ -464,7 +464,7 @@ export class RidesService {
     // `orderId`.
     const legs =
       found.ride.request.vehicleCount > 1
-        ? await this.rides.findOrderLegs(found.ride.orderId)
+        ? await this.rides.findOrderLegs(found.ride.orderId, found.ride.riderId)
         : [found.ride];
 
     // Join, but do NOT re-emit. The case that produces a retry is a network

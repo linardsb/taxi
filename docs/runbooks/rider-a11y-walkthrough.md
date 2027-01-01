@@ -307,8 +307,9 @@ no screen reader has heard it on the rider app.
 ### 18 — Several cars in one order (#22)
 
 **Not yet run.** Proven only by RNTL (`booking-screen.test.tsx`,
-`booking-return.test.tsx`, `status-screen.test.tsx`, `push-registrar.test.tsx`);
-no screen reader has heard the picker or the list of cars.
+`booking-return.test.tsx`, `status-screen.test.tsx`, `push-registrar.test.tsx`,
+`order-switch.test.tsx`); no screen reader has heard the picker or the list of
+cars.
 
 - **Setup:** two drivers online, so that one car of three finds no driver; a
   third driver ready to go online later.
@@ -317,15 +318,16 @@ no screen reader has heard the picker or the list of cars.
   3» again, and book. On `/book/status`, swipe through the list of cars, activate
   the second car's row, and go back to the first. Wait for the third car to end
   without a driver, activate «Pasūtīt citu auto», then go back. Put the third
-  driver online, activate «Pasūtīt citu auto» again and book one car. With that
-  order in front, let the first order's first driver mark the arrival, tap the
-  push it brings, then go back twice. Cancel the second car.
+  driver online, activate «Pasūtīt citu auto» again and book one car. Go back to
+  the first order, activate «Rādīt citu pasūtījumu», then activate it again. With
+  the new order in front, let the first order's first driver mark the arrival,
+  tap the push it brings, then go back twice. Cancel the second car.
 - **Pass (TalkBack and VoiceOver):**
   - each count is one stop, a radio button that says «Auto skaits: …» and
     whether it is chosen; with a price on screen, each new count speaks the
     order's new price once;
-  - after each search the cursor lands on the title of `/book`, «Auto skaits: 3»
-    is still chosen, and the price spoken is for three cars;
+  - after each search «Auto skaits: 3» is still chosen and the price spoken is
+    for three cars;
   - the price card is one stop: the total, then what one car costs;
   - each car's row is one stop, «Auto 2: …», and the shown car's row says it is
     selected; activating a row leaves the cursor on it and speaks that car's
@@ -335,6 +337,8 @@ no screen reader has heard the picker or the list of cars.
     says that a driver is being looked for again;
   - behind `/book` the status screen is silent; going back lands on «Jūsu
     pasūtījums» and repeats nothing already spoken;
+  - «Rādīt citu pasūtījumu» opens the other order with its own status, PIN line
+    and cancel; the cursor lands on its title and its status is spoken once;
   - the push opens the first order; the first "back" returns to the new order,
     with its own status and cancel, and the second to the first order;
   - the cancel sheet says «Tiks atcelts tikai auto 2.», and afterwards the rider

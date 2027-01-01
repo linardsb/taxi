@@ -285,8 +285,10 @@ export const en = {
   'push.rider_cancelled_title': 'Your ride was cancelled',
   'push.rider_cancelled_body': 'Reason: {reason}',
   // No driver for one or more cars of an order (#22): the first body while
-  // another car has a driver, the second when none does.
+  // another car has a driver, the second when none does. The second title when
+  // every car of the order is cancelled and none was carried.
   'push.rider_order_cars_missing_title': 'Not every car was found',
+  'push.rider_order_no_car_title': 'No car was found',
   'push.rider_order_cars_missing_body':
     'Cars missing: {count}. The other cars are still coming.',
   'push.rider_order_cars_missing_rebook_body':
@@ -444,6 +446,7 @@ export const en = {
   'rider.order.missing':
     'Cars missing: {count}. We will not look for another car automatically; you can book one separately.',
   'rider.order.book_another': 'Book another car',
+  'rider.order.switch': 'Show another order',
   'rider.order.cancel_car': 'Cancel car {number}',
   'rider.order.cancel_consequence': 'Only car {number} will be cancelled.',
   'rider.a11y.quote_arrived': 'Price {total}',

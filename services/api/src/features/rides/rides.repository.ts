@@ -65,19 +65,43 @@ export class RidesRepository {
    * stores one leg's id, and the others share its `orderId` (`rides_order_idx`).
    * Each is read through `findWithQuote`, the one reader of a ride with its quote.
    */
-  async findOrderLegs(orderId: string): Promise<Ride[]> {
-    const ids = await this.findOrderLegIds(orderId);
+  async findOrderLegs(orderId: string, riderId: string): Promise<Ride[]> {
+    const ids = await this.findOrderLegIds(orderId, riderId);
     const legs = await Promise.all(ids.map((id) => this.findWithQuote(id)));
     return legs.flatMap((leg) => (leg ? [leg.ride] : []));
   }
 
-  /** The ride ids of an order's cars (#22), in no particular order. */
-  async findOrderLegIds(orderId: string): Promise<string[]> {
+  /**
+   * The ride ids of an order's cars (#22) that belong to `riderId`, in no
+   * particular order. Every car of an order is booked for one rider; the filter
+   * is what keeps a car that is not theirs out of their read and its room.
+   */
+  async findOrderLegIds(orderId: string, riderId: string): Promise<string[]> {
     const rows = await this.db
       .select({ id: rides.id })
       .from(rides)
-      .where(eq(rides.orderId, orderId));
+      .where(and(eq(rides.orderId, orderId), eq(rides.riderId, riderId)));
     return rows.map((r) => r.id);
+  }
+
+  /**
+   * The rider's cars still waiting for or with a driver (#22), oldest first:
+   * the board's live set, which leaves out `completed` (it still moves to
+   * `settled`). `rides_rider_idx` covers the rider.
+   */
+  findLiveForRider(
+    riderId: string,
+  ): Promise<Array<{ rideId: string; orderId: string }>> {
+    return this.db
+      .select({ rideId: rides.id, orderId: rides.orderId })
+      .from(rides)
+      .where(
+        and(
+          eq(rides.riderId, riderId),
+          inArray(rides.status, [...BOARD_LIVE_RIDE_STATUSES]),
+        ),
+      )
+      .orderBy(asc(rides.createdAt), asc(rides.id));
   }
 
   /**

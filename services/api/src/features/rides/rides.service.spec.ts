@@ -146,10 +146,12 @@ function build(
       calls.push('rides.findWithQuote');
       return Promise.resolve(committed.get(rideId));
     },
-    findOrderLegIds: (orderId: string) => {
+    findOrderLegIds: (orderId: string, riderId: string) => {
       calls.push('rides.findOrderLegIds');
       const ids = [...committed.values()]
-        .filter(({ ride }) => ride.orderId === orderId)
+        .filter(
+          ({ ride }) => ride.orderId === orderId && ride.riderId === riderId,
+        )
         .map(({ ride }) => ride.id);
       // Descending, never the answer's order: the query has no ORDER BY.
       return Promise.resolve(ids.sort().reverse());

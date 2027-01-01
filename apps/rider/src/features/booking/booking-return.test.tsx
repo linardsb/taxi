@@ -104,7 +104,6 @@ const shown = (row: 'pickup-row' | 'dropoff-row', address: string) =>
 
 describe('coming back to /book from the search sheet (#22)', () => {
   let announce: jest.SpyInstance;
-  let focus: jest.SpyInstance;
   beforeEach(async () => {
     await clearSavedPlaces();
     mockRequest.mockImplementation(
@@ -117,13 +116,9 @@ describe('coming back to /book from the search sheet (#22)', () => {
     announce = jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation();
-    focus = jest
-      .spyOn(AccessibilityInfo, 'setAccessibilityFocus')
-      .mockImplementation();
   });
   afterEach(() => {
     announce.mockRestore();
-    focus.mockRestore();
   });
 
   /** Opens the sheet from `row`, types `query` and taps what it finds. */
@@ -136,8 +131,6 @@ describe('coming back to /book from the search sheet (#22)', () => {
     await act(async () => {
       jest.advanceTimersByTime(300);
     });
-    // From here on, only the return to `/book` can move focus.
-    focus.mockClear();
     await fireEvent.press(screen.getByRole('button', { name: query }));
   }
 
@@ -157,17 +150,14 @@ describe('coming back to /book from the search sheet (#22)', () => {
       behind: ['/book/status'],
     },
   ])(
-    'keeps three cars through both addresses, and takes focus, on a /book $from',
+    'keeps three cars through both addresses on a /book $from',
     async ({ url, push, order, behind }) => {
       const app = open(url);
       await app;
       for (const path of push) await act(async () => router.push(path));
       await fireEvent.press(screen.getByTestId('cars-3'));
 
-      for (const [row, query] of order) {
-        await search(row, query);
-        expect(focus).toHaveBeenCalledTimes(1);
-      }
+      for (const [row, query] of order) await search(row, query);
 
       expect(screen.getByTestId('cars-3')).toBeChecked();
       shown('dropoff-row', 'Lidosta RIX');

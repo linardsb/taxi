@@ -57,16 +57,19 @@ const open = (initialUrl: string) =>
     { initialUrl },
   );
 
-/** A push about car `r-1` of order `o-7`. */
-const receive = (kind: string) =>
+/** A push about car `r-1` of order `o-7`, or of no order it names. */
+const receive = (
+  kind: string,
+  order: { orderId?: string } = { orderId: 'o-7' },
+) =>
   jest
     .mocked(Notifications.setNotificationHandler)
     .mock.calls.at(-1)![0]!
     .handleNotification({
-      request: { content: { data: { kind, rideId: 'r-1', orderId: 'o-7' } } },
+      request: { content: { data: { kind, rideId: 'r-1', ...order } } },
     } as unknown as Notifications.Notification);
 
-const tap = (data: { rideId: string; orderId: string }) =>
+const tap = (data: { rideId: string; orderId?: string }) =>
   act(async () =>
     jest
       .mocked(Notifications.addNotificationResponseReceivedListener)
@@ -130,6 +133,14 @@ describe.each(['ride_arrived', 'ride_cancelled'])(
       await act(async () => router.back());
       expect(await receive(kind)).toMatchObject(HIDDEN);
     });
+
+    it("without an order id, is hidden by its ride while that ride's status is in front, and shown otherwise (edge — #22)", async () => {
+      await open('/book/status?rideId=r-1&orderId=o-7');
+      expect(await receive(kind, {})).toMatchObject(HIDDEN);
+
+      await act(async () => router.replace('/book/status?rideId=r-4'));
+      expect(await receive(kind, {})).toMatchObject(SHOWN);
+    });
   },
 );
 
@@ -142,6 +153,16 @@ describe('tapping a ride push while the app is open (#22)', () => {
     await tap({ rideId: 'r-2', orderId: 'o-7' });
 
     expect(screen.getByTestId('shown')).toHaveTextContent('r-2 o-7');
+  });
+
+  it('without an order id, opens the status screen on that car with no order id (edge — #22)', async () => {
+    const app = open('/book');
+    await app;
+
+    await tap({ rideId: 'r-2' });
+
+    expect(app.getPathname()).toBe('/book/status');
+    expect(app.getSearchParams()).toStrictEqual({ rideId: 'r-2' });
   });
 
   it('about another car of the order in front, shows that car in place (edge)', async () => {
