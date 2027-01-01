@@ -19,7 +19,7 @@
 | # | Differentiator | Ticket(s) | Status | Packaging change / deferral |
 |---|---|---|---|---|
 | 1 | Scheduled rides | #21 | open (re-cut: named-driver-early + auto-credit-if-late guarantee) | none — scope grew (the anti-Bolt guarantee) |
-| 2 | Multi-taxi orders | #22 | open, untouched | none |
+| 2 | Multi-taxi orders | #22 | piece 1 (api, shared) built; rider (piece 2) and board (piece 3) open | none |
 | 3 | Shared-ride knock-down | #23 | open, untouched | none |
 | 4 | Demand-wave radar | #25 | open (re-cut: RIX arrivals screen, no heatmaps) | autoosta half re-scoped to scheduled±buffer (spike #3 finding — no live feed exists anywhere) |
 | 5 | Return-ride matching | #26 | open, untouched (+ queue-position-hold note from research) | none |

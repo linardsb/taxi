@@ -74,6 +74,15 @@ export class NotificationsRepository {
    * on `NotifiableRide`: the tracking view reads that type, and the tracking
    * page is shared with non-riders.
    */
+  /** Every leg's status in a multi-car order (#22), for `orderProgressFor`. */
+  async orderLegStatuses(orderId: string): Promise<RideStatus[]> {
+    const rows = await this.db
+      .select({ status: rides.status })
+      .from(rides)
+      .where(eq(rides.orderId, orderId));
+    return rows.map((row) => row.status);
+  }
+
   async pickupPin(rideId: string): Promise<string | null> {
     const [row] = await this.db
       .select({ pin: rides.pickupPin })

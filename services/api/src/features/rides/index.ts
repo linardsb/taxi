@@ -64,8 +64,9 @@
  * - A `scheduled` ride is INERT. Nothing promotes it to `requested`; the timer
  *   is #21's. A past `scheduledFor` is rejected at the boundary precisely
  *   because nothing would ever pick it up.
- * - `vehicleCount > 1` is rejected. #22 deletes that guard and fans one order
- *   into N rides sharing an `orderId`.
+ * - A booking with `vehicleCount` N creates N rides sharing an `orderId` (#22),
+ *   in one transaction from one quote. The order's status is `orderProgressFor`
+ *   in `@taxi/shared`, never stored.
  * - A REPLAY IS UNTHROTTLED. The idempotency reservation sits ABOVE the rate
  *   limit deliberately — the cap bounds paid Routes calls and a replay reaches
  *   none, so charging it would throttle exactly the rider this protects. The

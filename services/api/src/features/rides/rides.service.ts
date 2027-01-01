@@ -9,9 +9,7 @@ import {
 } from '@nestjs/common';
 import {
   rideRequestSchema,
-  RT,
   type BookingChannel,
-  type Ride,
   type RideCreated,
   type RideRequest,
   type RideRequestBody,
@@ -22,6 +20,7 @@ import { mintTrackingToken, RideNotificationsService } from '../notifications';
 import { PricingService } from '../pricing';
 import { RealtimeService } from '../realtime';
 import { mintPickupPin } from './pickup-pin';
+import { notifyRider, toRideCreated } from './ride-booking';
 import { entryStatusFor } from './ride-entry';
 import type { RideEventActor } from './ride-events.repository';
 import { rideFailureReason, rideFailureToThrow } from './ride-failure-reason';
@@ -161,11 +160,6 @@ export class RidesService {
     dispatcherNote: string | null,
   ): Promise<RideCreated> {
     const draft = rideDraftSchema.parse(body);
-
-    // #22 replaces this with a fan-out into N rides sharing one `orderId`.
-    if (draft.vehicleCount > 1) {
-      throw new BadRequestException('multi_taxi_not_supported');
-    }
 
     // A past pickup would enter at `scheduled` and sit there forever, because
     // the promoting timer is #21's. Rejecting it is cheaper than a support
@@ -344,40 +338,54 @@ export class RidesService {
       riderId = resolved;
       const request: RideRequest = { ...draft, riderId: resolved };
 
-      const ride = await this.rides.create({
-        orderId: randomUUID(),
-        status: entryStatusFor(request),
-        request,
-        quote,
-        bookingChannel,
-        trackingToken: mintTrackingToken(),
-        pickupPin: request.options.pickupPin ? mintPickupPin() : null,
-        trip,
-        dispatcherNote,
-        createdBy:
-          'id' in rider ? { kind: 'rider', id: resolved } : rider.createdBy,
-      });
+      // One ride ("leg") per car under one `orderId` (#22), all from the one
+      // quote: same route, tariff and time give the same fare, and each leg is
+      // charged as its own ride. Each gets its own tracking link and PIN.
+      const orderId = randomUUID();
+      const legs = await this.rides.create(
+        Array.from({ length: draft.vehicleCount }, () => ({
+          orderId,
+          status: entryStatusFor(request),
+          request,
+          quote,
+          bookingChannel,
+          trackingToken: mintTrackingToken(),
+          pickupPin: request.options.pickupPin ? mintPickupPin() : null,
+          trip,
+          dispatcherNote,
+          createdBy:
+            'id' in rider
+              ? { kind: 'rider' as const, id: resolved }
+              : rider.createdBy,
+        })),
+      );
 
       // ---- POST-COMMIT: nothing below may throw out of this method ----
-      await recordIdempotency(this.kv, this.logger, key, ride.id);
-      this.notifyRider(resolved, ride);
+      const created = toRideCreated(legs, split);
+      // One key per booking, holding the first leg's id; `replay` finds the
+      // others by `orderId`.
+      await recordIdempotency(this.kv, this.logger, key, created.ride.id);
       // Fire-and-forget: onRideCreated catches everything itself — an SMS
-      // failure never fails a booking.
-      void this.notifications.onRideCreated(ride);
+      // failure never fails a booking. Once per booking: an order's one text
+      // names its number of cars (#22).
+      void this.notifications.onRideCreated(created.ride);
+      for (const ride of created.order?.legs ?? [created.ride]) {
+        notifyRider(this.realtime, this.logger, resolved, ride);
 
-      this.logger.log({
-        event: 'ride.request.created',
-        rideId: ride.id,
-        orderId: ride.orderId,
-        riderId: resolved,
-        status: ride.status,
-        totalCents: quote.totalCents,
-        commissionPct: split.commissionPct,
-        commissionSource: split.commissionSource,
-        at: ride.createdAt.toISOString(),
-      });
+        this.logger.log({
+          event: 'ride.request.created',
+          rideId: ride.id,
+          orderId: ride.orderId,
+          riderId: resolved,
+          status: ride.status,
+          totalCents: quote.totalCents,
+          commissionPct: split.commissionPct,
+          commissionSource: split.commissionSource,
+          at: ride.createdAt.toISOString(),
+        });
+      }
 
-      return { ride, split };
+      return created;
     } catch (error) {
       // Only the spending path is logged here — the rejections above are the
       // client's fault, not an incident. Without this a 500 on POST /rides
@@ -435,20 +443,29 @@ export class RidesService {
       return undefined;
     }
 
+    // A multi-car order (#22): the key holds one leg; the rest share its
+    // `orderId`.
+    const legs =
+      found.ride.request.vehicleCount > 1
+        ? await this.rides.findOrderLegs(found.ride.orderId)
+        : [found.ride];
+
     // Join, but do NOT re-emit. The case that produces a retry is a network
     // blip — exactly when the rider's socket is new and not in the room, so a
     // replay that skipped this would leave them deaf to every later
     // `ride:status`. Re-emitting is the other error: #10 may have moved the
     // ride on, and `previousStatus: null` would be a lie.
-    try {
-      this.realtime.joinRideRoom(found.ride.riderId, found.ride.id);
-    } catch (error) {
-      this.logger.warn({
-        event: 'ride.request.notify_failed',
-        rideId: found.ride.id,
-        reason: error instanceof Error ? error.message : 'unknown',
-        at: new Date().toISOString(),
-      });
+    for (const leg of legs) {
+      try {
+        this.realtime.joinRideRoom(leg.riderId, leg.id);
+      } catch (error) {
+        this.logger.warn({
+          event: 'ride.request.notify_failed',
+          rideId: leg.id,
+          reason: error instanceof Error ? error.message : 'unknown',
+          at: new Date().toISOString(),
+        });
+      }
     }
 
     // Recomputed, never read back: the split is returned and persisted nowhere.
@@ -457,43 +474,12 @@ export class RidesService {
     this.logger.log({
       event: 'ride.request.replayed',
       rideId: found.ride.id,
+      orderId: found.ride.orderId,
       riderId: found.ride.riderId,
       status: found.ride.status,
       at: new Date().toISOString(),
     });
 
-    return { ride: found.ride, split };
-  }
-
-  /**
-   * Deliberately unable to fail the request: the ride is already committed, and
-   * a rider who gets a 500 with no ride id retries — which books a second car.
-   * The REST response carries the same data, so a lost event costs the live
-   * update, not the ride.
-   */
-  private notifyRider(riderId: string, ride: Ride): void {
-    try {
-      // Join BEFORE emitting, or the rider's own sockets miss the first event.
-      // `joinRideRoom` returns void — do not await it. If the rider has no live
-      // socket the join is a no-op and the emit reaches nobody, which is
-      // correct: the REST response carries the same data.
-      this.realtime.joinRideRoom(riderId, ride.id);
-      this.realtime.emitToRide(ride.id, RT.rideStatus, {
-        rideId: ride.id,
-        orderId: ride.orderId,
-        status: ride.status,
-        previousStatus: null,
-        reason: null,
-        cancelReasonCode: null,
-        at: ride.createdAt.toISOString(),
-      });
-    } catch (error) {
-      this.logger.warn({
-        event: 'ride.request.notify_failed',
-        rideId: ride.id,
-        reason: error instanceof Error ? error.message : 'unknown',
-        at: new Date().toISOString(),
-      });
-    }
+    return toRideCreated(legs, split);
   }
 }

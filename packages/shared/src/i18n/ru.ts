@@ -12,6 +12,8 @@ import { ruTrips } from './ru-trips';
 export const ru = {
   'sms.booking_confirmed': 'Ваше такси забронировано.',
   'sms.booking_confirmed_phone': 'Ваше такси забронировано. {link}',
+  // A multi-car order (#22): one text for the order, not one per car.
+  'sms.booking_confirmed_order': 'Ваш заказ забронирован. Такси: {count}.',
   // The BINDING row of the #136 budget: 70 characters at every bound, zero
   // spare. `TRACKING_LINK_HOST_MAX_CHARS` was derived from this line, so a
   // character added here has to be paid for somewhere else.
@@ -288,6 +290,10 @@ export const ru = {
   'push.rider_cancelled_by_driver_title': 'Водитель отменил поездку',
   'push.rider_cancelled_title': 'Поездка отменена',
   'push.rider_cancelled_body': 'Причина: {reason}',
+  // No driver for one or more cars of an order, while the rest still come (#22).
+  'push.rider_order_cars_missing_title': 'Найдены не все машины',
+  'push.rider_order_cars_missing_body':
+    'Не хватает машин: {count}. Остальные машины по-прежнему в пути.',
   'push.announce_requested_title': 'Пассажир ищет вас',
   'push.announce_requested_body': 'Выйдите и громко позовите «Sakta».',
   'driver.offer.title': 'Новый заказ',

@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import {
+  formatMessage,
   SMS_DRIVER_NAME_MAX_CHARS,
   SMS_ETA_MAX_DISPLAY_MINUTES,
   TRACKING_LINK_HOST_MAX_CHARS,
@@ -39,6 +40,8 @@ function ride(overrides: Partial<Ride> = {}): Ride {
     riderId: RIDER_ID,
     bookingChannel: 'phone',
     trackingToken: TOKEN,
+    // A real `Ride` always has it: `rideRequestSchema` defaults it to 1.
+    request: { vehicleCount: 1 } as Ride['request'],
     ...overrides,
   } as Ride;
 }
@@ -70,6 +73,7 @@ function notifiable(overrides: Partial<NotifiableRide> = {}): NotifiableRide {
         location: { lat: 56.9236, lng: 23.9711 },
         address: 'Lidosta RIX',
       },
+      vehicleCount: 1,
     } as NotifiableRide['request'],
     updatedAt: new Date('2026-08-10T10:00:00.000Z'),
     ...overrides,
@@ -102,6 +106,8 @@ function build(
     /** The ride's pickup PIN (#258); null = booked without one. */
     pickupPin?: string | null;
     rideByIdThrows?: boolean;
+    /** Every leg's status in the ride's order (#22). */
+    legStatuses?: RideStatus[];
   } = {},
 ) {
   const calls: string[] = [];
@@ -134,6 +140,10 @@ function build(
       return Promise.resolve(
         'details' in options ? options.details : notifiable(),
       );
+    },
+    orderLegStatuses: (orderId: string) => {
+      calls.push(`repo.orderLegStatuses(${orderId})`);
+      return Promise.resolve(options.legStatuses ?? []);
     },
     pickupPin: () => {
       calls.push('repo.pickupPin');
@@ -243,6 +253,19 @@ describe('RideNotificationsService.onRideCreated', () => {
     expect(sent[0]!.body).toContain(`${SMS_HOST}/r/${TOKEN}`);
     expect(sent[0]!.body).not.toContain('?lang=');
     expect(sent[0]!.body).toContain('забронировано');
+  });
+
+  it('a three-car phone order → one order text naming 3 cars, no link (expected — #22)', async () => {
+    const { service, sent } = build();
+
+    await service.onRideCreated(
+      ride({ request: { vehicleCount: 3 } as Ride['request'] }),
+    );
+
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.body).toBe(
+      formatMessage('lv', 'sms.booking_confirmed_order', { count: 3 }),
+    );
   });
 
   it('app booking → plain confirmation, NO link (edge — SMS budget row)', async () => {
@@ -687,6 +710,91 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
         data: { kind: 'ride_cancelled', rideId: RIDE_ID },
       },
     ]);
+  });
+
+  describe('a car of a three-car order with no driver found (#22)', () => {
+    const orderLeg = {
+      ...byApp,
+      status: 'cancelled_by_system',
+      request: { ...byApp.request, vehicleCount: 3 },
+    } satisfies NotifiableRide;
+
+    it('says how many cars are missing while the others still come (expected)', async () => {
+      const { service, pushed, calls } = build({
+        language: 'lv',
+        details: orderLeg,
+        // Unequal counts (2 missing, 1 driving, 0 waiting): only the missing
+        // count reads 2.
+        legStatuses: ['cancelled_by_system', 'cancelled_by_system', 'accepted'],
+      });
+      const cancelledLeg = transitioned('cancelled_by_system');
+
+      await service.onStatus(
+        cancelledLeg,
+        'requested',
+        'system_no_driver_found',
+      );
+
+      expect(calls).toContain(`repo.orderLegStatuses(${cancelledLeg.orderId})`);
+      expect(pushed.map((p) => p.message)).toEqual([
+        {
+          title: formatMessage('lv', 'push.rider_order_cars_missing_title'),
+          body: formatMessage('lv', 'push.rider_order_cars_missing_body', {
+            count: 2,
+          }),
+          data: { kind: 'ride_cancelled', rideId: RIDE_ID },
+        },
+      ]);
+    });
+
+    it("counts Dina's no-driver cancel as a missing car too (edge)", async () => {
+      const { service, pushed } = build({
+        language: 'lv',
+        details: { ...orderLeg, status: 'cancelled_by_dispatcher' },
+        // 1 missing, 2 driving, 0 waiting.
+        legStatuses: ['cancelled_by_dispatcher', 'accepted', 'arriving'],
+      });
+
+      await service.onStatus(
+        transitioned('cancelled_by_dispatcher'),
+        'requested',
+        'dispatcher_no_driver_available',
+      );
+
+      expect(pushed.map((p) => p.message)).toEqual([
+        {
+          title: formatMessage('lv', 'push.rider_order_cars_missing_title'),
+          body: formatMessage('lv', 'push.rider_order_cars_missing_body', {
+            count: 1,
+          }),
+          data: { kind: 'ride_cancelled', rideId: RIDE_ID },
+        },
+      ]);
+    });
+
+    it('sends the ordinary cancel push when no other car has a driver (edge)', async () => {
+      // No driver at all: the unoffered legs share one `created_at` and time
+      // out in one sweeper pass, so the first cancel sees its siblings waiting.
+      const { service, pushed } = build({
+        language: 'lv',
+        details: orderLeg,
+        legStatuses: ['cancelled_by_system', 'requested', 'requested'],
+      });
+
+      await service.onStatus(
+        transitioned('cancelled_by_system'),
+        'requested',
+        'system_no_driver_found',
+      );
+
+      expect(pushed.map((p) => p.message)).toEqual([
+        {
+          title: 'Brauciens ir atcelts',
+          body: 'Iemesls: Šoferis netika atrasts',
+          data: { kind: 'ride_cancelled', rideId: RIDE_ID },
+        },
+      ]);
+    });
   });
 
   it('a phone booking gets no push and no SMS (edge)', async () => {

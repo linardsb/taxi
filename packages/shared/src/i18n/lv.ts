@@ -22,6 +22,9 @@ export const lv = {
   'sms.booking_confirmed': 'Jūsu taksometrs ir rezervēts.',
   // Now differs from the line above by exactly ' {link}'. Intended.
   'sms.booking_confirmed_phone': 'Jūsu taksometrs ir rezervēts. {link}',
+  // A multi-car order (#22): one text for the order, not one per car.
+  'sms.booking_confirmed_order':
+    'Jūsu pasūtījums ir rezervēts. Taksometri: {count}.',
   // No period after `min`: it is 1 character of a budget with 1 to spare.
   'sms.driver_assigned': 'Šoferis {driver}, {plate}, ~{eta} min {link}',
   'sms.driver_arrived': 'Jūsu taksometrs ({plate}) ir klāt.',
@@ -352,6 +355,10 @@ export const lv = {
   'push.rider_cancelled_by_driver_title': 'Šoferis atcēla braucienu',
   'push.rider_cancelled_title': 'Brauciens ir atcelts',
   'push.rider_cancelled_body': 'Iemesls: {reason}',
+  // No driver for one or more cars of an order, while the rest still come (#22).
+  'push.rider_order_cars_missing_title': 'Ne visi auto ir atrasti',
+  'push.rider_order_cars_missing_body':
+    'Trūkst auto: {count}. Pārējie auto joprojām ir ceļā.',
   'push.announce_requested_title': 'Pasažieris jūs meklē',
   'push.announce_requested_body': 'Izkāpiet un skaļi sauciet „Sakta”.',
   'driver.offer.title': 'Jauns brauciens',
