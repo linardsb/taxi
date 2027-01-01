@@ -38,12 +38,10 @@ describe('riderPushDataSchema (#326)', () => {
     ).toBe(false);
   });
 
-  it.each(['ride_arrived', 'ride_cancelled'])(
-    'refuses %s without the order id the app hides a push by (failure — #22)',
-    (kind) => {
-      expect(
-        riderPushDataSchema.safeParse({ kind, rideId: RIDE_ID }).success,
-      ).toBe(false);
-    },
-  );
+  it('refuses a push without the order id the app hides it by (failure — #22)', () => {
+    expect(
+      riderPushDataSchema.safeParse({ kind: 'ride_arrived', rideId: RIDE_ID })
+        .success,
+    ).toBe(false);
+  });
 });

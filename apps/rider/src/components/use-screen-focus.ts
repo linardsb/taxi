@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router';
 import { useEffect, type RefObject } from 'react';
 import {
   AccessibilityInfo,
@@ -7,7 +8,9 @@ import {
 } from 'react-native';
 
 /**
- * Moves the screen reader's focus to `ref` on mount — every screen's first act.
+ * Moves the screen reader's focus to `ref` on mount — every screen's first act —
+ * and again when the rider comes back to a screen that stayed mounted under
+ * another one (#22).
  *
  * REACT NATIVE DOES NOT DO THIS FOR YOU. On a new screen the reader keeps its
  * cursor wherever it was, so a rider who tapped "Where to?" lands on the search
@@ -26,10 +29,12 @@ import {
  * `getByRole('header')`, which is how the suite pins this.
  */
 export function useScreenFocus(ref: RefObject<View | Text | null>): void {
+  const focused = useIsFocused();
   useEffect(() => {
+    if (!focused) return;
     const node = ref.current;
     if (node === null) return;
     const handle = findNodeHandle(node);
     if (handle !== null) AccessibilityInfo.setAccessibilityFocus(handle);
-  }, [ref]);
+  }, [ref, focused]);
 }

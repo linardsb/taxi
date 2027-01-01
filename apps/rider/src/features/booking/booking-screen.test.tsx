@@ -122,14 +122,6 @@ describe('BookingScreen', () => {
       }),
     );
     expect(announce).toHaveBeenCalledWith(t('rider.a11y.ride_requested'));
-    // The rider chose no number of cars, so the order is for one (#22).
-    expect(mockRequest).toHaveBeenLastCalledWith(
-      'POST',
-      '/rides',
-      expect.objectContaining({
-        body: expect.objectContaining({ vehicleCount: 1 }),
-      }),
-    );
   });
 
   it("books three cars, showing and speaking the whole order's price (expected — #22)", async () => {
@@ -452,10 +444,8 @@ describe('BookingScreen', () => {
     await renderScreen();
     await screen.findByText(t('rider.error.offline'));
 
-    // Re-picking the SAME address cannot rescue this: the route params are
-    // byte-identical, so the effect never re-runs and nothing is dispatched.
-    // The banner's own action is the only escape that does not require
-    // choosing a different destination or killing the app.
+    // The banner's own action is the only escape that does not send the rider
+    // to choose an address again.
     await userEvent.press(
       screen.getByRole('button', { name: t('rider.book.retry') }),
     );

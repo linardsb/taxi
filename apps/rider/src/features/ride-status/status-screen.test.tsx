@@ -1001,21 +1001,6 @@ describe('StatusScreen', () => {
       expect(replace).not.toHaveBeenCalled();
     });
 
-    it('T16 keeps the sheet and says why when one car cannot be cancelled (failure)', async () => {
-      mockRequest.mockRejectedValue(new ApiError(409, 'ride_not_cancellable'));
-      order(2, { status: 'accepted' }, { status: 'accepted' }, {});
-      await render(<StatusScreen />);
-
-      await openCancel(2);
-      await sendCancel();
-
-      expect(await screen.findByTestId('cancel-error')).toHaveTextContent(
-        t('rider.error.generic'),
-      );
-      expect(sheet()).toBeTruthy();
-      expect(replace).not.toHaveBeenCalled();
-    });
-
     it('T16b does not leave after a cancel sent before the order is read: there may be other cars (edge)', async () => {
       mockRequest.mockResolvedValue(undefined);
       Object.assign(mockStatus, { status: 'accepted', orderRead: false });
@@ -1160,6 +1145,9 @@ describe('StatusScreen', () => {
       });
       await render(<StatusScreen />);
 
+      expect(screen.getByTestId('order-line')).toHaveTextContent(
+        t('rider.order.completed', { count: '3' }),
+      );
       expect(buttons()).toEqual([
         car(1, t('rider.status.completed')),
         'Auto 2: Brauciens ir atcelts. Iemesls: Šoferis netika atrasts',

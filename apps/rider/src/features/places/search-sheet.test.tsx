@@ -27,7 +27,9 @@ jest.mock('@/features/auth', () => ({
 }));
 
 const router = jest.requireMock<typeof import('expo-router')>('expo-router');
-const { navigate } = router.useRouter() as unknown as { navigate: jest.Mock };
+const { dismissTo } = router.useRouter() as unknown as {
+  dismissTo: jest.Mock;
+};
 
 const SUGGESTION = {
   placeId: 'place-1',
@@ -71,7 +73,7 @@ describe('SearchSheet', () => {
       .spyOn(AccessibilityInfo, 'setAccessibilityFocus')
       .mockImplementation();
     mockRequest.mockReset();
-    navigate.mockReset();
+    dismissTo.mockReset();
     (router.useLocalSearchParams as jest.Mock).mockReturnValue({
       field: 'dropoff',
     });
@@ -93,9 +95,9 @@ describe('SearchSheet', () => {
     });
     await fireEvent.press(row);
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(dismissTo).toHaveBeenCalledTimes(1));
     // A suggestion is NOT bookable — only the resolve returns a `location`.
-    expect(navigate).toHaveBeenCalledWith({
+    expect(dismissTo).toHaveBeenCalledWith({
       pathname: '/book',
       params: {
         field: 'dropoff',
@@ -103,6 +105,7 @@ describe('SearchSheet', () => {
         lat: '56.9496',
         lng: '24.1052',
         placeId: 'place-1',
+        pickId: expect.any(String),
       },
     });
   });
@@ -137,7 +140,7 @@ describe('SearchSheet', () => {
         name: 'Brīvības iela 45, Rīga, Latvija',
       }),
     );
-    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    await waitFor(() => expect(dismissTo).toHaveBeenCalled());
 
     const resolveBody = mockRequest.mock.calls[2]![2] as {
       body: { session: string };
@@ -167,7 +170,7 @@ describe('SearchSheet', () => {
         }),
       ).toBeNull(),
     );
-    expect(navigate).not.toHaveBeenCalled();
+    expect(dismissTo).not.toHaveBeenCalled();
   });
 
   it('keeps the session open when a 429 stopped the resolve reaching the provider (failure — E4)', async () => {

@@ -21,7 +21,9 @@ import {
  * `navigate`, not `push`: the rider is usually already on `/book/status` for
  * this order when the push arrives, and `push` would stack a second copy of
  * the same screen behind the first. A push about another car of it changes the
- * car shown in place (#22).
+ * car shown in place (#22). With ANOTHER order in front it is `push`: in place
+ * would take that order's PIN and cancel away, and "back" is the only way to
+ * them.
  */
 export function PushRegistrar() {
   const { state, api, onBeforeSignOut } = useSession();
@@ -47,11 +49,15 @@ export function PushRegistrar() {
   useEffect(
     () =>
       installNotificationHandling(
-        ({ rideId, orderId }) =>
-          router.navigate({
+        ({ rideId, orderId }) => {
+          const status = {
             pathname: '/book/status',
             params: { rideId, orderId },
-          }),
+          } as const;
+          const inFront = orderOnScreenRef.current;
+          if (inFront === null || inFront === orderId) router.navigate(status);
+          else router.push(status);
+        },
         () => orderOnScreenRef.current,
       ),
     [router],

@@ -153,4 +153,17 @@ describe('tapping a ride push while the app is open (#22)', () => {
     // A second copy on the stack would speak the whole screen again.
     expect(mounted).toHaveBeenCalledTimes(1);
   });
+
+  it('about another order than the one in front, leaves that one under it (edge)', async () => {
+    await open('/book/status?rideId=r-1&orderId=o-7');
+    await act(async () => router.push('/book/status?rideId=r-4&orderId=o-8'));
+
+    await tap({ rideId: 'r-1', orderId: 'o-7' });
+    expect(screen.getByTestId('shown')).toHaveTextContent('r-1 o-7');
+
+    mounted.mockClear();
+    await act(async () => router.back());
+    expect(screen.getByTestId('shown')).toHaveTextContent('r-4 o-8');
+    expect(mounted).not.toHaveBeenCalled();
+  });
 });

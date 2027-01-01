@@ -73,6 +73,7 @@ export function BookingScreen() {
     lat?: string;
     lng?: string;
     placeId?: string;
+    pickId?: string;
   }>();
 
   // Pickup DEFAULTS to the device's position and is NEVER required to come from
@@ -97,7 +98,8 @@ export function BookingScreen() {
 
   // The search sheet hands its result back through route params, so it arrives
   // as strings and is re-parsed at this boundary like any other untrusted input.
-  const { field, address, lat, lng, placeId } = params;
+  // `pickId` is only a dependency: the same address picked again is applied again.
+  const { field, address, lat, lng, placeId, pickId } = params;
   useEffect(() => {
     if (address === undefined || lat === undefined || lng === undefined) return;
     const parsed = addressPointSchema.safeParse({
@@ -113,7 +115,7 @@ export function BookingScreen() {
         placeId: placeId === undefined || placeId === '' ? null : placeId,
       });
     }
-  }, [address, dispatch, field, lat, lng, placeId]);
+  }, [address, dispatch, field, lat, lng, pickId, placeId]);
 
   const open = (which: 'pickup' | 'dropoff') =>
     router.push({ pathname: '/book/address', params: { field: which } });
@@ -221,11 +223,9 @@ export function BookingScreen() {
           // and an offline phone are three different things to a rider, and
           // `rider.error.offline` is only reachable through here.
           //
-          // The RETRY is what makes the failure recoverable at all. `useQuote`
-          // fires only out of `idle`, and re-picking the SAME address changes no
-          // route param, so the effect never re-runs and nothing happens —
-          // leaving the rider a disabled Book button and no way out but a
-          // different destination or killing the app.
+          // The RETRY is what makes the failure recoverable in place. `useQuote`
+          // fires only out of `idle`, so without it the rider has a disabled
+          // Book button and no way out but choosing an address again.
           <Banner
             tone="danger"
             text={t(errorMessageKey(draft.quoteErrorCode ?? 'generic'))}

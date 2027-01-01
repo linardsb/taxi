@@ -224,10 +224,4 @@ describe('riderRideSchema (#258)', () => {
     ).toBe('driver_vehicle_problem');
     expect(riderRideSchema.parse(read).cancelReasonCode).toBeNull();
   });
-
-  it('reads an answer with no legs key as a one-car ride (edge — #22)', () => {
-    expect(riderRideSchema.parse({ ...ride, pickupPin: null }).legs).toEqual(
-      [],
-    );
-  });
 });

@@ -138,10 +138,10 @@ const mockRouter = {
   push: jest.fn(),
   replace: jest.fn(),
   back: jest.fn(),
-  // `navigate` is how the search sheet returns its result to `/book`.
+  // `navigate` is how a tapped ride push opens `/book/status` (#326).
   navigate: jest.fn(),
-  // `dismissTo` is how the ride list goes back to the `/book` below it:
-  // `navigate` would push a second one.
+  // `dismissTo` is how the search sheet and the ride list go back to the
+  // `/book` below them: `navigate` would push a second one.
   dismissTo: jest.fn(),
   // `setParams` is how `/book/status` shows another car of the order (#22).
   setParams: jest.fn(),

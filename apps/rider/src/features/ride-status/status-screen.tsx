@@ -24,9 +24,8 @@ import { useTripCard } from './use-trip-card';
 
 /**
  * The screen's header, in its own component so that focus returns to it when
- * the cancel or the rules sheet closes, and when the rider comes back from a
- * screen opened over this one (#22): `useScreenFocus` runs once per mount, and
- * both remount this (#326).
+ * the cancel or the rules sheet closes: closing one remounts this, and
+ * `useScreenFocus` runs on mount (#326).
  */
 function StatusTitle({ text }: { text: string }) {
   const heading = useRef<Text>(null);
@@ -221,7 +220,7 @@ export function StatusScreen() {
 
   return (
     <Screen>
-      {sheetOpen || !focused ? null : (
+      {sheetOpen ? null : (
         <StatusTitle
           text={t(
             carNumber === null ? 'rider.status.title' : 'rider.order.title',

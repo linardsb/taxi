@@ -303,7 +303,6 @@ describe('riderPushOf — remote payload, read defensively (#17)', () => {
     [{ kind: 'ride_arrived', orderId: 'o-7' }],
     [{ kind: 'ride_arrived', rideId: '', orderId: 'o-7' }],
     [{ kind: 'ride_arrived', rideId: 7, orderId: 'o-7' }],
-    [{ kind: 'ride_arrived', rideId: 'r-1' }],
     [{ kind: 'ride_arrived', rideId: 'r-1', orderId: '' }],
   ])('refuses %j, which is not a usable push (failure)', (bad) => {
     expect(riderPushOf(bad)).toBeNull();

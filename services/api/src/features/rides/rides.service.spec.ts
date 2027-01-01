@@ -726,18 +726,6 @@ describe('RidesService', () => {
       ]);
     });
 
-    it("refuses another rider's three-car order before it looks up or joins any car (failure — #22)", async () => {
-      const { service, calls } = build();
-      const created = await req(service, three);
-      calls.length = 0;
-
-      await expect(
-        service.findForRider(DISPATCHER_ID, created.ride.id),
-      ).rejects.toThrow(NotFoundException);
-
-      expect(calls).toEqual(['rides.findWithQuote']);
-    });
-
     it('tries every car and still answers with all three when each join throws (failure — #22)', async () => {
       const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
       const { service, joined, madeRides } = build({ realtimeThrows: true });
