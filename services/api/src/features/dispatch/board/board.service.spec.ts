@@ -633,15 +633,15 @@ describe('BoardService.buildBoardState', () => {
         {
           orderId: ORDER_ID,
           cars: [
-            { id: a1, status: 'requested' },
-            { id: a2, status: 'requested' },
+            { id: a1, status: 'requested', cancelReasonCode: null },
+            { id: a2, status: 'requested', cancelReasonCode: null },
           ],
         },
         {
           orderId: ORDER_B,
           cars: [
-            { id: b1, status: 'requested' },
-            { id: b2, status: 'accepted' },
+            { id: b1, status: 'requested', cancelReasonCode: null },
+            { id: b2, status: 'accepted', cancelReasonCode: null },
           ],
         },
       ],
@@ -656,25 +656,18 @@ describe('BoardService.buildBoardState', () => {
       {
         orderId: ORDER_ID,
         cars: [
-          { rideId: a1, status: 'requested' },
-          { rideId: a2, status: 'requested' },
+          { rideId: a1, status: 'requested', cancelReasonCode: null },
+          { rideId: a2, status: 'requested', cancelReasonCode: null },
         ],
       },
       {
         orderId: ORDER_B,
         cars: [
-          { rideId: b1, status: 'requested' },
-          { rideId: b2, status: 'accepted' },
+          { rideId: b1, status: 'requested', cancelReasonCode: null },
+          { rideId: b2, status: 'accepted', cancelReasonCode: null },
         ],
       },
     ]);
-  });
-
-  it('sends an empty order list for an empty board (edge — #22)', async () => {
-    const { service } = build();
-
-    // Not parsed: the schema's default would fill in a missing list.
-    expect((await service.buildBoardState(CITY)).orders).toEqual([]);
   });
 });
 

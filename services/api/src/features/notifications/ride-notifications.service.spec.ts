@@ -120,7 +120,7 @@ function build(
     /** The ride's pickup PIN (#258); null = booked without one. */
     pickupPin?: string | null;
     rideByIdThrows?: boolean;
-    /** Every leg's status in the ride's order (#22). */
+    /** Every leg's status in the ride's order (#22); a dispatcher's cancel is for no driver. */
     legStatuses?: RideStatus[];
     legStatusesThrow?: boolean;
   } = {},
@@ -156,10 +156,18 @@ function build(
         'details' in options ? options.details : notifiable(),
       );
     },
-    orderLegStatuses: (orderId: string) => {
-      calls.push(`repo.orderLegStatuses(${orderId})`);
+    orderLegs: (orderId: string) => {
+      calls.push(`repo.orderLegs(${orderId})`);
       if (options.legStatusesThrow) return Promise.reject(new Error('db down'));
-      return Promise.resolve(options.legStatuses ?? []);
+      return Promise.resolve(
+        (options.legStatuses ?? []).map((status) => ({
+          status,
+          cancelReasonCode:
+            status === 'cancelled_by_dispatcher'
+              ? 'dispatcher_no_driver_available'
+              : null,
+        })),
+      );
     },
     pickupPin: () => {
       calls.push('repo.pickupPin');
@@ -786,7 +794,7 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
         'system_no_driver_found',
       );
 
-      expect(calls).toContain(`repo.orderLegStatuses(${cancelledLeg.orderId})`);
+      expect(calls).toContain(`repo.orderLegs(${cancelledLeg.orderId})`);
       expect(pushed.map((p) => p.message)).toEqual([
         {
           title: formatMessage('lv', 'push.rider_order_cars_missing_title'),
@@ -936,7 +944,7 @@ describe('RideNotificationsService.onStatus — a phone order short of a car (#2
       'dispatcher_no_driver_available',
     );
 
-    expect(calls).toContain(`repo.orderLegStatuses(${ORDER_ID})`);
+    expect(calls).toContain(`repo.orderLegs(${ORDER_ID})`);
     expect(sent).toEqual([
       {
         phone: '+37127000001',

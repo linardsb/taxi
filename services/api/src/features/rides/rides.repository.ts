@@ -1,8 +1,17 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { rideFareLines, rides, users, vehicles, type Db } from '@taxi/db';
+import {
+  rideEvents,
+  rideFareLines,
+  rides,
+  users,
+  vehicles,
+  type Db,
+} from '@taxi/db';
 import {
   ACTIVE_DRIVER_RIDE_STATUSES,
   BOARD_LIVE_RIDE_STATUSES,
+  CANCEL_REASON_CODES,
+  CANCELLED_STATUSES,
   assertFareQuoteConsistent,
   fareQuoteSchema,
   type CancelReasonCode,
@@ -20,6 +29,7 @@ import {
   boardPickupSchema,
   isBoardStatus,
   type BoardRide,
+  type OrderCars,
 } from './board-ride';
 import { inLegOrder } from './ride-booking';
 import {
@@ -202,23 +212,39 @@ export class RidesRepository {
 
   /**
    * The multi-car orders (#22) among `orderIds`, in that order, each with every
-   * car of it: ended cars too, in the order that numbers them. An order of one
-   * car is left out. One query on `rides_order_idx`, for the board's frame.
+   * car of it: ended cars too, in the order that numbers them, with the reason
+   * a cancel stored. An order of one car is left out. One query on
+   * `rides_order_idx`, for the board's frame and the booking replay.
    */
-  async findOrderCars(
-    orderIds: readonly string[],
-  ): Promise<
-    { orderId: string; cars: { id: string; status: RideStatus }[] }[]
-  > {
+  async findOrderCars(orderIds: readonly string[]): Promise<OrderCars[]> {
     if (orderIds.length === 0) return [];
     const rows = await this.db
-      .select({ id: rides.id, orderId: rides.orderId, status: rides.status })
+      .select({
+        id: rides.id,
+        orderId: rides.orderId,
+        status: rides.status,
+        reasonCode: rideEvents.reasonCode,
+      })
       .from(rides)
+      // At most one event per ride: a cancelled status is terminal.
+      .leftJoin(
+        rideEvents,
+        and(
+          eq(rideEvents.rideId, rides.id),
+          eq(rideEvents.kind, 'status'),
+          inArray(rideEvents.toStatus, [...CANCELLED_STATUSES]),
+        ),
+      )
       .where(inArray(rides.orderId, [...orderIds]));
     return orderIds.flatMap((orderId) => {
       const cars = rows
         .filter((row) => row.orderId === orderId)
-        .map(({ id, status }) => ({ id, status }));
+        .map(({ id, status, reasonCode }) => ({
+          id,
+          status,
+          cancelReasonCode:
+            CANCEL_REASON_CODES.find((code) => code === reasonCode) ?? null,
+        }));
       return cars.length > 1 ? [{ orderId, cars: inLegOrder(cars) }] : [];
     });
   }

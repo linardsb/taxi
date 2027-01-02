@@ -26,8 +26,8 @@ export type RiderLeg = z.infer<typeof riderLegSchema>;
 /**
  * The rider's own `GET /rides/:rideId`. `legs` (#22) is every car of a
  * multi-car order, this one included, in ascending id order; `[]` for a
- * one-car ride. The order's status is `orderProgressFor` over the legs'
- * statuses, and is not sent.
+ * one-car ride. The order's status is `orderProgressFor` over the
+ * legs, and is not sent.
  */
 export const riderRideSchema = riderLegSchema.extend({
   legs: z.array(riderLegSchema).default([]),

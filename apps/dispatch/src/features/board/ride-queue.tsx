@@ -2,7 +2,9 @@
 
 import {
   ACTIVE_DRIVER_RIDE_STATUSES,
+  BOARD_LIVE_RIDE_STATUSES,
   formatMessage,
+  isInStatusSet,
   orderProgressFor,
   type BoardRideStatus,
   type DispatchBoardEvent,
@@ -281,7 +283,7 @@ function OrderCard({
     ...car,
     ride: rides.find((ride) => ride.rideId === car.rideId),
   }));
-  const progress = orderProgressFor(cars.map((car) => car.status));
+  const progress = orderProgressFor(cars);
   const address = cars.find((car) => car.ride)?.ride?.pickup.address;
   return (
     <li style={rowStyle}>
@@ -312,7 +314,12 @@ function OrderCard({
             number={index + 1}
             status={car.status}
             ride={car.ride}
-            flash={flashRideIds.has(car.rideId)}
+            // An ended car keeps its alert until Dina acknowledges it, but there
+            // is nothing left to claim.
+            flash={
+              isInStatusSet(BOARD_LIVE_RIDE_STATUSES, car.status) &&
+              flashRideIds.has(car.rideId)
+            }
             {...row}
           />
         ))}

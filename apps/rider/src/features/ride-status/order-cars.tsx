@@ -1,6 +1,7 @@
 import {
   colors,
   fontSize,
+  isMissingLeg,
   spacing,
   type MessageKey,
   type OrderProgress,
@@ -26,7 +27,7 @@ const ORDER_LINE: Record<OrderStatus, MessageKey> = {
  *
  * WHO SPEAKS. The shown car is spoken by the screen's status line, so its row
  * is silent. Any other car's row speaks when its words change, unless the car
- * was cancelled: then the missing-car banner speaks, with the count. The order
+ * is now missing: then the missing-car banner speaks, with the count. The order
  * line is shown and never spoken, because it only sums up what the others said.
  *
  * With a sheet open the rows and the order line render nothing but stay
@@ -116,10 +117,7 @@ function CarRow({
     // would say it at once.
     status: statusText(t, { ...leg, stillSearching: false }),
   });
-  useAnnounceChange(
-    text,
-    announce && !shown && !leg.status.startsWith('cancelled'),
-  );
+  useAnnounceChange(text, announce && !shown && !isMissingLeg(leg));
   if (hidden) return null;
   return (
     <Button

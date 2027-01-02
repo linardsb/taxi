@@ -522,7 +522,11 @@ describe('DispatchPage — a dialog opened from a car of an order (#22)', () => 
           orders: [
             {
               orderId: '55555555-5555-4555-8555-555555555555',
-              cars: rides.map((r) => ({ rideId: r.rideId, status: r.status })),
+              cars: rides.map((r) => ({
+                rideId: r.rideId,
+                status: r.status,
+                cancelReasonCode: null,
+              })),
             },
           ],
         },

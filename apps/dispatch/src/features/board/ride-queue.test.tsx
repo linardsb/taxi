@@ -462,8 +462,18 @@ describe('RideQueue — a multi-car order (#22)', () => {
     pickup: { location: { lat: 56.96, lng: 24.12 }, address: 'Hanzas 3' },
   });
 
-  const statuses = (...three: [Car['status'], Car['status'], Car['status']]) =>
-    [CAR_1, CAR_2, CAR_3].map((rideId, i) => ({ rideId, status: three[i]! }));
+  /** The three cars by status; a dispatcher's cancel is for no driver. */
+  const statuses = (
+    ...three: [Car['status'], Car['status'], Car['status']]
+  ): Car[] =>
+    [CAR_1, CAR_2, CAR_3].map((rideId, i) => ({
+      rideId,
+      status: three[i]!,
+      cancelReasonCode:
+        three[i] === 'cancelled_by_dispatcher'
+          ? 'dispatcher_no_driver_available'
+          : null,
+    }));
 
   /** Car 1 has a driver, car 2 waits for one, car 3 found none. */
   const mixed = statuses('accepted', 'requested', 'cancelled_by_system');
@@ -543,6 +553,32 @@ describe('RideQueue — a multi-car order (#22)', () => {
     expect(row(1)).toHaveTextContent('Šoferis pieņēmis');
     expect(within(row(1)).queryByRole('button')).toBeNull();
     expect([...document.querySelectorAll('.console-flash')]).toEqual([row(2)]);
+  });
+
+  it('never flashes an ended car, though its alert is unacknowledged (edge)', () => {
+    render(board([car1, car2], mixed, { flashRideIds: new Set([CAR_3]) }));
+
+    expect(document.querySelector('.console-flash')).toBeNull();
+  });
+
+  it("counts a dispatcher's cancel as missing only for no driver (edge)", () => {
+    const [coming, asked, noDriver] = statuses(
+      'accepted',
+      'cancelled_by_dispatcher',
+      'cancelled_by_dispatcher',
+    );
+    render(
+      board(
+        [car1],
+        [
+          coming!,
+          { ...asked!, cancelReasonCode: 'dispatcher_rider_request' },
+          noDriver!,
+        ],
+      ),
+    );
+
+    expect(screen.getByText('Trūkst auto: 1')).toBeInTheDocument();
   });
 
   it("keeps a keyboard user on the car's button, then on its row when the car ends (edge, WCAG 2.4.3)", () => {

@@ -156,6 +156,8 @@ function build(
       // Descending, never the answer's order: the query has no ORDER BY.
       return Promise.resolve(ids.sort().reverse());
     },
+    // A one-car order is in no answer; every replay here is of one.
+    findOrderCars: () => Promise.resolve([]),
     riderCancelReason: () => Promise.resolve(null),
   } as unknown as RidesRepository;
 

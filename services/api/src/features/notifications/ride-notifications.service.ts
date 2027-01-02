@@ -243,11 +243,11 @@ export class RideNotificationsService {
         if (carMissing) await this.smsCarMissing(details);
         return;
       }
-      const legStatuses = carMissing
-        ? await this.repository.orderLegStatuses(ride.orderId)
+      const legs = carMissing
+        ? await this.repository.orderLegs(ride.orderId)
         : null;
       await this.pushToRider(details, 'ride_cancelled', (language) =>
-        riderCancelPush(language, ride, code, legStatuses),
+        riderCancelPush(language, ride, code, legs),
       );
     } catch (error) {
       this.logPushFailed(
@@ -266,7 +266,7 @@ export class RideNotificationsService {
     try {
       const rider = await this.repository.riderContact(details.riderId);
       if (!rider) return;
-      const legs = await this.repository.orderLegStatuses(details.orderId);
+      const legs = await this.repository.orderLegs(details.orderId);
       await this.sendSms(
         details.id,
         'car_missing',

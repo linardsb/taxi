@@ -1,14 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { drivers, rides, users, vehicles, type Db } from '@taxi/db';
+import { drivers, rideEvents, rides, users, vehicles, type Db } from '@taxi/db';
 import {
+  CANCELLED_STATUSES,
   LANGUAGES,
   rideRequestSchema,
   type BookingChannel,
   type Language,
+  type OrderLegState,
   type RideRequest,
   type RideStatus,
 } from '@taxi/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { DRIZZLE } from '../../common/db/db.module';
 import { assertRequestNotErased } from '../privacy';
@@ -71,13 +73,26 @@ export class NotificationsRepository {
     return row ? toNotifiable(row) : undefined;
   }
 
-  /** Every leg's status in a multi-car order (#22), for `missingCarsNotice`. */
-  async orderLegStatuses(orderId: string): Promise<RideStatus[]> {
-    const rows = await this.db
-      .select({ status: rides.status })
+  /**
+   * Every leg of a multi-car order (#22), for `missingCarsNotice`. At most one
+   * event joins each: a cancelled status is terminal.
+   */
+  async orderLegs(orderId: string): Promise<OrderLegState[]> {
+    return this.db
+      .select({
+        status: rides.status,
+        cancelReasonCode: rideEvents.reasonCode,
+      })
       .from(rides)
+      .leftJoin(
+        rideEvents,
+        and(
+          eq(rideEvents.rideId, rides.id),
+          eq(rideEvents.kind, 'status'),
+          inArray(rideEvents.toStatus, [...CANCELLED_STATUSES]),
+        ),
+      )
       .where(eq(rides.orderId, orderId));
-    return rows.map((row) => row.status);
   }
 
   /**

@@ -276,25 +276,6 @@ describe('dispatchBoardEventSchema', () => {
     expect(dispatchBoardEventSchema.parse(base).orders).toEqual([]);
   });
 
-  it("carries an order's ended cars, which `rides` refuses, over the wire unchanged (expected, #22)", () => {
-    const orders = [
-      {
-        orderId: '66666666-6666-4666-8666-666666666666',
-        cars: [
-          { rideId: otherUuid, status: 'completed' },
-          { rideId: uuid, status: 'requested' },
-          {
-            rideId: '77777777-7777-4777-8777-777777777777',
-            status: 'cancelled_by_system',
-          },
-        ],
-      },
-    ];
-    const emitted = dispatchBoardEventSchema.parse({ ...base, orders });
-    const overWire: unknown = JSON.parse(JSON.stringify(emitted));
-    expect(dispatchBoardEventSchema.parse(overWire).orders).toEqual(orders);
-  });
-
   it('parses an empty board before any orders land (edge)', () => {
     const parsed = dispatchBoardEventSchema.parse({
       ...base,

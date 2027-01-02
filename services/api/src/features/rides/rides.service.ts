@@ -493,6 +493,7 @@ export class RidesService {
       at: new Date().toISOString(),
     });
 
-    return toRideCreated(legs, split);
+    const [order] = await this.rides.findOrderCars([found.ride.orderId]);
+    return toRideCreated(legs, split, order?.cars);
   }
 }

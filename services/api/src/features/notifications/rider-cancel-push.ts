@@ -4,6 +4,7 @@ import {
   type CancelReasonCode,
   type Language,
   type MessageKey,
+  type OrderLegState,
   type PushMessage,
   type RiderPushData,
   type RideStatus,
@@ -43,8 +44,8 @@ const MISSING_CARS_PUSH: Record<
 };
 
 /**
- * The cancel push, with the reason in the rider's language. `legStatuses` is
- * given when a car of a multi-car order ended with no driver (#22, Linards's
+ * The cancel push, with the reason in the rider's language. `legs` is given
+ * when a car of a multi-car order ended with no driver (#22, Linards's
  * Q1): the push then says how many cars are missing, in the wording
  * `missingCarsNotice` picks. With no driver at all, all the cars time out in
  * one sweeper pass, and the last cancel says that no car was found.
@@ -53,15 +54,15 @@ export function riderCancelPush(
   language: Language,
   ride: { id: string; orderId: string; status: RideStatus },
   code: CancelReasonCode,
-  legStatuses: readonly RideStatus[] | null,
+  legs: readonly OrderLegState[] | null,
 ): PushMessage {
   const data = {
     kind: 'ride_cancelled',
     rideId: ride.id,
     orderId: ride.orderId,
   } satisfies RiderPushData;
-  if (legStatuses !== null) {
-    const { kind, count } = missingCarsNotice(legStatuses);
+  if (legs !== null) {
+    const { kind, count } = missingCarsNotice(legs);
     const { title, body } = MISSING_CARS_PUSH[kind];
     return {
       title: formatMessage(language, title),

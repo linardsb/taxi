@@ -290,8 +290,9 @@ export const dispatchBoardEventSchema = z.object({
    * The multi-car orders (#22) with a car in `rides`, and every car of each:
    * ended cars too, in the order that numbers them ("car 2" is the second). A
    * one-car ride is in no order. The console gets an order's status and its
-   * missing-car count from these statuses with `orderProgressFor`, so the
-   * frame sends neither. A live car that `rides` lacks was cut by the row limit
+   * missing-car count from these cars with `orderProgressFor`, so the frame
+   * sends neither. `cancelReasonCode` is the stored code of a cancelled car,
+   * null for any other, and staff-only as the frame is. A live car that `rides` lacks was cut by the row limit
    * or had an unreadable request.
    *
    * `.default([])` for the same reason as `announceArrival` above.
@@ -304,6 +305,7 @@ export const dispatchBoardEventSchema = z.object({
           z.object({
             rideId: z.string().uuid(),
             status: z.enum(RIDE_STATUSES),
+            cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable(),
           }),
         ),
       }),

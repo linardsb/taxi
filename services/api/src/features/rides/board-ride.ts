@@ -4,6 +4,7 @@ import {
   type AddressPoint,
   type BoardRideStatus,
   type BookingChannel,
+  type CancelReasonCode,
   type RideStatus,
 } from '@taxi/shared';
 
@@ -14,7 +15,7 @@ import {
  * Split out of `rides.repository.ts` when #19 Phase C's `geozoneId` field took
  * that file past the 500-line cap. It is a projection, not a query: everything
  * here is pure, so it sits beside the repository rather than inside it and the
- * repository keeps only the reads. `findBoardRides` is the sole consumer.
+ * repository keeps only the reads. `RidesRepository` is the sole consumer.
  */
 
 /**
@@ -66,6 +67,17 @@ const BOARD_STATUS_SET = new Set<string>(BOARD_LIVE_RIDE_STATUSES);
  */
 export const isBoardStatus = (status: RideStatus): status is BoardRideStatus =>
   BOARD_STATUS_SET.has(status);
+
+/** A multi-car order's cars (#22), as `RidesRepository.findOrderCars` reads them. */
+export interface OrderCars {
+  orderId: string;
+  cars: {
+    id: string;
+    status: RideStatus;
+    /** The code its cancel stored; null while it is not cancelled. */
+    cancelReasonCode: CancelReasonCode | null;
+  }[];
+}
 
 /** One board row: the ride, its pickup, and who (if anyone) is on it. */
 export interface BoardRide {

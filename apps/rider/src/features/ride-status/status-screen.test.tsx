@@ -982,6 +982,18 @@ describe('StatusScreen', () => {
       },
     );
 
+    it('T15b speaks another car the dispatcher cancelled for no stated reason, and counts none missing (edge)', async () => {
+      order(1, { status: 'accepted' }, { status: 'accepted' });
+      const { rerender } = await render(<StatusScreen />);
+      announce.mockClear();
+
+      order(1, { status: 'accepted' }, { status: 'cancelled_by_dispatcher' });
+      await rerender(<StatusScreen />);
+
+      expect(spoken()).toEqual([car(2, t('rider.status.cancelled'))]);
+      expect(screen.queryByTestId('cars-missing')).toBeNull();
+    });
+
     it('T16 cancels only the car shown, and stays with the others (expected)', async () => {
       mockRequest.mockResolvedValue(undefined);
       order(2, { status: 'accepted' }, { status: 'accepted' }, {});

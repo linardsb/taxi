@@ -208,7 +208,7 @@ export class BoardService implements OnModuleInit, OnModuleDestroy {
       })),
       orders: orders.map(({ orderId, cars }) => ({
         orderId,
-        cars: cars.map((car) => ({ rideId: car.id, status: car.status })),
+        cars: cars.map(({ id, ...car }) => ({ rideId: id, ...car })),
       })),
       zones: zoneRows,
       drivers: online.flatMap((d, i) => {

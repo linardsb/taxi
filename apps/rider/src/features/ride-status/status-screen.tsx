@@ -156,7 +156,7 @@ export function StatusScreen() {
     status === null
       ? null
       : orderProgressFor(
-          legs.length > 0 ? legs.map((leg) => leg.status) : [status],
+          legs.length > 0 ? legs : [{ status, cancelReasonCode }],
         );
   // The way back to booking waits for the ORDER to end: with other cars still
   // coming, it would take the rider away from them.

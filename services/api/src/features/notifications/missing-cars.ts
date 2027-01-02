@@ -5,7 +5,7 @@ import {
   orderProgressFor,
   type Language,
   type MessageKey,
-  type RideStatus,
+  type OrderLegState,
 } from '@taxi/shared';
 
 /*
@@ -22,13 +22,13 @@ export type MissingCarsKind = 'none_found' | 'others_coming' | 'book_again';
  * not on its way. With every car cancelled, no car was found. Otherwise the
  * rider may book the missing cars again.
  */
-export function missingCarsNotice(legStatuses: readonly RideStatus[]): {
+export function missingCarsNotice(legs: readonly OrderLegState[]): {
   kind: MissingCarsKind;
   count: number;
 } {
-  const { status, missingCars } = orderProgressFor(legStatuses);
-  const othersComing = legStatuses.some((leg) =>
-    isInStatusSet(ACTIVE_DRIVER_RIDE_STATUSES, leg),
+  const { status, missingCars } = orderProgressFor(legs);
+  const othersComing = legs.some((leg) =>
+    isInStatusSet(ACTIVE_DRIVER_RIDE_STATUSES, leg.status),
   );
   return {
     kind:
@@ -50,8 +50,8 @@ const SMS_KEY: Record<MissingCarsKind, MessageKey> = {
 /** The phone rider's missing-car text. */
 export function missingCarsSms(
   language: Language,
-  legStatuses: readonly RideStatus[],
+  legs: readonly OrderLegState[],
 ): string {
-  const { kind, count } = missingCarsNotice(legStatuses);
+  const { kind, count } = missingCarsNotice(legs);
   return formatMessage(language, SMS_KEY[kind], { count });
 }
