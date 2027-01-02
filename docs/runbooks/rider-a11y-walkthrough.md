@@ -297,10 +297,18 @@ TalkBack on this stack (#259 R11). Proven only by RNTL (`TextField.test.tsx`);
 no screen reader has heard it on the rider app.
 
 - **Gesture:** on the verify screen, type six wrong digits. On `/book/status`,
-  open «Atcelt braucienu», pick «Cits iemesls» (the only rider reason that needs
-  a note; any other reason cancels the ride at once), leave the note empty and
-  activate «Apstiprināt atcelšanu».
+  open «Atcelt braucienu» and pick «Cits iemesls», the only rider reason that
+  needs a note. A tap on a reason only chooses it; «Apstiprināt atcelšanu» sends
+  the cancel. «Cits iemesls» hides the other reasons and opens the note field,
+  so moving to another reason from there takes two taps by design: «Cits
+  iemesls» again (which also clears the note), then the reason. Leave the note
+  empty and activate «Apstiprināt atcelšanu».
 - **Pass (TalkBack and VoiceOver):**
+  - the tap on «Cits iemesls» sends nothing: the note field opens and takes
+    focus (TalkBack may speak the field label rather than «selected»; do not
+    fail on that). Move focus up: «Cits iemesls» is the only reason left and is
+    read as selected, and «Apstiprināt atcelšanu» is present. The ride is not
+    cancelled.
   - after the wrong code, «Kods. Nepareizs vai novecojis kods» is spoken once;
   - after the empty note, «Iemesls, bez vārdiem un tālruņa numuriem. Uzrakstiet
     īsu iemeslu» is spoken once.
