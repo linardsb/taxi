@@ -23,6 +23,7 @@ The repo's own rules apply in full: `CLAUDE.md` with its hard rules and its defi
 
 - Open every pull request as a draft and leave it one. CI runs on drafts, and only CI's `ready` job takes a pull request out of draft (`docs/runbooks/pr-gate.md` §1).
 - No AI attribution in commits, pull requests, issues or reports.
+- A pull request that leaves its issue open says `Part of #N` or `Refs #N` only. Never write close, closes, closed, fix, fixes, fixed, resolve, resolves or resolved followed by `#N` in its body or commits, not even negated: GitHub closes the issue at merge. Use `Closes #N` only when the pull request finishes the issue.
 
 ## The gate
 
