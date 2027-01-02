@@ -411,8 +411,9 @@ export class RideNotificationsService {
    * hold everywhere, but the host gate is enforced only under
    * `NODE_ENV === 'production'`; dev and CI default to `http://localhost:3000`,
    * a 14-character host — four OVER the ceiling the derivation solves for. At
-   * that host an ordinary RU `driver_assigned` is already 2 segments, so LOCALLY
-   * this warn says nothing about the derivation.
+   * that host a driver called *Aleksandrs* (10) in plate `LV-12345` (8) at a
+   * 5-minute ETA renders RU `driver_assigned` at 71 characters / 2 segments
+   * (`observed`), so LOCALLY this warn says nothing about the derivation.
    * `ride-notifications.service.spec.ts` pins the production case by
    * overriding the host to the enforced ceiling.
    */
