@@ -1,5 +1,9 @@
 import { customers, rides, savedPlaces, users } from '@taxi/db';
-import { IDEMPOTENCY_KEY_HEADER, type CallerLookup } from '@taxi/shared';
+import {
+  IDEMPOTENCY_KEY_HEADER,
+  rideCreatedSchema,
+  type CallerLookup,
+} from '@taxi/shared';
 import { eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
@@ -97,6 +101,38 @@ describe('customers (#19)', () => {
     // for THAT trip (evidence F2.2's "Clean jobs" rule).
     expect(lookup.recentRides[0]).not.toHaveProperty('paymentMethod');
     expect(lookup.recentRides[0]).not.toHaveProperty('note');
+  });
+
+  it('lists a three-car order as one recent trip, newest first (edge — #22)', async () => {
+    const caller = p(16);
+    const bookFrom = async (address: string, vehicleCount: number) => {
+      const res = await http
+        .post('/dispatch/bookings')
+        .set('authorization', dispatcherAuth)
+        .set(IDEMPOTENCY_KEY_HEADER, randomUUID())
+        .send({
+          callerPhone: caller,
+          pickup: { ...PICKUP, address },
+          destination: DESTINATION,
+          paymentMethod: 'card',
+          vehicleCount,
+        })
+        .expect(201);
+      const { ride, order } = rideCreatedSchema.parse(res.body);
+      createdRides.push(...(order?.legs ?? [ride]).map((leg) => leg.id));
+    };
+    await bookFrom('Hanzas iela, Rīga', 1);
+    await bookFrom('Hotel Roma, Rīga', 3);
+
+    const res = await http
+      .get('/customers/lookup')
+      .query({ phone: caller })
+      .set('authorization', dispatcherAuth)
+      .expect(200);
+
+    expect(
+      (res.body as CallerLookup).recentRides.map((r) => r.pickup.address),
+    ).toEqual(['Hotel Roma, Rīga', 'Hanzas iela, Rīga']);
   });
 
   it('answers null for a number that has never rung (edge)', async () => {

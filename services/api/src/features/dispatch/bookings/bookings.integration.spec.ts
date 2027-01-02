@@ -1,5 +1,16 @@
-import { customers, dispatchAuditLog, rides, users } from '@taxi/db';
-import { authSessionSchema, IDEMPOTENCY_KEY_HEADER } from '@taxi/shared';
+import {
+  customers,
+  dispatchAuditLog,
+  rideEvents,
+  rides,
+  users,
+} from '@taxi/db';
+import {
+  authSessionSchema,
+  IDEMPOTENCY_KEY_HEADER,
+  rideCreatedSchema,
+  trackingLink,
+} from '@taxi/shared';
 import { Logger } from '@nestjs/common';
 import { eq, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
@@ -10,6 +21,7 @@ import {
   phoneFor,
   type TestApp,
 } from '../../../../test/harness';
+import { APP_ENV, type Env } from '../../../common/config/env.schema';
 import { AuthTokenService } from '../../auth';
 import { PricingService } from '../../pricing';
 import { RidesRepository } from '../../rides';
@@ -445,6 +457,85 @@ describe('POST /dispatch/bookings (#19)', () => {
     const appRideId = (app.body as { ride: { id: string } }).ride.id;
     createdRides.push(appRideId);
     expect(await auditRowsFor(appRideId)).toHaveLength(0);
+  });
+
+  it('books three cars as one phone order with one text, and a replay adds no ride and no text (expected — #22)', async () => {
+    const caller = p(43);
+    const key = randomUUID();
+    const texts = async (count: number) => {
+      const deadline = Date.now() + 3_000;
+      while (
+        ctx.sms.messagesFor(caller).length < count &&
+        Date.now() < deadline
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      return ctx.sms.messagesFor(caller);
+    };
+    const bookedRides = async (orderId: string) => {
+      const rows = await ctx.db
+        .select()
+        .from(rides)
+        .where(eq(rides.orderId, orderId));
+      return rows.sort((a, b) => (a.id < b.id ? -1 : 1));
+    };
+    const baseUrl = ctx.app.get<Env>(APP_ENV).PUBLIC_TRACKING_BASE_URL;
+    const linkTo = (row: { trackingToken: string | null }) =>
+      trackingLink(baseUrl, row.trackingToken!, 'lv');
+
+    const first = await book(caller, key, { vehicleCount: 3 });
+    expect(first.status).toBe(201);
+    const { ride } = rideCreatedSchema.parse(first.body);
+    const cars = await bookedRides(ride.orderId);
+    createdRides.push(...cars.map((car) => car.id));
+    await texts(1);
+    const replay = await book(caller, key, { vehicleCount: 3 });
+    expect(replay.status).toBe(201);
+
+    // Every ride of the caller, so a replay under a new order would show too.
+    expect((await ridesForPhone(caller)).map((r) => r.id).sort()).toEqual(
+      cars.map((car) => car.id),
+    );
+    expect(cars.map((car) => car.bookingChannel)).toEqual([
+      'phone',
+      'phone',
+      'phone',
+    ]);
+    const created = await ctx.db
+      .select({
+        rideId: rideEvents.rideId,
+        kind: rideEvents.kind,
+        actorId: rideEvents.actorId,
+      })
+      .from(rideEvents)
+      .where(
+        inArray(
+          rideEvents.rideId,
+          cars.map((car) => car.id),
+        ),
+      )
+      .orderBy(rideEvents.rideId);
+    expect(created).toEqual(
+      cars.map((car) => ({
+        rideId: car.id,
+        kind: 'created',
+        actorId: dispatcherId,
+      })),
+    );
+
+    // The send is not awaited, so a later booking's text is the proof that the
+    // replay sent none before it.
+    const later = await book(caller, randomUUID());
+    const laterRide = rideCreatedSchema.parse(later.body).ride;
+    createdRides.push(laterRide.id);
+    const [laterRow] = await bookedRides(laterRide.orderId);
+    expect(await texts(2)).toEqual([
+      [
+        'Jūsu pasūtījums ir rezervēts. Taksometri: 3.',
+        ...cars.map(linkTo),
+      ].join('\n'),
+      `Jūsu taksometrs ir rezervēts. ${linkTo(laterRow!)}`,
+    ]);
   });
 
   describe('provisional callers (#123)', () => {
