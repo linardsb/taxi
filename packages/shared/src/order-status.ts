@@ -86,6 +86,14 @@ export function isMissingLeg(leg: OrderLegState): boolean {
   return phaseOf(leg) === 'missing';
 }
 
+/**
+ * Whether no driver has accepted the ride yet, an offer on a driver's screen
+ * included. The rider app's status words and its search minute read this.
+ */
+export function isWaitingForDriver(status: RideStatus): boolean {
+  return LEG_PHASE[status] === 'waiting';
+}
+
 /** The order's status and missing-car count, from its legs. */
 export function orderProgressFor(
   legs: readonly OrderLegState[],

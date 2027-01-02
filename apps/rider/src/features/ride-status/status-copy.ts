@@ -1,4 +1,5 @@
 import {
+  isWaitingForDriver,
   REASON_LABEL_KEYS,
   spaced,
   type CancelReasonCode,
@@ -8,10 +9,10 @@ import {
 import type { T } from '@/features/i18n';
 
 /**
- * Status → catalog copy. `requested` is "finding a car"; `arriving` is "the
- * driver is on the way"; `arrived` is "the car is here"; `in_progress` is "the
- * ride has started"; any other status past requested that has no line of its own
- * is "a car has been found".
+ * Status → catalog copy. Until a driver accepts it is "finding a car", an offer
+ * on a driver's screen included; `accepted` is "a car has been found";
+ * `arriving` is "the driver is on the way"; `arrived` is "the car is here";
+ * `in_progress` is "the ride has started".
  *
  * `arrived` is called out on its own because #135 stopped sending the
  * `driver_arrived` SMS to app bookings — while this screen is in front this line
@@ -31,7 +32,7 @@ function statusKey(
   hasPin: boolean,
   cancelReasonCode: CancelReasonCode | null,
 ): MessageKey {
-  if (status === null || status === 'requested' || status === 'scheduled') {
+  if (status === null || isWaitingForDriver(status)) {
     return stillSearching
       ? 'rider.status.still_searching'
       : 'rider.status.searching';

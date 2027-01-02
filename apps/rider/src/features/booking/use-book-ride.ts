@@ -60,12 +60,26 @@ export function useBookRide(
   const { api } = useSession();
   const t = useT();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<MessageKey | null>(null);
+  // A failure is about the two addresses it was sent with, so it goes when
+  // either changes, and one that arrives after the change never shows. It is
+  // cleared, not just hidden: a saved place tapped again is the SAME object, so
+  // hiding would bring the old message back and speak it again.
+  const [failure, setFailure] = useState<{
+    key: MessageKey;
+    draft: BookingDraft;
+  } | null>(null);
+  if (
+    failure !== null &&
+    (failure.draft.pickup !== draft.pickup ||
+      failure.draft.dropoff !== draft.dropoff)
+  ) {
+    setFailure(null);
+  }
 
   const book = useCallback(async (): Promise<BookedRide | null> => {
     if (draft.pickup === null || draft.dropoff === null) return null;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     try {
       for (let attempt = 0; ; attempt += 1) {
         try {
@@ -87,7 +101,7 @@ export function useBookRide(
         } catch (e) {
           const err = e instanceof ApiError ? e : null;
           if (err?.status !== 409 || attempt >= MAX_RETRIES) {
-            setError(errorMessageKey(err?.code ?? 'generic'));
+            setFailure({ key: errorMessageKey(err?.code ?? 'generic'), draft });
             return null;
           }
           await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
@@ -98,5 +112,5 @@ export function useBookRide(
     }
   }, [api, draft, pickupPin, announceArrival, t]);
 
-  return { book, busy, error };
+  return { book, busy, error: failure?.key ?? null };
 }

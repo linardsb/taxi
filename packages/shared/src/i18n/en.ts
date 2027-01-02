@@ -429,6 +429,10 @@ export const en = {
   'rider.status.pin': 'Your PIN: {pin}',
   'rider.status.eta_pickup': 'Driver arrives in ~{eta} min',
   'rider.status.eta_destination': 'At your destination in ~{eta} min',
+  'rider.status.eta_pickup_under_minute':
+    'Driver arrives in less than a minute',
+  'rider.status.eta_destination_under_minute':
+    'At your destination in less than a minute',
   'rider.status.position_at': 'Driver location updated {time}',
   'rider.status.request_announce': 'Ask the driver to call out',
   'rider.status.request_announce_hint': 'The driver calls "Sakta" aloud.',
