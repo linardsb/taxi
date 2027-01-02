@@ -21,6 +21,7 @@ import {
   AssignDialog,
   assignVerb,
   CancelDialog,
+  carNumberOf,
   PinDialog,
   pickupZoneOf,
   useAssign,
@@ -279,6 +280,7 @@ export default function DispatchPage() {
         >
           <RideQueue
             rides={frame.rides}
+            orders={frame.orders}
             serverNowMs={serverNowMs}
             flashRideIds={flashRideIds}
             onAssign={openAssign}
@@ -327,6 +329,7 @@ export default function DispatchPage() {
           // inherits the previous one's picked driver or typed reason.
           key={target.rideId}
           verb={assignVerb(target.status) ?? 'assign'}
+          carNumber={carNumberOf(frame, target.rideId)}
           pickupZoneName={pickupZoneOf(frame, target.rideId)}
           drivers={assignApi.roster}
           loadingRoster={assignApi.loadingRoster}
@@ -360,6 +363,7 @@ export default function DispatchPage() {
       {target?.kind === 'cancel' && (
         <CancelDialog
           key={target.rideId}
+          carNumber={carNumberOf(frame, target.rideId)}
           submitting={assignApi.submitting}
           errorKey={assignApi.errorKey}
           disabledReasonKey={disabledReasonKey}
@@ -375,6 +379,7 @@ export default function DispatchPage() {
       {target?.kind === 'pin' && (
         <PinDialog
           key={target.rideId}
+          carNumber={carNumberOf(frame, target.rideId)}
           state={pinApi.state}
           onClose={() => {
             clearPin();

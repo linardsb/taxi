@@ -9,7 +9,7 @@ import {
 import { useState } from 'react';
 import type { AssignVerb } from './assign-state';
 import { driverWarning, warningKey } from './assign-state';
-import { DialogShell, dialogButtonStyle } from './dialog-shell';
+import { DialogShell, dialogButtonStyle, dialogTitle } from './dialog-shell';
 import { DriverPicker } from './driver-picker';
 
 const LANG: Language = 'lv';
@@ -31,6 +31,7 @@ const LANG: Language = 'lv';
  */
 export function AssignDialog({
   verb,
+  carNumber,
   pickupZoneName,
   drivers,
   loadingRoster,
@@ -42,6 +43,8 @@ export function AssignDialog({
   onClose,
 }: Readonly<{
   verb: AssignVerb;
+  /** The car's number in a multi-car order (#22); null for a ride on its own. */
+  carNumber: number | null;
   pickupZoneName: string | null;
   drivers: readonly DispatchDriver[];
   loadingRoster: boolean;
@@ -68,9 +71,12 @@ export function AssignDialog({
    */
   const showPicker = picked === null || errorKey !== null;
 
-  const title = formatMessage(
-    LANG,
-    verb === 'assign' ? 'console.assign_title' : 'console.reassign_title',
+  const title = dialogTitle(
+    formatMessage(
+      LANG,
+      verb === 'assign' ? 'console.assign_title' : 'console.reassign_title',
+    ),
+    carNumber,
   );
   const warning = picked === null ? null : driverWarning(picked);
 

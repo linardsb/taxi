@@ -1,7 +1,7 @@
 'use client';
 
 import { formatMessage, type Language } from '@taxi/shared';
-import { DialogShell, dialogButtonStyle } from './dialog-shell';
+import { DialogShell, dialogButtonStyle, dialogTitle } from './dialog-shell';
 import type { PinState } from './use-pickup-pin';
 
 const LANG: Language = 'lv';
@@ -15,12 +15,18 @@ const LANG: Language = 'lv';
  * moment they replace the loading text.
  */
 export function PinDialog({
+  carNumber,
   state,
   onClose,
-}: Readonly<{ state: PinState; onClose: () => void }>) {
+}: Readonly<{
+  /** The car's number in a multi-car order (#22); null for a ride on its own. */
+  carNumber: number | null;
+  state: PinState;
+  onClose: () => void;
+}>) {
   return (
     <DialogShell
-      title={formatMessage(LANG, 'console.pin_title')}
+      title={dialogTitle(formatMessage(LANG, 'console.pin_title'), carNumber)}
       onClose={onClose}
     >
       {state.kind === 'error' ? (

@@ -1,5 +1,6 @@
 import {
   addressPointSchema,
+  MAX_ORDER_CARS,
   phoneSchema,
   type AddressPoint,
   type MessageKey,
@@ -55,6 +56,8 @@ export interface BookingDraft {
   callerName: string;
   pickup: DraftAddress;
   destination: DraftAddress;
+  /** How many cars to send (#22), 1 to `MAX_ORDER_CARS`. */
+  vehicleCount: number;
   note: string;
   /**
    * The caller's pickup opt-ins (#275): `options.pickupPin` and
@@ -81,6 +84,7 @@ export function emptyDraft(idempotencyKey: string): BookingDraft {
     callerName: '',
     pickup: emptyAddress(),
     destination: emptyAddress(),
+    vehicleCount: 1,
     note: '',
     pickupPin: false,
     announceArrival: false,
@@ -209,6 +213,8 @@ const draftSchema = z.object({
   callerName: z.string(),
   pickup: draftAddressSchema,
   destination: draftAddressSchema,
+  // Defaulted for the same reason as the two options below (#22).
+  vehicleCount: z.number().int().min(1).max(MAX_ORDER_CARS).default(1),
   note: z.string(),
   // No `paymentMethod` since #317: card is the only method. Non-strict on
   // purpose — a draft persisted before #317 still carries the key, and

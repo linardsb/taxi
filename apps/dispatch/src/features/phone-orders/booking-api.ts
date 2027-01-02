@@ -144,11 +144,14 @@ export function listVenues(): Promise<VenueEntry[]> {
  * `Idempotency-Key` is the header the api REQUIRES, and the draft mints it
  * once. That pairing is what makes a retry after a timeout replay the first
  * ride instead of dispatching a second car.
+ *
+ * `cars` is how many the api booked (#22): a one-car booking answers with no
+ * `order`.
  */
 export function book(
   body: DispatcherBookingBody,
   idempotencyKey: string,
-): Promise<{ rideId: string }> {
+): Promise<{ rideId: string; cars: number }> {
   return authedFetch('/dispatch/bookings', {
     method: 'POST',
     headers: {
@@ -158,8 +161,14 @@ export function book(
     body: JSON.stringify(body),
   }).then((response) =>
     z
-      .object({ ride: z.object({ id: z.string() }) })
-      .transform((parsed) => ({ rideId: parsed.ride.id }))
+      .object({
+        ride: z.object({ id: z.string() }),
+        order: z.object({ legs: z.array(z.unknown()) }).optional(),
+      })
+      .transform(({ ride, order }) => ({
+        rideId: ride.id,
+        cars: order?.legs.length ?? 1,
+      }))
       .parse(response),
   );
 }

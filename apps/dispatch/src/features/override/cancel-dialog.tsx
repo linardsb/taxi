@@ -8,6 +8,7 @@ import {
   type Language,
   type MessageKey,
 } from '@taxi/shared';
+import { dialogTitle } from './dialog-shell';
 import { ReasonDialog, type ReasonDialogText } from './reason-dialog';
 
 const LANG: Language = 'lv';
@@ -37,12 +38,15 @@ const TEXT: ReasonDialogText = {
  * required reason (#316, K2) and its rules are `ReasonDialog`'s.
  */
 export function CancelDialog({
+  carNumber,
   submitting,
   errorKey,
   disabledReasonKey,
   onConfirm,
   onClose,
 }: Readonly<{
+  /** The car's number in a multi-car order (#22); null for a ride on its own. */
+  carNumber: number | null;
   submitting: boolean;
   errorKey: MessageKey | null;
   disabledReasonKey: MessageKey | null;
@@ -54,7 +58,10 @@ export function CancelDialog({
 }>) {
   return (
     <ReasonDialog
-      title={formatMessage(LANG, 'console.cancel_title')}
+      title={dialogTitle(
+        formatMessage(LANG, 'console.cancel_title'),
+        carNumber,
+      )}
       reasons={CONSOLE_REASONS}
       labels={REASON_LABEL_KEYS}
       text={TEXT}

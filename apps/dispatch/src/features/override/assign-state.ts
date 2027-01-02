@@ -182,3 +182,18 @@ export function pickupZoneOf(
     frame?.drivers.find((d) => d.driverId === ride.driverId)?.zoneName ?? null
   );
 }
+
+/**
+ * The car's number in its multi-car order (#22), as its card shows it: its
+ * 1-based place in the frame's list. Null for a ride booked alone.
+ */
+export function carNumberOf(
+  frame: DispatchBoardEvent | null,
+  rideId: string,
+): number | null {
+  for (const { cars } of frame?.orders ?? []) {
+    const index = cars.findIndex((car) => car.rideId === rideId);
+    if (index !== -1) return index + 1;
+  }
+  return null;
+}

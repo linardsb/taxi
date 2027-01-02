@@ -91,9 +91,16 @@ export interface BookingForm {
   /** The api's own retry window, for the one message that interpolates it. */
   errorRetrySeconds: number | null;
   bookedRideId: string | null;
+  /**
+   * How many cars the api booked and how many were asked for (#22), set with
+   * `bookedRideId`. They differ when the count was changed after a booking that
+   * timed out: the same key replays the first booking, with its own count.
+   */
+  bookedCars: { cars: number; asked: number } | null;
   setPhone: (phone: string) => void;
   setCallerName: (name: string) => void;
   setNote: (note: string) => void;
+  setVehicleCount: (count: number) => void;
   setPickupPin: (on: boolean) => void;
   setAnnounceArrival: (on: boolean) => void;
   setAddressTextFor: (field: AddressField, text: string) => void;
@@ -143,6 +150,7 @@ export function useBookingForm(offline: boolean): BookingForm {
     null,
   );
   const [bookedRideId, setBookedRideId] = useState<string | null>(null);
+  const [bookedCars, setBookedCars] = useState<BookingForm['bookedCars']>(null);
   const inFlight = useRef(false);
 
   const handleAuthFailure = useCallback(() => {
@@ -228,6 +236,11 @@ export function useBookingForm(offline: boolean): BookingForm {
     (value: string) => setDraft((current) => ({ ...current, note: value })),
     [],
   );
+  const setVehicleCount = useCallback(
+    (count: number) =>
+      setDraft((current) => ({ ...current, vehicleCount: count })),
+    [],
+  );
   const setPickupPin = useCallback(
     (on: boolean) => setDraft((current) => ({ ...current, pickupPin: on })),
     [],
@@ -253,7 +266,7 @@ export function useBookingForm(offline: boolean): BookingForm {
   /**
    * STABLE FIELDS ONLY — pickup, dropoff, and (through the phone field) the
    * passenger. Never the payment method, never the note, never the category,
-   * never the pickup options (#275):
+   * never the pickup options (#275), never the number of cars (#22):
    * evidence F2.2's "Clean jobs" toggle exists because prefilling per-trip
    * fields produces confidently wrong bookings.
    */
@@ -295,6 +308,7 @@ export function useBookingForm(offline: boolean): BookingForm {
     setErrorKey(null);
     setErrorRetrySeconds(null);
     setBookedRideId(null);
+    setBookedCars(null);
     clearStoredDraft();
   }, []);
 
@@ -325,10 +339,11 @@ export function useBookingForm(offline: boolean): BookingForm {
           announceArrival: draft.announceArrival,
         },
         paymentMethod: 'card',
-        vehicleCount: 1,
+        vehicleCount: draft.vehicleCount,
       };
-      const { rideId } = await book(body, draft.idempotencyKey);
+      const { rideId, cars } = await book(body, draft.idempotencyKey);
       setBookedRideId(rideId);
+      setBookedCars({ cars, asked: draft.vehicleCount });
       // THE KEY IS SPENT — rotate it here, not only in `reset()`.
       //
       // `reset()` is reachable only from «Jauns pasūtījums»; «Aizvērt» beside
@@ -371,9 +386,11 @@ export function useBookingForm(offline: boolean): BookingForm {
     errorKey,
     errorRetrySeconds,
     bookedRideId,
+    bookedCars,
     setPhone,
     setCallerName,
     setNote,
+    setVehicleCount,
     setPickupPin,
     setAnnounceArrival,
     setAddressTextFor,
