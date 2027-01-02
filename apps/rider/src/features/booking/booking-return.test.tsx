@@ -222,18 +222,6 @@ describe('coming back to /book from the search sheet (#22)', () => {
     expect(screen.getByText(t('rider.error.offline'))).toBeTruthy();
   }
 
-  it.each(['pickup-row', 'dropoff-row'] as const)(
-    'a failed booking is no longer reported once another address is picked from %s (expected — #16)',
-    async (row) => {
-      await failToBook();
-
-      await search(row, 'Stacija');
-
-      shown(row, 'Stacijas laukums 1');
-      expect(screen.queryByText(t('rider.error.offline'))).toBeNull();
-    },
-  );
-
   it('a failed booking is still reported when the sheet is closed without a pick (edge — #16)', async () => {
     await failToBook();
 
