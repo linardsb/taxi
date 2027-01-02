@@ -11,6 +11,7 @@ import {
   type Ride,
   type RideStatus,
   type SmsProvider,
+  smsSegments,
 } from '@taxi/shared';
 import type { Env } from '../../common/config/env.schema';
 import type { DriverLocationStore } from '../drivers';
@@ -918,6 +919,58 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
           `repo.driverCard(${VEHICLE_ID})`,
           'sms.send',
         ]);
+      },
+    );
+
+    it('logs the send as driver_cancelled, which the SMS spend figure reads (expected)', async () => {
+      const logged = jest.spyOn(Logger.prototype, 'log').mockImplementation();
+      const { service } = build({ details: byPhone });
+
+      await service.onStatus(cancelled, 'accepted', 'driver_vehicle_problem');
+
+      expect(logged).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'ride.notifications.sms_sent',
+          kind: 'driver_cancelled',
+          channel: 'phone',
+        }),
+      );
+      logged.mockRestore();
+    });
+
+    // A ride with no car on it stands in for every case where the plate cannot
+    // be read.
+    it("writes a plain '-' for a plate it cannot read, so the EN text stays one part (edge)", async () => {
+      const { service, sent } = build({
+        language: 'en',
+        details: { ...byPhone, driverId: null, vehicleId: null },
+      });
+
+      await service.onStatus(cancelled, 'accepted', 'driver_rider_no_show');
+
+      expect(sent).toEqual([
+        {
+          phone: '+37127000001',
+          body: 'The driver cancelled your ride (-). Reason: Rider did not show up. You can book again.',
+        },
+      ]);
+      expect(smsSegments(sent[0]!.body)).toBe(1);
+    });
+
+    // A rider's code never reaches here today (`reasonShownToRider` drops it);
+    // it is passed anyway, so the test reads `phoneCancelKind` itself.
+    it.each([
+      ['cancelled_by_rider', 'rider_changed_plans'],
+      ['cancelled_by_dispatcher', 'dispatcher_no_driver_available'],
+      ['cancelled_by_system', 'system_no_driver_found'],
+    ] as const)(
+      'sends no driver-cancel text when a one-car phone ride ends %s (edge)',
+      async (status, code) => {
+        const { service, sent } = build({ details: notifiable({ status }) });
+
+        await service.onStatus(transitioned(status), 'accepted', code);
+
+        expect(sent).toEqual([]);
       },
     );
 

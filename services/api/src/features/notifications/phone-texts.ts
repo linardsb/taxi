@@ -87,7 +87,8 @@ export async function phoneCancelSms(
         ? 'sms.driver_cancelled_car'
         : 'sms.driver_cancelled',
       {
-        plate: card?.plate ?? '—',
+        // A plain '-', not '—': GSM-7, so the EN text stays one part.
+        plate: card?.plate ?? '-',
         reason: formatMessage(rider.language, REASON_LABEL_KEYS[code]),
       },
     ),
