@@ -880,13 +880,117 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
     );
   });
 
-  it('a phone booking gets no push and no SMS (edge)', async () => {
-    const { service, sent, calls } = build();
+  describe('a phone booking, texted instead (Linards, 2 Jan)', () => {
+    const byPhone = notifiable({ status: 'cancelled_by_driver' });
 
-    await service.onStatus(cancelled, 'accepted', 'driver_other');
+    it.each([
+      [
+        'lv',
+        'driver_vehicle_problem',
+        'Šoferis atcēla braucienu (AB-1234). Iemesls: Problēma ar auto. Varat pasūtīt vēlreiz.',
+      ],
+      // «Cits» shows its label: the driver's own text never leaves the api here.
+      [
+        'ru',
+        'driver_other',
+        'Водитель отменил поездку (AB-1234). Причина: Другая причина. Можно заказать снова.',
+      ],
+      [
+        'en',
+        'driver_rider_no_show',
+        'The driver cancelled your ride (AB-1234). Reason: Rider did not show up. You can book again.',
+      ],
+    ] as const)(
+      'texts the caller the plate and the reason, and pushes nothing — %s (expected)',
+      async (language, code, body) => {
+        const { service, sent, pushed, calls } = build({
+          language,
+          details: byPhone,
+        });
 
-    expect(sent).toHaveLength(0);
-    expect(calls).toEqual(['repo.rideById']);
+        await service.onStatus(cancelled, 'accepted', code);
+
+        expect(sent).toEqual([{ phone: '+37127000001', body }]);
+        expect(pushed).toEqual([]);
+        expect(calls).toEqual([
+          'repo.rideById',
+          'repo.riderContact',
+          `repo.driverCard(${VEHICLE_ID})`,
+          'sms.send',
+        ]);
+      },
+    );
+
+    it('names one car of a three-car order by its plate, with no count (edge)', async () => {
+      const { service, sent, pushed, calls } = build({
+        details: {
+          ...byPhone,
+          request: { ...byPhone.request, vehicleCount: 3 },
+        },
+      });
+
+      await service.onStatus(cancelled, 'accepted', 'driver_safety_concern');
+
+      expect(sent).toEqual([
+        {
+          phone: '+37127000001',
+          body: 'Šoferis atcēla auto AB-1234. Iemesls: Drošības apsvērumi. Varat pasūtīt vēlreiz.',
+        },
+      ]);
+      expect(pushed).toEqual([]);
+      expect(calls).not.toContain(`repo.orderLegs(${ORDER_ID})`);
+    });
+
+    it('bills the longest body within its two parts, with no multi-segment warn (edge)', async () => {
+      const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const { service, sent } = build({
+        language: 'ru',
+        details: byPhone,
+        plate: 'A'.repeat(10), // `vehicleSchema.plate`'s `.max(10)`
+      });
+
+      await service.onStatus(cancelled, 'accepted', 'driver_safety_concern');
+
+      expect(sent[0]?.body).toHaveLength(95);
+      expect(warned).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'ride.notifications.sms_multi_segment',
+        }),
+      );
+      warned.mockRestore();
+    });
+
+    it('when the SMS provider throws it resolves and alerts the dispatcher to the lost text (failure)', async () => {
+      const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+      const { service, emitted } = build({ details: byPhone, smsThrows: true });
+
+      await expect(
+        service.onStatus(cancelled, 'accepted', 'driver_vehicle_problem'),
+      ).resolves.toBeUndefined();
+
+      expect(emitted).toEqual([
+        {
+          event: 'dispatch:sms_failed',
+          payload: {
+            rideId: RIDE_ID,
+            kind: 'driver_cancelled',
+            at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown,
+          },
+        },
+      ]);
+      expect(logged).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'ride.notifications.sms_send_failed',
+          kind: 'driver_cancelled',
+          reason: 'gateway down',
+        }),
+      );
+      // A lost text is the SMS alarm, not the lost-push log.
+      expect(warned).not.toHaveBeenCalled();
+      logged.mockRestore();
+      warned.mockRestore();
+    });
   });
 
   it.each([
