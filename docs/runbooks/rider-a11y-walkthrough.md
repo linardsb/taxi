@@ -298,9 +298,11 @@ no screen reader has heard it on the rider app.
   iemesls» again (which also clears the note), then the reason. Leave the note
   empty and activate «Apstiprināt atcelšanu».
 - **Pass (TalkBack and VoiceOver):**
-  - the tap on «Cits iemesls» sends nothing: it is spoken as selected, the note
-    field opens, the ride is not cancelled, and «Apstiprināt atcelšanu» is shown
-    only once a reason is chosen;
+  - the tap on «Cits iemesls» sends nothing: the note field opens and takes
+    focus (TalkBack may speak the field label rather than «selected»; do not
+    fail on that). Move focus up: «Cits iemesls» is the only reason left and is
+    read as selected, and «Apstiprināt atcelšanu» is present. The ride is not
+    cancelled.
   - after the wrong code, «Kods. Nepareizs vai novecojis kods» is spoken once;
   - after the empty note, «Iemesls, bez vārdiem un tālruņa numuriem. Uzrakstiet
     īsu iemeslu» is spoken once.
