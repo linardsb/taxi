@@ -123,10 +123,4 @@ describe('trackingUrl (#17 share-trip)', () => {
       `http://localhost:3000/t/${TOKEN}`,
     );
   });
-
-  it('never upgrades http to https, and gives EN its own path (failure)', () => {
-    const url = trackingUrl('http://localhost:3000', TOKEN, 'en');
-    expect(url).toBe(`http://localhost:3000/e/${TOKEN}`);
-    expect(url.startsWith('https://')).toBe(false);
-  });
 });

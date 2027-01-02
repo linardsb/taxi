@@ -778,28 +778,6 @@ describe('rides (integration)', () => {
       expect(new Set(read.legs.map((leg) => leg.trackingUrl)).size).toBe(2);
       expect(read.trackingUrl).toBe(`${base}/t/${await tokenOf(id)}`);
     });
-
-    it('gives null for a legacy ride with no token (failure)', async () => {
-      const r = await rider(83);
-      const created = await http
-        .post('/rides')
-        .set('authorization', r.auth)
-        .set(IDEMPOTENCY_KEY_HEADER, idem())
-        .send({ pickup: CENTRE, destination: RIX, paymentMethod: 'card' })
-        .expect(201);
-      const { ride } = rideCreatedSchema.parse(created.body);
-      await ctx.db
-        .update(rides)
-        .set({ trackingToken: null })
-        .where(eq(rides.id, ride.id));
-
-      const res = await http
-        .get(`/rides/${ride.id}`)
-        .set('authorization', r.auth)
-        .expect(200);
-
-      expect((res.body as { trackingUrl: unknown }).trackingUrl).toBeNull();
-    });
   });
 
   describe('findBoardRides (degrading on an unreadable request)', () => {

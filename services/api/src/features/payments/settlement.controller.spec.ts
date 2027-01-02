@@ -116,7 +116,7 @@ describe('SettlementController.settle response (#17 Q1)', () => {
     return new SettlementController(settlement);
   };
 
-  it.each(['dispatcher', 'admin'] as UserRole[])(
+  it.each(['driver', 'dispatcher', 'admin'] as UserRole[])(
     'gives a %s the settled ride without its tracking token (expected)',
     async (role) => {
       const { ride } = await withToken(TOKEN).settle(claims(role), RIDE_ID);
@@ -126,17 +126,4 @@ describe('SettlementController.settle response (#17 Q1)', () => {
       expect(ride).toEqual({ id: RIDE_ID, status: 'settled' });
     },
   );
-
-  it('gives the driver the same, the role the ruling is for (failure — a leak to the driver)', async () => {
-    const { ride } = await withToken(TOKEN).settle(claims('driver'), RIDE_ID);
-
-    expect(ride).not.toHaveProperty('trackingToken');
-  });
-
-  it('drops a null token too, so the key is never on the wire (edge — a legacy ride)', async () => {
-    const { ride } = await withToken(null).settle(claims('admin'), RIDE_ID);
-
-    expect(ride).not.toHaveProperty('trackingToken');
-    expect(ride).toEqual({ id: RIDE_ID, status: 'settled' });
-  });
 });

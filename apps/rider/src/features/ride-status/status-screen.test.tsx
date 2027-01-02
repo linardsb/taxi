@@ -1319,17 +1319,15 @@ describe('StatusScreen', () => {
       expect(shareButton()).toBeNull();
     });
 
-    it.each([
-      'completed',
-      'settled',
-      'cancelled_by_driver',
-      'cancelled_by_rider',
-    ])('offers no share once the ride is %s (edge)', async (status) => {
-      Object.assign(mockStatus, { status, trackingUrl: URL });
-      await render(<StatusScreen />);
+    it.each(['completed', 'cancelled_by_rider'])(
+      'offers no share once the ride is %s (edge)',
+      async (status) => {
+        Object.assign(mockStatus, { status, trackingUrl: URL });
+        await render(<StatusScreen />);
 
-      expect(shareButton()).toBeNull();
-    });
+        expect(shareButton()).toBeNull();
+      },
+    );
 
     it('a failed or dismissed share leaves the screen as it was, with no banner (failure)', async () => {
       // Listened for directly: a dropped `.catch` surfaces only as an

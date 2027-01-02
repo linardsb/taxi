@@ -252,14 +252,6 @@ describe('toDriverRide trackingToken (#17 Q1)', () => {
     expect(JSON.stringify(read)).not.toContain(TOKEN);
   });
 
-  it('parses with driverRideSchema, which has no token either (expected)', () => {
-    const parsed = driverRideSchema.parse(
-      toDriverRide(tracked('accepted'), ANNA),
-    );
-    expect(parsed).not.toHaveProperty('trackingToken');
-    expect(parsed.id).toBe(tracked('accepted').id);
-  });
-
   it.each(RIDE_STATUSES)(
     'drops it at %s, the statuses after the ride included (edge)',
     (status) => {

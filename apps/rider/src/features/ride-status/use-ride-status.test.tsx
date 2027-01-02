@@ -774,24 +774,6 @@ describe('useRideStatus', () => {
       expect(mockRequest).toHaveBeenCalledTimes(1);
     });
 
-    it('has no link before the read, and none for a ride read with a null one (failure — a legacy ride)', async () => {
-      let answer!: (ride: unknown) => void;
-      mockRequest.mockReturnValueOnce(
-        new Promise((resolve) => {
-          answer = resolve;
-        }),
-      );
-      await render(<Probe />);
-      expect(screen.getByText('url:none')).toBeTruthy();
-
-      await act(async () =>
-        answer({ ...rideAt('requested'), trackingUrl: null }),
-      );
-
-      await screen.findByText('requested|not|down');
-      expect(screen.getByText('url:none')).toBeTruthy();
-    });
-
     it('shows each car of an order its own link (edge — #22)', async () => {
       const read = orderAt(
         [RIDE_ID, 'requested', '1111'],

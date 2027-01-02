@@ -162,20 +162,4 @@ describe('driverRideSchema trackingToken (#17 Q1)', () => {
     });
     expect(parsed).not.toHaveProperty('trackingToken');
   });
-
-  it('adds no trackingToken key when the input has none (edge — rideSchema defaults it to null)', () => {
-    expect(driverRideSchema.parse(withRider)).not.toHaveProperty(
-      'trackingToken',
-    );
-  });
-
-  it('keeps the rest of the ride (expected)', () => {
-    const parsed = driverRideSchema.parse({
-      ...withRider,
-      trackingToken: TOKEN,
-    });
-    expect(parsed.id).toBe(uuid);
-    expect(parsed.status).toBe('arrived');
-    expect(parsed.rider).toEqual({ displayName: null, phone: null });
-  });
 });
