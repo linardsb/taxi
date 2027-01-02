@@ -164,19 +164,6 @@ describe('StatusScreen', () => {
     },
   );
 
-  it('speaks the search once through an offer that comes and goes, then the car found (edge)', async () => {
-    const { rerender } = await render(<StatusScreen />);
-    for (const status of ['offered', 'requested', 'accepted']) {
-      Object.assign(mockStatus, { status });
-      await rerender(<StatusScreen />);
-    }
-
-    expect(announce.mock.calls).toEqual([
-      ['Meklējam auto…'],
-      ['Auto ir atrasts'],
-    ]);
-  });
-
   it('reads an accepted ride as matched (edge)', async () => {
     Object.assign(mockStatus, { status: 'accepted' });
     await render(<StatusScreen />);

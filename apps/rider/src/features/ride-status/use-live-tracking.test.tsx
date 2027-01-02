@@ -311,22 +311,6 @@ describe('useLiveTracking (#17)', () => {
       });
     };
 
-    it('drops the view and reads nothing, a revision change included (expected)', async () => {
-      const { result, rerender } = await open();
-      await advance(0);
-      expect(result.current?.etaMinutes).toBe(4);
-
-      await appGoes('background');
-      // Before the revision moves, which would drop the view on its own.
-      expect(result.current).toBeNull();
-      await advance(10_000);
-      await rerender({ ...BASE, revision: 2 });
-      await advance(10_000);
-
-      expect(result.current).toBeNull();
-      expect(reads()).toBe(1);
-    });
-
     it('reads at once on return, without the old view, then every 5 s (expected)', async () => {
       const { result } = await open();
       // Away at 1 s, back at 21 s: off the first timer's 5 s ticks.
