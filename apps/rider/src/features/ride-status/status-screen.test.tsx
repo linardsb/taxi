@@ -1307,7 +1307,7 @@ describe('StatusScreen', () => {
       await userEvent.press(button);
 
       expect(share.mock.calls).toEqual([
-        [{ message: t('rider.status.share_message', { link: URL }) }],
+        [{ message: t('rider.status.share_message', { url: URL }) }],
       ]);
       expect(share.mock.calls[0][0].message).toContain(URL);
     });

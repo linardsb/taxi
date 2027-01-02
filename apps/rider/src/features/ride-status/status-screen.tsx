@@ -361,7 +361,7 @@ export function StatusScreen() {
               onPress={() =>
                 void Share.share({
                   message: t('rider.status.share_message', {
-                    link: trackingUrl,
+                    url: trackingUrl,
                   }),
                 }).catch(() => undefined)
               }

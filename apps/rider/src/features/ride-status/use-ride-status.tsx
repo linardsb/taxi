@@ -339,7 +339,7 @@ export function useRideStatus(
                 pickupPin: leg.pickupPin,
                 announceArrival: leg.request.options.announceArrival,
                 trackingToken: leg.trackingToken ?? null,
-                trackingUrl: leg.trackingUrl,
+                trackingUrl: leg.trackingUrl ?? null,
               };
               cars[leg.id] = fresh.has(leg.id)
                 ? moved(car, {

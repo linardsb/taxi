@@ -363,7 +363,7 @@ reader has heard the button or the share sheet.
   to yourself; open the link. Let the driver complete the ride.
 - **Pass (TalkBack and VoiceOver):**
   - the button is one stop, a button that says «Dalīties ar braucienu» and the
-    hint «Nosūta saiti, kurā var sekot braucienam»;
+    hint «Ļauj kādam citam sekot braucienam»;
   - the system share sheet opens and its own controls are read;
   - after closing it the cursor is back on `/book/status`, and the screen works
     as before;
