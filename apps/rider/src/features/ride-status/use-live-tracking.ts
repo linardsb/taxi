@@ -5,7 +5,8 @@ import {
   type RideStatus,
   type TrackingView,
 } from '@taxi/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import { ApiError, useSession } from '@/features/auth';
 
 /** How often the view is read while it is shown: the tracking page's rate. */
@@ -22,6 +23,11 @@ const DRIVING_STATES: readonly TrackingView['state'][] = [
   'arriving',
   'in_progress',
 ];
+
+function subscribeToAppState(onChange: () => void): () => void {
+  const sub = AppState.addEventListener('change', onChange);
+  return () => sub.remove();
+}
 
 export interface LiveTracking {
   etaMinutes: number;
@@ -54,6 +60,12 @@ export interface LiveTracking {
  * for good, so this stops for that token and shows nothing; a 429 waits as
  * long as it asks, at most the 60 s window.
  *
+ * NOT READ IN THE BACKGROUND, where nobody sees it. Coming back reads at once,
+ * or on the first tick after a read still out or a 429's wait ends. The view
+ * held before is dropped: its age has no limit, and a rider who returns offline
+ * would keep old minutes on screen. Only `background` stops it: iOS says
+ * `inactive` under a call banner, with the screen still in view.
+ *
  * It never speaks: the status line does, and an ETA that changes every few
  * seconds would talk over it.
  */
@@ -76,8 +88,13 @@ export function useLiveTracking(
   // a read already in flight nor a 429's wait ends because of it.
   const inFlight = useRef(false);
   const notBefore = useRef(0);
+  const foreground = useSyncExternalStore(
+    subscribeToAppState,
+    () => AppState.currentState !== 'background',
+  );
 
   const polling =
+    foreground &&
     token !== null &&
     token !== goneToken &&
     status !== null &&
@@ -118,6 +135,7 @@ export function useLiveTracking(
     return () => {
       disposed = true;
       clearInterval(timer);
+      setHeld(null);
     };
   }, [api, token, polling, revision]);
 

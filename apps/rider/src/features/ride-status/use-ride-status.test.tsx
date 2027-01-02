@@ -390,6 +390,58 @@ describe('useRideStatus', () => {
     }
   });
 
+  describe('the search minute, to the millisecond', () => {
+    beforeEach(() =>
+      jest.useFakeTimers({
+        doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'],
+      }),
+    );
+    afterEach(() => jest.useRealTimers());
+
+    // No `findBy`/`waitFor` here: under fake timers they can move the clock.
+    const advance = (ms: number) =>
+      act(async () => {
+        jest.advanceTimersByTime(ms);
+      });
+    const hear = (status: string, previousStatus: string) =>
+      act(async () =>
+        mockHandlers.get(RT.rideStatus)!(event(status, previousStatus)),
+      );
+
+    it.each(['offered', 'queued'])(
+      'runs on through %s, from the first read (edge)',
+      async (status) => {
+        await render(<Probe />);
+        await advance(0);
+        expect(screen.getByText('requested|not|down')).toBeTruthy();
+
+        await advance(30_000);
+        await hear(status, 'requested');
+        await advance(29_999);
+        expect(screen.getByText(`${status}|not|down`)).toBeTruthy();
+        await advance(1);
+        expect(screen.getByText(`${status}|still|down`)).toBeTruthy();
+      },
+    );
+
+    it('starts over when an accepted ride is released (edge — E8)', async () => {
+      await render(<Probe />);
+      await advance(0);
+      await advance(60_000);
+      expect(screen.getByText('requested|still|down')).toBeTruthy();
+
+      await hear('accepted', 'requested');
+      expect(screen.getByText('accepted|not|down')).toBeTruthy();
+      await hear('requested', 'accepted');
+      expect(screen.getByText('requested|not|down')).toBeTruthy();
+
+      await advance(59_999);
+      expect(screen.getByText('requested|not|down')).toBeTruthy();
+      await advance(1);
+      expect(screen.getByText('requested|still|down')).toBeTruthy();
+    });
+  });
+
   it('ignores an event for a different ride and an unparseable payload (failure)', async () => {
     await render(<Probe />);
     await screen.findByText('requested|not|down');

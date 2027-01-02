@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { orderProgressFor, type OrderLegState } from '../src/order-status';
+import {
+  isWaitingForDriver,
+  orderProgressFor,
+  type OrderLegState,
+} from '../src/order-status';
 import { CANCEL_REASONS } from '../src/reasons';
-import type { RideStatus } from '../src/ride-state-machine';
+import { RIDE_STATUSES, type RideStatus } from '../src/ride-state-machine';
 
 /** Legs by status. A dispatcher's cancel is for no driver; no other reason counts. */
 const legs = (...statuses: RideStatus[]): OrderLegState[] =>
@@ -12,6 +16,17 @@ const legs = (...statuses: RideStatus[]): OrderLegState[] =>
         ? 'dispatcher_no_driver_available'
         : null,
   }));
+
+describe('isWaitingForDriver', () => {
+  it('is true up to the offer and the queue, and false from acceptance on (expected)', () => {
+    expect(RIDE_STATUSES.filter((s) => isWaitingForDriver(s))).toEqual([
+      'scheduled',
+      'requested',
+      'offered',
+      'queued',
+    ]);
+  });
+});
 
 describe('orderProgressFor (#22)', () => {
   it('every leg completed or settled is a completed order with no missing car (expected)', () => {
