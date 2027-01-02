@@ -8,6 +8,7 @@ import {
   within,
 } from 'expo-router/testing-library';
 import { AccessibilityInfo } from 'react-native';
+import { ApiError } from '@/features/auth';
 import {
   SavedPlacesProvider,
   SearchSheet,
@@ -199,5 +200,36 @@ describe('coming back to /book from the search sheet (#22)', () => {
     await search('dropoff-row', 'Lidosta');
 
     shown('dropoff-row', 'Lidosta RIX');
+  });
+
+  /** `/book` to the airport, with a booking that has just failed offline. */
+  async function failToBook() {
+    mockRequest.mockImplementation(
+      async (
+        _method: string,
+        path: string,
+        options: { body?: { pickup: AddressPoint } },
+      ) => {
+        if (path === '/rides') throw new ApiError(0, 'offline');
+        return answer(path, options.body);
+      },
+    );
+    await open('/book');
+    await search('dropoff-row', 'Lidosta');
+    await fireEvent.press(
+      screen.getByRole('button', { name: t('rider.book.confirm') }),
+    );
+    expect(screen.getByText(t('rider.error.offline'))).toBeTruthy();
+  }
+
+  it('a failed booking is still reported when the sheet is closed without a pick (edge — #16)', async () => {
+    await failToBook();
+
+    await fireEvent.press(screen.getByTestId('dropoff-row'));
+    expect(screen.getByLabelText(t('rider.address.search_label'))).toBeTruthy();
+    await act(async () => router.back());
+
+    shown('dropoff-row', 'Lidosta RIX');
+    expect(screen.getByText(t('rider.error.offline'))).toBeTruthy();
   });
 });

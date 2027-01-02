@@ -1,4 +1,5 @@
 import {
+  act,
   render,
   screen,
   userEvent,
@@ -188,5 +189,61 @@ describe('useBookRide', () => {
     // holds the one this attempt used.
     expect(mockRequest).toHaveBeenCalledTimes(1);
     expect(DRAFT.idempotencyKey).toBe('11111111-1111-4111-8111-111111111111');
+  });
+
+  it('never shows a failure that arrives after the address changed (failure — #16)', async () => {
+    let reject: (reason: ApiError) => void = () => undefined;
+    mockRequest.mockReturnValue(
+      new Promise((_resolve, r) => {
+        reject = r;
+      }),
+    );
+    const view = await render(<Harness />);
+    await userEvent.press(screen.getByRole('button', { name: 'book' }));
+    expect(screen.getByText('busy')).toBeTruthy();
+
+    await view.rerender(
+      <Harness draft={{ ...DRAFT, pickup: point('Skolas 2') }} />,
+    );
+    await act(async () => reject(new ApiError(0, 'offline')));
+
+    expect(screen.getByText('idle')).toBeTruthy();
+    expect(screen.getByText('no-error')).toBeTruthy();
+  });
+
+  it('does not bring the failure back with the address it was about (edge — #16)', async () => {
+    mockRequest.mockRejectedValue(new ApiError(0, 'offline'));
+    const view = await render(<Harness />);
+    await userEvent.press(screen.getByRole('button', { name: 'book' }));
+    await screen.findByText(formatMessage('lv', 'rider.error.offline'));
+
+    await view.rerender(
+      <Harness draft={{ ...DRAFT, dropoff: point('Skolas 2') }} />,
+    );
+    // The same point objects, as a saved place tapped again hands back.
+    await view.rerender(<Harness draft={DRAFT} />);
+
+    expect(screen.getByText('no-error')).toBeTruthy();
+  });
+
+  it('keeps the failure when only the number of cars changes (edge — #16)', async () => {
+    mockRequest.mockRejectedValue(new ApiError(0, 'offline'));
+    const view = await render(<Harness />);
+    await userEvent.press(screen.getByRole('button', { name: 'book' }));
+    await screen.findByText(formatMessage('lv', 'rider.error.offline'));
+
+    await view.rerender(
+      <Harness
+        draft={{
+          ...DRAFT,
+          vehicleCount: 2,
+          idempotencyKey: '22222222-2222-4222-8222-222222222222',
+        }}
+      />,
+    );
+
+    expect(
+      screen.getByText(formatMessage('lv', 'rider.error.offline')),
+    ).toBeTruthy();
   });
 });
