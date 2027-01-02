@@ -72,8 +72,8 @@
  *   limit deliberately — the cap bounds paid Routes calls and a replay reaches
  *   none, so charging it would throttle exactly the rider this protects. The
  *   consequence, and there is no global throttler to catch it: a repeated key
- *   costs unbounded Postgres reads (`rides`, `ride_fare_lines`, and an uncached
- *   `platform_config` via `previewSplit`). Accepted for the pilot — it needs a
+ *   costs unbounded Postgres reads (`rides`, `ride_fare_lines`, `ride_events`,
+ *   and an uncached `platform_config` via `previewSplit`). Accepted for the pilot — it needs a
  *   valid rider JWT and buys an attacker nothing a fresh key would not. If that
  *   stops holding under load the escalation is a separate, much larger replay
  *   cap, NOT a reordering.
