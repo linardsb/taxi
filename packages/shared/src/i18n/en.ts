@@ -434,6 +434,9 @@ export const en = {
   'rider.status.eta_destination_under_minute':
     'At your destination in less than a minute',
   'rider.status.position_at': 'Driver location updated {time}',
+  'rider.status.share': 'Share trip',
+  'rider.status.share_hint': 'Lets someone else follow this trip',
+  'rider.status.share_message': 'Follow my trip: {url}',
   'rider.status.request_announce': 'Ask the driver to call out',
   'rider.status.request_announce_hint': 'The driver calls "Sakta" aloud.',
   'rider.status.announce_sent': 'Request sent to the driver.',

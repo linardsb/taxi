@@ -5,12 +5,14 @@ import {
   isFareQuoteConsistent,
   rideCreatedSchema,
   rideQuotePreviewSchema,
+  riderRideSchema,
   rideSchema,
 } from '@taxi/shared';
 import { and, eq, inArray, like, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { createTestApp, phoneFor, type TestApp } from '../../../test/harness';
+import { APP_ENV, type Env } from '../../common/config/env.schema';
 import { StubMapsProvider } from '../geo/stub-maps.provider';
 import { mintTrackingToken } from '../notifications';
 import { RIDE_QUOTE_MAX_PER_WINDOW } from './rides.policy';
@@ -691,6 +693,93 @@ describe('rides (integration)', () => {
    * live rows unparseable. Both board transports read through here, so an
    * all-or-nothing parse would take Dina's console dark on one bad row.
    */
+  /**
+   * #17 Q2: the rider's read carries each car's share link. The expected link
+   * is spelled out by hand — base + language path + the row's token — rather
+   * than by the shared builder, which would check the code against itself.
+   */
+  describe('share link on the rider ride read (#17)', () => {
+    let base: string;
+    beforeAll(() => {
+      base = ctx.app.get<Env>(APP_ENV).PUBLIC_TRACKING_BASE_URL;
+    });
+
+    const tokenOf = async (rideId: string) =>
+      (
+        await ctx.db
+          .select({ trackingToken: rides.trackingToken })
+          .from(rides)
+          .where(eq(rides.id, rideId))
+      )[0]!.trackingToken;
+
+    async function bookAndRead(
+      r: { auth: string },
+      vehicleCount = 1,
+    ): Promise<{ id: string; body: Record<string, unknown> }> {
+      const created = await http
+        .post('/rides')
+        .set('authorization', r.auth)
+        .set(IDEMPOTENCY_KEY_HEADER, idem())
+        .send({
+          pickup: CENTRE,
+          destination: RIX,
+          paymentMethod: 'card',
+          vehicleCount,
+        })
+        .expect(201);
+      const { ride } = rideCreatedSchema.parse(created.body);
+      const res = await http
+        .get(`/rides/${ride.id}`)
+        .set('authorization', r.auth)
+        .expect(200);
+      return { id: ride.id, body: res.body as Record<string, unknown> };
+    }
+
+    it('links the ride to its own page on the LV path, the stored language of a new rider (expected)', async () => {
+      // The harness's base has no trailing slash, so plain concatenation is
+      // the whole rule here; the slash handling is specced in @taxi/shared.
+      expect(base.endsWith('/')).toBe(false);
+      const r = await rider(80);
+
+      const { id, body } = await bookAndRead(r);
+
+      const token = await tokenOf(id);
+      expect(token).toMatch(/^[A-Za-z0-9_-]{16}$/);
+      expect(body.trackingUrl).toBe(`${base}/t/${token}`);
+      // The rider's own read keeps the token (Q1 touches drivers only).
+      expect(body.trackingToken).toBe(token);
+      expect(riderRideSchema.parse(body).trackingUrl).toBe(
+        `${base}/t/${token}`,
+      );
+    });
+
+    it("follows the rider's stored language: RU gets /r/ (edge)", async () => {
+      const r = await rider(81);
+      await ctx.db
+        .update(users)
+        .set({ language: 'ru' })
+        .where(eq(users.id, r.id));
+
+      const { id, body } = await bookAndRead(r);
+
+      expect(body.trackingUrl).toBe(`${base}/r/${await tokenOf(id)}`);
+    });
+
+    it('gives each car of a two-car order its own link, on the ride and in legs (expected — #22)', async () => {
+      const r = await rider(82);
+
+      const { id, body } = await bookAndRead(r, 2);
+
+      const read = riderRideSchema.parse(body);
+      expect(read.legs).toHaveLength(2);
+      for (const leg of read.legs) {
+        expect(leg.trackingUrl).toBe(`${base}/t/${await tokenOf(leg.id)}`);
+      }
+      expect(new Set(read.legs.map((leg) => leg.trackingUrl)).size).toBe(2);
+      expect(read.trackingUrl).toBe(`${base}/t/${await tokenOf(id)}`);
+    });
+  });
+
   describe('findBoardRides (degrading on an unreadable request)', () => {
     const repo = () => ctx.app.get(RidesRepository);
 

@@ -112,11 +112,15 @@ describe('toDriverRide (#261)', () => {
     const base = ride('arriving');
     const { rider, ...rest } = toDriverRide(base, undefined);
     expect(rider).toEqual({ displayName: null, phone: null });
+    // Every field but `trackingToken`, which no driver response carries
+    // (#17 Q1) — see the trackingToken block below.
+    const { trackingToken, ...fields } = base;
     expect(rest).toEqual({
-      ...base,
+      ...fields,
       announceRequestedAt: null,
       dispatcherNote: null,
     });
+    expect(rest).not.toHaveProperty('trackingToken');
   });
 });
 
@@ -231,4 +235,29 @@ describe('readDriverRide replay leg (#259, PR #293 F2)', () => {
       'Ratiņkrēsls',
     );
   });
+});
+
+describe('toDriverRide trackingToken (#17 Q1)', () => {
+  const TOKEN = 'aaaaaaaaaaaaaaaa';
+  const tracked = (status: RideStatus): Ride => ({
+    ...ride(status),
+    trackingToken: TOKEN,
+  });
+
+  it('drops a real token from the raw projection, not only from the parse (failure)', () => {
+    // On the RAW return: `driverRideSchema.parse` strips the key on its own,
+    // so asserting on the parsed object would pass against a leak here.
+    const read = toDriverRide(tracked('accepted'), ANNA);
+    expect(read).not.toHaveProperty('trackingToken');
+    expect(JSON.stringify(read)).not.toContain(TOKEN);
+  });
+
+  it.each(RIDE_STATUSES)(
+    'drops it at %s, the statuses after the ride included (edge)',
+    (status) => {
+      expect(toDriverRide(tracked(status), ANNA)).not.toHaveProperty(
+        'trackingToken',
+      );
+    },
+  );
 });

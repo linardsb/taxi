@@ -9,7 +9,7 @@ import {
   rideCreatedSchema,
   rideSchema,
 } from '../src/schemas/ride';
-import { riderRideSchema } from '../src/schemas/rider-ride';
+import { riderLegSchema, riderRideSchema } from '../src/schemas/rider-ride';
 
 const riga = { lat: 56.9496, lng: 24.1052 };
 const uuid = '8d1f2c3e-4b5a-6c7d-8e9f-0a1b2c3d4e5f';
@@ -223,5 +223,56 @@ describe('riderRideSchema (#258)', () => {
       }).cancelReasonCode,
     ).toBe('driver_vehicle_problem');
     expect(riderRideSchema.parse(read).cancelReasonCode).toBeNull();
+  });
+
+  describe('trackingUrl (#17 share-trip)', () => {
+    const URL_1 = 'https://sakta.lv/t/aaaaaaaaaaaaaaaa';
+    const URL_2 = 'https://sakta.lv/t/bbbbbbbbbbbbbbbb';
+
+    it('carries the ride and each leg its own link (expected)', () => {
+      const leg = { ...ride, pickupPin: null, trackingUrl: URL_2 };
+      const parsed = riderRideSchema.parse({
+        ...ride,
+        pickupPin: null,
+        trackingUrl: URL_1,
+        legs: [{ ...leg, id: uuid, trackingUrl: URL_1 }, leg],
+      });
+      expect(parsed.trackingUrl).toBe(URL_1);
+      expect(parsed.legs.map((l) => l.trackingUrl)).toEqual([URL_1, URL_2]);
+    });
+
+    it('parses a leg with no trackingUrl, or a null one, to null (edge — an api from before #17, a legacy ride)', () => {
+      expect(
+        riderLegSchema.parse({ ...ride, pickupPin: null }).trackingUrl,
+      ).toBeNull();
+      expect(
+        riderLegSchema.parse({ ...ride, pickupPin: null, trackingUrl: null })
+          .trackingUrl,
+      ).toBeNull();
+      expect(
+        riderRideSchema.parse({
+          ...ride,
+          pickupPin: null,
+          legs: [{ ...ride, pickupPin: null }],
+        }).legs[0]!.trackingUrl,
+      ).toBeNull();
+    });
+
+    it('refuses a trackingUrl that is not a URL, on the ride and on a leg (failure)', () => {
+      expect(
+        riderLegSchema.safeParse({
+          ...ride,
+          pickupPin: null,
+          trackingUrl: 'sakta.lv/t/aaaaaaaaaaaaaaaa',
+        }).success,
+      ).toBe(false);
+      expect(
+        riderRideSchema.safeParse({
+          ...ride,
+          pickupPin: null,
+          legs: [{ ...ride, pickupPin: null, trackingUrl: 'not a url' }],
+        }).success,
+      ).toBe(false);
+    });
   });
 });

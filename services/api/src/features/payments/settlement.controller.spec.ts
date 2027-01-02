@@ -97,3 +97,33 @@ describe('SettlementController.settle role mapping', () => {
     expect(settled).toEqual([]);
   });
 });
+
+/**
+ * #17 Q1: the settle response carries no `trackingToken`, for any of the three
+ * roles that may settle. The stub hands back a ride WITH a token, so the key's
+ * absence is the controller's doing; asserted on the raw return, since nothing
+ * between here and the wire parses it.
+ */
+describe('SettlementController.settle response (#17 Q1)', () => {
+  const TOKEN = 'aaaaaaaaaaaaaaaa';
+  const withToken = (trackingToken: string | null) => {
+    const settlement = {
+      settle: (input: { rideId: string }) =>
+        Promise.resolve({
+          ride: { id: input.rideId, status: 'settled', trackingToken },
+        }),
+    } as unknown as SettlementService;
+    return new SettlementController(settlement);
+  };
+
+  it.each(['driver', 'dispatcher', 'admin'] as UserRole[])(
+    'gives a %s the settled ride without its tracking token (expected)',
+    async (role) => {
+      const { ride } = await withToken(TOKEN).settle(claims(role), RIDE_ID);
+
+      expect(ride).not.toHaveProperty('trackingToken');
+      expect(JSON.stringify(ride)).not.toContain(TOKEN);
+      expect(ride).toEqual({ id: RIDE_ID, status: 'settled' });
+    },
+  );
+});

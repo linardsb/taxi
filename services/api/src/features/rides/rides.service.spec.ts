@@ -8,7 +8,10 @@ import {
 } from '@taxi/shared';
 import { randomUUID } from 'node:crypto';
 import { InMemoryKeyValueStore } from '../../../test/harness';
-import type { RideNotificationsService } from '../notifications';
+import type {
+  RideNotificationsService,
+  TrackingService,
+} from '../notifications';
 import type { PricingService } from '../pricing';
 import type { RealtimeService } from '../realtime';
 import {
@@ -215,8 +218,22 @@ function build(
     },
   } as unknown as RideNotificationsService;
 
+  // The rider's share link (#17). These fake rides carry no token, so a stub
+  // that built one would print `/undefined`; the link is specced in
+  // `tracking.service.spec.ts`.
+  const tracking = {
+    shareUrlFor: () => Promise.resolve(() => null),
+  } as unknown as TrackingService;
+
   return {
-    service: new RidesService(pricing, rides, realtime, kv, notifications),
+    service: new RidesService(
+      pricing,
+      rides,
+      realtime,
+      kv,
+      notifications,
+      tracking,
+    ),
     calls,
     emitted,
     kv,

@@ -150,3 +150,16 @@ describe('driverRideSchema dispatcherNote (#303)', () => {
     ).toBe(false);
   });
 });
+
+describe('driverRideSchema trackingToken (#17 Q1)', () => {
+  const withRider = { ...ride, rider: { displayName: null, phone: null } };
+  const TOKEN = 'aaaaaaaaaaaaaaaa';
+
+  it('drops a token the input carries: no driver response has one (failure)', () => {
+    const parsed = driverRideSchema.parse({
+      ...withRider,
+      trackingToken: TOKEN,
+    });
+    expect(parsed).not.toHaveProperty('trackingToken');
+  });
+});

@@ -74,6 +74,11 @@ export const TRACKING_ETA_GRID_DECIMALS = 3;
  * so the 121st is the first refused). A family of three is 39/min on load and
  * 36/min after, comfortably inside either; a script is not.
  *
+ * Those figures assume no rider app. The rider's own `/book/status` polls the
+ * same token every 5 s while in the foreground (#17, `use-live-tracking.ts`),
+ * 12 a window, which leaves 108: **8 shared viewers** on load (8 × 13 = 104;
+ * 9 × 13 = 117 > 108) and 9 once every page is open (9 × 12 = 108).
+ *
  * WORST CASE for anyone sizing spend: the window is FIXED, not sliding —
  * `incrWithTtl` sets the TTL only when the key is absent, so the window starts
  * at the first request and does not slide with later ones. Two boundary-
@@ -99,8 +104,8 @@ export const TRACKING_ETA_GRID_DECIMALS = 3;
  * what is actually happening, and stops adding to it.
  *
  * Tune when the first Google bill exists — the same trigger `COORD_PRECISION`
- * carries. If share-trip ever fans out past ~9 simultaneous viewers this is the
- * number that breaks first.
+ * carries. If share-trip ever fans out past ~8 simultaneous viewers (the rider's
+ * app open) this is the number that breaks first.
  */
 export const TRACKING_VIEW_MAX_PER_WINDOW = 120;
 export const TRACKING_VIEW_WINDOW_SECONDS = 60;

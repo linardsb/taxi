@@ -9,7 +9,7 @@ import {
 } from '@taxi/shared';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { StyleSheet, Text } from 'react-native';
+import { Share, StyleSheet, Text } from 'react-native';
 import { Banner, Button, Screen, useScreenFocus } from '@/components';
 import { ApiError, useSession } from '@/features/auth';
 import { errorMessageKey, useLanguage, useT } from '@/features/i18n';
@@ -98,6 +98,7 @@ export function StatusScreen() {
     pickupPin,
     announceArrival,
     trackingToken,
+    trackingUrl,
     revision,
     unassignedAt,
     driverId,
@@ -351,6 +352,23 @@ export function StatusScreen() {
           {status?.startsWith('cancelled') ? null : (
             <TripCardView card={card} failed={failed} />
           )}
+          {/* The shown car's page (#17). A dismissed or failed share sheet
+              leaves the screen as it was. */}
+          {trackingUrl !== null && !over ? (
+            <Button
+              label={t('rider.status.share')}
+              accessibilityHint={t('rider.status.share_hint')}
+              onPress={() =>
+                void Share.share({
+                  message: t('rider.status.share_message', {
+                    url: trackingUrl,
+                  }),
+                }).catch(() => undefined)
+              }
+              variant="secondary"
+              testID="share-trip"
+            />
+          ) : null}
           {otherOrder === null ? null : (
             <Button
               label={t('rider.order.switch')}

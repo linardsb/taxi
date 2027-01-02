@@ -71,6 +71,8 @@ interface CarState {
    * `GET /track/:token` with, so the rider app has no second position source.
    */
   trackingToken: string | null;
+  /** The car's share link (#17), built by the api; null for a legacy ride. */
+  trackingUrl: string | null;
   /** Counts every applied event and read, a repeated status included (#326). */
   revision: number;
   /**
@@ -142,6 +144,7 @@ const UNKNOWN_CAR: CarState = {
   pickupPin: null,
   announceArrival: false,
   trackingToken: null,
+  trackingUrl: null,
   revision: 0,
   unassignedAt: 0,
   driverId: null,
@@ -336,6 +339,7 @@ export function useRideStatus(
                 pickupPin: leg.pickupPin,
                 announceArrival: leg.request.options.announceArrival,
                 trackingToken: leg.trackingToken ?? null,
+                trackingUrl: leg.trackingUrl ?? null,
               };
               cars[leg.id] = fresh.has(leg.id)
                 ? moved(car, {

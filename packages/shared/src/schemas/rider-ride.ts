@@ -9,17 +9,23 @@ import { pickupPinSchema, rideSchema } from './ride';
  * This and `riderRideSchema` below, which extends it, are the only RIDE schemas
  * that carry the PIN; the one other carrier is `dispatcherPickupPinSchema`
  * (#275), a standalone response for the logged dispatcher read at `arrived`,
- * not a ride shape. `rideSchema` must never gain it: the driver read,
- * `complete`, `settle` and the dispatcher's `RideCreated` are all `rideSchema`,
- * and leaving the PIN off it keeps them clean by construction — a forgotten
- * path strips it rather than leaks it. `.extend` keeps a plain `ZodObject`.
+ * not a ride shape. `rideSchema` must never gain it: the dispatcher's
+ * `RideCreated` is `rideSchema`, and the driver read, `complete` and `settle`
+ * are `rideSchema` without `trackingToken` (#17). Leaving the PIN off it keeps
+ * them clean by construction — a forgotten path strips it rather than leaks it.
+ * `.extend` keeps a plain `ZodObject`.
  *
  * `cancelReasonCode` (#326) is the same field `ride:status` carries, for a
  * rider who was not connected when the ride was cancelled.
+ *
+ * `trackingUrl` (#17's share-trip) is this car's tracking page, built by the
+ * api from `PUBLIC_TRACKING_BASE_URL` in the rider's stored language; null for
+ * a legacy ride without a token. The app shares it as it is.
  */
 export const riderLegSchema = rideSchema.extend({
   pickupPin: pickupPinSchema.nullable(),
   cancelReasonCode: z.enum(CANCEL_REASON_CODES).nullable().default(null),
+  trackingUrl: z.string().url().nullable().default(null),
 });
 export type RiderLeg = z.infer<typeof riderLegSchema>;
 

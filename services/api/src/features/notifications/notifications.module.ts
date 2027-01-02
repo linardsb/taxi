@@ -65,7 +65,7 @@ import { TrackingService } from './tracking/tracking.service';
       useFactory: smsProviderFactory,
     },
   ],
-  // The rides slice fires both hooks — the only intended consumer.
-  exports: [RideNotificationsService],
+  // The rides slice fires both hooks, and builds the rider's share link (#17).
+  exports: [RideNotificationsService, TrackingService],
 })
 export class NotificationsModule {}

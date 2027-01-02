@@ -142,3 +142,18 @@ export function trackingLink(
   const path = TRACKING_PATH_BY_LANGUAGE[language];
   return `${trackingLinkHost(baseUrl)}/${path}/${token}`;
 }
+
+/**
+ * `trackingLink` with its scheme back (#17's share-trip): a link the rider
+ * sends from the app goes through a share sheet, where a bare host is not
+ * always made tappable. The scheme is the base URL's own: `https` for every
+ * deployment, `http` only for a local one.
+ */
+export function trackingUrl(
+  baseUrl: string,
+  token: string,
+  language: Language,
+): string {
+  const scheme = baseUrl.startsWith('https://') ? 'https://' : 'http://';
+  return scheme + trackingLink(baseUrl, token, language);
+}
