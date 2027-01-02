@@ -6,7 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import { formatMessage, type TripCard } from '@taxi/shared';
-import { AccessibilityInfo, BackHandler } from 'react-native';
+import { AccessibilityInfo, BackHandler, Share } from 'react-native';
 import { ApiError } from '@/features/auth';
 import { StatusScreen } from './status-screen';
 import type { LiveTracking } from './use-live-tracking';
@@ -35,6 +35,7 @@ const mockStatus = {
   linkAttempted: true,
   pickupPin: null as string | null,
   announceArrival: false,
+  trackingUrl: null as string | null,
   orderRead: true,
   legs: [] as OrderLeg[],
 };
@@ -104,6 +105,7 @@ describe('StatusScreen', () => {
       linkAttempted: true,
       pickupPin: null,
       announceArrival: false,
+      trackingUrl: null,
       orderRead: true,
       legs: [],
     });
@@ -147,6 +149,22 @@ describe('StatusScreen', () => {
     // useless to a rider who is not looking at the screen unless it is spoken.
     expect(announce).toHaveBeenCalledWith(t('rider.status.still_searching'));
   });
+
+  it.each([
+    ['offered', false, 'Meklējam auto…'],
+    ['offered', true, 'Vēl meklējam auto.'],
+    ['queued', false, 'Meklējam auto…'],
+    ['queued', true, 'Vēl meklējam auto.'],
+  ])(
+    'opened at %s with stillSearching %s, it says and speaks «%s» (expected)',
+    async (status, stillSearching, text) => {
+      Object.assign(mockStatus, { status, stillSearching });
+      await render(<StatusScreen />);
+
+      expect(screen.getByTestId('status-line')).toHaveTextContent(text);
+      expect(announce.mock.calls).toEqual([[text]]);
+    },
+  );
 
   it('reads an accepted ride as matched (edge)', async () => {
     Object.assign(mockStatus, { status: 'accepted' });
@@ -270,6 +288,24 @@ describe('StatusScreen', () => {
     expect(screen.queryByTestId('live-eta')).toBeNull();
     expect(screen.queryByTestId('live-position')).toBeNull();
   });
+
+  it.each([
+    ['arriving', 'pickup', 'Šoferis būs klāt nepilnas minūtes laikā'],
+    ['in_progress', 'destination', 'Galamērķī nepilnas minūtes laikā'],
+  ] as const)(
+    'an ETA of 0 at %s to the %s reads «%s» (edge)',
+    async (status, leg, text) => {
+      Object.assign(mockStatus, { status });
+      mockLive.value = {
+        etaMinutes: 0,
+        positionAt: '2026-12-31T10:15:00.000Z',
+        leg,
+      };
+      await render(<StatusScreen />);
+
+      expect(screen.getByTestId('live-eta')).toHaveTextContent(text);
+    },
+  );
 
   it('shows a reconnecting line while the socket is down (edge)', async () => {
     Object.assign(mockStatus, { connected: false, joined: false });
@@ -607,7 +643,7 @@ describe('StatusScreen', () => {
     it('speaks a status that returns to the one it opened on (edge — N1)', async () => {
       const { rerender } = await render(<StatusScreen />);
       await open();
-      for (const status of ['offered', 'requested']) {
+      for (const status of ['accepted', 'requested']) {
         Object.assign(mockStatus, { status });
         await rerender(<StatusScreen />);
       }
@@ -658,7 +694,45 @@ describe('StatusScreen', () => {
         screen.getByRole('button', { name: t('rider.status.book_again') }),
       ).toBeTruthy();
     });
+
+    it('closes when the ride starts while it is open, and sends nothing (failure)', async () => {
+      Object.assign(mockStatus, { status: 'arrived' });
+      const { rerender } = await render(<StatusScreen />);
+      await open();
+      await choose('rider_changed_plans');
+      expect(screen.getByText('Kāpēc atceļat braucienu?')).toBeTruthy();
+      focusSpy.mockClear();
+      announce.mockClear();
+
+      Object.assign(mockStatus, { status: 'in_progress' });
+      await rerender(<StatusScreen />);
+
+      expect(screen.queryByText('Kāpēc atceļat braucienu?')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Atcelt braucienu' }),
+      ).toBeNull();
+      expect(screen.getByRole('header')).toHaveTextContent('Jūsu brauciens');
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+      expect(announce.mock.calls).toEqual([['Brauciens ir sācies']]);
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
   });
+
+  it.each([
+    ['arrived', 'Auto ir klāt', 1],
+    ['in_progress', 'Brauciens ir sācies', 0],
+  ])(
+    'opened at %s («%s»), it has %i cancel button(s) (expected)',
+    async (status, text, count) => {
+      Object.assign(mockStatus, { status });
+      await render(<StatusScreen />);
+
+      expect(screen.getByTestId('status-line')).toHaveTextContent(text);
+      expect(
+        screen.queryAllByRole('button', { name: 'Atcelt braucienu' }),
+      ).toHaveLength(count);
+    },
+  );
 
   it.each([
     'cancelled_by_driver',
@@ -951,6 +1025,20 @@ describe('StatusScreen', () => {
       );
     });
 
+    it('an offer for another car still reads as searching, and speaks nothing (edge)', async () => {
+      order(1, { status: 'accepted' }, { status: 'requested' });
+      const { rerender } = await render(<StatusScreen />);
+      announce.mockClear();
+
+      order(1, { status: 'accepted' }, { status: 'offered' });
+      await rerender(<StatusScreen />);
+
+      expect(screen.getByTestId('order-car-2').props.accessibilityLabel).toBe(
+        'Auto 2: Meklējam auto…',
+      );
+      expect(announce).not.toHaveBeenCalled();
+    });
+
     it.each([
       ['active', 'accepted'],
       ['pending', 'requested'],
@@ -1193,6 +1281,111 @@ describe('StatusScreen', () => {
       await rerender(<StatusScreen />);
 
       expect(announce.mock.calls).toEqual([['Auto 1: Auto ir atrasts']]);
+    });
+  });
+
+  describe('sharing the trip (#17)', () => {
+    const URL = 'https://sakta.lv/t/aaaaaaaaaaaaaaaa';
+    let share: jest.SpyInstance;
+    beforeEach(() => {
+      share = jest
+        .spyOn(Share, 'share')
+        .mockResolvedValue({ action: Share.sharedAction });
+    });
+    afterEach(() => share.mockRestore());
+
+    const shareButton = () => screen.queryByTestId('share-trip');
+
+    it("shares the shown car's link in the rider's words, labelled and hinted (expected)", async () => {
+      Object.assign(mockStatus, { status: 'accepted', trackingUrl: URL });
+      await render(<StatusScreen />);
+
+      const button = screen.getByRole('button', {
+        name: t('rider.status.share'),
+      });
+      expect(button.props.accessibilityHint).toBe(t('rider.status.share_hint'));
+      await userEvent.press(button);
+
+      expect(share.mock.calls).toEqual([
+        [{ message: t('rider.status.share_message', { url: URL }) }],
+      ]);
+      expect(share.mock.calls[0][0].message).toContain(URL);
+    });
+
+    it('offers no share for a ride with no link (edge — a legacy ride)', async () => {
+      Object.assign(mockStatus, { status: 'accepted', trackingUrl: null });
+      await render(<StatusScreen />);
+
+      expect(shareButton()).toBeNull();
+    });
+
+    it.each(['completed', 'cancelled_by_rider'])(
+      'offers no share once the ride is %s (edge)',
+      async (status) => {
+        Object.assign(mockStatus, { status, trackingUrl: URL });
+        await render(<StatusScreen />);
+
+        expect(shareButton()).toBeNull();
+      },
+    );
+
+    it('a failed or dismissed share leaves the screen as it was, with no banner (failure)', async () => {
+      // Listened for directly: a dropped `.catch` surfaces only as an
+      // unhandled rejection, which need not fail a test by itself.
+      const unhandled = jest.fn();
+      process.on('unhandledRejection', unhandled);
+      share
+        .mockRejectedValueOnce(new Error('share sheet failed'))
+        .mockResolvedValueOnce({ action: Share.dismissedAction });
+      Object.assign(mockStatus, { status: 'accepted', trackingUrl: URL });
+      await render(<StatusScreen />);
+
+      await userEvent.press(screen.getByTestId('share-trip'));
+      await act(async () => {
+        await new Promise<void>((resolve) => setImmediate(() => resolve()));
+      });
+      await userEvent.press(screen.getByTestId('share-trip'));
+      await act(async () => {
+        await new Promise<void>((resolve) => setImmediate(() => resolve()));
+      });
+      process.off('unhandledRejection', unhandled);
+
+      expect(unhandled).not.toHaveBeenCalled();
+      expect(share).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText(t('rider.error.generic'))).toBeNull();
+      expect(screen.queryByTestId('announce-error')).toBeNull();
+      expect(screen.getByTestId('status-line')).toHaveTextContent(
+        t('rider.status.matched'),
+      );
+      // Still usable: the next control does its job.
+      await userEvent.press(screen.getByTestId('open-rules'));
+      expect(screen.getAllByRole('header')[0]).toHaveTextContent(
+        t('rider.rules.title'),
+      );
+    });
+
+    it('is hidden while the cancel sheet or the rules are open, and back after (edge)', async () => {
+      Object.assign(mockStatus, { status: 'accepted', trackingUrl: URL });
+      await render(<StatusScreen />);
+      expect(shareButton()).not.toBeNull();
+
+      await userEvent.press(
+        screen.getByRole('button', { name: t('rider.status.cancel') }),
+      );
+      expect(screen.getByRole('header')).toHaveTextContent(
+        t('rider.cancel.title'),
+      );
+      expect(shareButton()).toBeNull();
+      await userEvent.press(
+        screen.getByRole('button', { name: t('rider.cancel.back') }),
+      );
+      expect(shareButton()).not.toBeNull();
+
+      await userEvent.press(screen.getByTestId('open-rules'));
+      expect(shareButton()).toBeNull();
+      await userEvent.press(screen.getByTestId('rules-back'));
+      expect(shareButton()).not.toBeNull();
+      expect(share).not.toHaveBeenCalled();
     });
   });
 });

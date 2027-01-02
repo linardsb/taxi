@@ -23,12 +23,12 @@ import { PUSH_PROVIDER } from '../push';
 import { RealtimeService } from '../realtime';
 import type { TransitionedRide } from '../rides';
 import { bookingConfirmation } from './booking-confirmation';
-import { missingCarsSms } from './missing-cars';
 import { estimateEtaMinutes } from './notifications.policy';
 import {
   NotificationsRepository,
   type NotifiableRide,
 } from './notifications.repository';
+import { arrivalSms, phoneCancelKind, phoneCancelSms } from './phone-texts';
 import { NO_DRIVER_CODES, riderCancelPush } from './rider-cancel-push';
 import { smsDriverName } from './sms-templates';
 
@@ -46,13 +46,15 @@ type RiderPushKind = 'driver_arrived' | 'ride_cancelled';
  * moments on the ride-status screen WHILE IT IS IN FRONT. A push tells them the
  * car arrived (#17), or that the ride was cancelled and why, when the rider may
  * read the reason (#326); the app hides it only on that ride's own status
- * screen. A phone booking gets a message for one cancel only: a car of a
- * multi-car order that ended with no driver (#22). Budget: 1 SMS/ride app
- * channel, 3 phone channel. An order has one confirmation for all its cars, so
- * N cars cost 1 SMS app channel and 1 + 2N phone channel (`derived`: the
- * confirmation, plus each car's assigned and arrival texts; a car that ends
- * with no driver costs its one missing-car text). A pickup PIN (#258) goes in
- * the arrival text, still one segment (`sms-budget.test.ts`).
+ * screen. A phone booking is texted for a driver's cancel (#326) and for a car
+ * of a multi-car order that ended with no driver (#22); `phoneCancelKind` picks.
+ * Budget: 1 SMS/ride app channel; a phone ride at most 4 texts, 5 billed parts
+ * LV/RU (`derived`, no reassignment: confirmation, assigned and arrival 1 each,
+ * a driver's cancel 2). Each reassignment adds one assigned text. An order of N
+ * cars has one confirmation: at most 1 + 3N texts, 3 + 4N parts (`derived`: the
+ * confirmation up to 3, then per car assigned, arrival and a driver's cancel 2,
+ * or one missing-car text). A pickup PIN (#258) goes in the arrival text, still
+ * one segment (`sms-budget.test.ts`).
  *
  * NEVER THROWS, structurally: both entry points wrap their whole body — an
  * SMS failure never fails a booking. The `sms_send_failed` ERROR log is the
@@ -109,7 +111,7 @@ export class RideNotificationsService {
 
   /**
    * Post-commit hook #2, fired by `emitStatus` on EVERY transition and
-   * filtered here to the two that carry an SMS, plus a cancel whose reason the
+   * filtered here to assigned and arrived, plus a cancel whose reason the
    * rider may read: `cancelReasonCode` is non-null for exactly those (#326).
    *
    * `accepted` is reachable MORE THAN ONCE per ride since #19 added the
@@ -193,7 +195,7 @@ export class RideNotificationsService {
                   )
                 : '',
             })
-          : await this.arrivalBody(ride.id, rider.language, plate);
+          : await arrivalSms(this.repository, ride.id, rider.language, plate);
 
       await this.sendSms(
         ride.id,
@@ -207,24 +209,12 @@ export class RideNotificationsService {
     }
   }
 
-  /** The phone rider's arrival text, with their pickup PIN when they have one (#258). */
-  private async arrivalBody(
-    rideId: string,
-    language: Language,
-    plate: string,
-  ): Promise<string> {
-    const pin = await this.repository.pickupPin(rideId);
-    return pin === null
-      ? formatMessage(language, 'sms.driver_arrived', { plate })
-      : formatMessage(language, 'sms.driver_arrived_pin', { plate, pin });
-  }
-
   /**
    * A cancel whose reason the rider may read (#326): the driver's, or no
    * driver found. The app rider is told, with the reason in their language.
    * No driver for a car of a multi-car order says how many cars are missing
-   * instead (#22, Linards's Q1), and that is the one cancel a phone rider is
-   * told about, by text. `missingCarsNotice` picks the wording for both.
+   * instead (#22, Linards's Q1); `missingCarsNotice` picks the wording for the
+   * push and the text. A phone caller is told by text; `phoneCancelKind` picks.
    * Its own `try`, because a failure here is a lost push: in `onStatus`'s it
    * would raise the dispatcher's SMS alarm.
    */
@@ -240,7 +230,7 @@ export class RideNotificationsService {
       const carMissing =
         NO_DRIVER_CODES.includes(code) && details.request.vehicleCount > 1;
       if (details.bookingChannel !== 'app') {
-        if (carMissing) await this.smsCarMissing(details);
+        await this.smsOnCancel(ride, details, code, carMissing);
         return;
       }
       const legs = carMissing
@@ -259,23 +249,31 @@ export class RideNotificationsService {
   }
 
   /**
-   * The phone rider's missing-car text (#22). Its own `try`, reads included: a
-   * failure here is a lost text, which the dispatcher's SMS alarm is for.
+   * The phone caller's cancel text, if `phoneCancelKind` owes one. Its own
+   * `try`, reads included: a failure here is a lost text, which the
+   * dispatcher's SMS alarm is for.
    */
-  private async smsCarMissing(details: NotifiableRide): Promise<void> {
+  private async smsOnCancel(
+    ride: TransitionedRide,
+    details: NotifiableRide,
+    code: CancelReasonCode,
+    carMissing: boolean,
+  ): Promise<void> {
+    const kind = phoneCancelKind(ride.status, carMissing);
+    if (kind === null) return;
     try {
-      const rider = await this.repository.riderContact(details.riderId);
-      if (!rider) return;
-      const legs = await this.repository.orderLegs(details.orderId);
+      const sms = await phoneCancelSms(this.repository, details, kind, code);
+      if (!sms) return;
       await this.sendSms(
         details.id,
-        'car_missing',
+        kind,
         details.bookingChannel,
-        rider.phone,
-        missingCarsSms(rider.language, legs),
+        sms.phone,
+        sms.body,
+        sms.maxSegments,
       );
     } catch (error) {
-      this.logSendFailed(details.id, 'car_missing', error);
+      this.logSendFailed(details.id, kind, error);
     }
   }
 
@@ -402,7 +400,8 @@ export class RideNotificationsService {
    * The `sms_multi_segment` warn is an ASSERTION, not a budget backstop. With
    * `smsDriverName`, the ETA clamp, `vehicleSchema.plate`'s `.max(10)` and the
    * `PUBLIC_TRACKING_BASE_URL` host gate at boot, no input can push a one-link
-   * template past one segment, nor an order's confirmation past `maxSegments` —
+   * template past one segment, nor an order's confirmation or a driver's cancel
+   * text past `maxSegments` —
    * so this firing in production means the derivation in `tracking-link.ts` is
    * wrong, which is what makes it worth an alarm. It never gates the send: the
    * rider gets their message either way.

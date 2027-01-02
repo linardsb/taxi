@@ -17,6 +17,7 @@ const SMS_KIND_KEY: Record<SmsKind, MessageKey> = {
   driver_assigned: 'console.sms_kind_driver_assigned',
   driver_arrived: 'console.sms_kind_driver_arrived',
   car_missing: 'console.sms_kind_car_missing',
+  driver_cancelled: 'console.sms_kind_driver_cancelled',
 };
 
 function alertText(alert: BoardAlert): string {

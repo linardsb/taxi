@@ -142,14 +142,17 @@ Each step names the gesture, what should be spoken, and the pass condition.
 - **Setup:** with the driver app online nearby and the pickup-PIN switch off,
   book and accept the ride in the driver app.
 - **Expect:** "Auto ir atrasts" announced, with `/book/status` left open.
-- **Pass:** you learn the car was found **without touching the screen**.
+  While the offer is still on the driver's screen, nothing new is spoken and the
+  line stays «Meklējam auto…» (after a minute, «Vēl meklējam auto.»).
+- **Pass:** you learn the car was found **without touching the screen**, and only
+  once the driver has accepted.
 
 Then the driver's steps (#17):
 
 - **Gesture, in the driver app:** «Braucu pie pasažiera», then «Esmu klāt», then
   «Sākt braucienu».
 - **Expect, in the rider app:** «Šoferis ir ceļā», then «Auto ir klāt», then
-  «Brauciens ir sācies».
+  «Brauciens ir sācies». After that line there is no «Atcelt braucienu».
 - **Pass:** each line is spoken once, without touching the screen.
 
 Then the minutes and the position's time (#17), still not yet run:
@@ -161,6 +164,9 @@ Then the minutes and the position's time (#17), still not yet run:
   spoken on its own, however often it changes. At «Auto ir klāt» both are gone.
 - **Pass:** you hear the minutes only when you move to them, and the status
   lines are never talked over.
+- **Then:** at «Šoferis ir ceļā», open another app for a minute and come back.
+  Both lines come back within a few seconds, unspoken. That nothing is read
+  meanwhile is proven only by `use-live-tracking.test.tsx`.
 
 ### 9 — Reconnect
 
@@ -291,10 +297,18 @@ TalkBack on this stack (#259 R11). Proven only by RNTL (`TextField.test.tsx`);
 no screen reader has heard it on the rider app.
 
 - **Gesture:** on the verify screen, type six wrong digits. On `/book/status`,
-  open «Atcelt braucienu», pick «Cits iemesls» (the only rider reason that needs
-  a note; any other reason cancels the ride at once), leave the note empty and
-  activate «Apstiprināt atcelšanu».
+  open «Atcelt braucienu» and pick «Cits iemesls», the only rider reason that
+  needs a note. A tap on a reason only chooses it; «Apstiprināt atcelšanu» sends
+  the cancel. «Cits iemesls» hides the other reasons and opens the note field,
+  so moving to another reason from there takes two taps by design: «Cits
+  iemesls» again (which also clears the note), then the reason. Leave the note
+  empty and activate «Apstiprināt atcelšanu».
 - **Pass (TalkBack and VoiceOver):**
+  - the tap on «Cits iemesls» sends nothing: the note field opens and takes
+    focus (TalkBack may speak the field label rather than «selected»; do not
+    fail on that). Move focus up: «Cits iemesls» is the only reason left and is
+    read as selected, and «Apstiprināt atcelšanu» is present. The ride is not
+    cancelled.
   - after the wrong code, «Kods. Nepareizs vai novecojis kods» is spoken once;
   - after the empty note, «Iemesls, bez vārdiem un tālruņa numuriem. Uzrakstiet
     īsu iemeslu» is spoken once.
@@ -344,4 +358,24 @@ cars.
     activated again, it returns to the first order;
   - the cancel sheet says «Tiks atcelts tikai auto 2.», and afterwards the rider
     is still on the order.
+- **Record the answer here.**
+
+### 19 — Share trip (#17)
+
+**Not yet run.** Proven only by RNTL (`status-screen.test.tsx`); no screen
+reader has heard the button or the share sheet.
+
+- **Setup:** a booked ride with a driver assigned; a messaging app on the phone.
+- **Gesture:** on `/book/status`, swipe to «Dalīties ar braucienu» and activate
+  it. Close the share sheet without sending. Activate it again and send the link
+  to yourself; open the link. Let the driver complete the ride.
+- **Pass (TalkBack and VoiceOver):**
+  - the button is one stop, a button that says «Dalīties ar braucienu» and the
+    hint «Ļauj kādam citam sekot braucienam»;
+  - the system share sheet opens and its own controls are read;
+  - after closing it the cursor is back on `/book/status`, and the screen works
+    as before;
+  - the sent message reads «Seko manam braucienam:» and a link that opens this
+    car's tracking page;
+  - once the ride has ended the button is gone.
 - **Record the answer here.**

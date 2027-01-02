@@ -1,4 +1,4 @@
-import { HttpException, HttpStatus } from '@nestjs/common';
+import { HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { MapsProvider, RideRequest, TripCard } from '@taxi/shared';
 import type { Env } from '../../../common/config/env.schema';
 import { InMemoryKeyValueStore } from '../../../../test/harness';
@@ -20,6 +20,9 @@ import { TrackingService } from './tracking.service';
 const TOKEN = 'aaaaaaaaaaaaaaaa';
 
 const CENTRE = { lat: 56.9496, lng: 24.1052 };
+
+const BASE_URL = 'https://sakta.lv';
+const RIDER_ID = '22222222-2222-4222-8222-222222222222';
 
 /**
  * A card with `assigned: null` on purpose, and it is the whole trick that keeps
@@ -65,7 +68,13 @@ const build = () => {
   const forRider = jest.fn().mockResolvedValue(card());
   const positionOf = jest.fn();
   const route = jest.fn();
-  const repository = { rideByToken } as unknown as NotificationsRepository;
+  const riderContact = jest
+    .fn()
+    .mockResolvedValue({ phone: '+37120000001', language: 'lv' });
+  const repository = {
+    rideByToken,
+    riderContact,
+  } as unknown as NotificationsRepository;
   const tripCards = { forRider } as unknown as TripCardService;
   const platformConfig = {
     forCity: jest.fn().mockResolvedValue({ dispatchPhone: '+37167000000' }),
@@ -78,11 +87,15 @@ const build = () => {
     searchAddress: jest.fn(),
     resolvePlace: jest.fn(),
   } as MapsProvider;
-  const env = { DEFAULT_CITY_ID: 'city' } as Env;
+  const env = {
+    DEFAULT_CITY_ID: 'city',
+    PUBLIC_TRACKING_BASE_URL: BASE_URL,
+  } as Env;
 
   return {
     kv,
     rideByToken,
+    riderContact,
     forRider,
     positionOf,
     route,
@@ -199,5 +212,65 @@ describe('TrackingService — whose position the page shows', () => {
 
     expect(page.position).toMatchObject(CENTRE);
     expect(positionOf.mock.calls).toEqual([['city', onTheCard]]);
+  });
+});
+
+describe('TrackingService.shareUrlFor — the rider share link (#17 Q2)', () => {
+  it("builds the link on the rider's stored language path, with the scheme (expected)", async () => {
+    const { riderContact, service } = build();
+    riderContact.mockResolvedValue({ phone: '+37120000001', language: 'en' });
+
+    const shareUrl = await service.shareUrlFor(RIDER_ID);
+
+    expect(shareUrl(TOKEN)).toBe(`https://sakta.lv/e/${TOKEN}`);
+    expect(riderContact).toHaveBeenCalledWith(RIDER_ID);
+  });
+
+  it('falls back to LV with no users row, and reads the row once for any number of cars (edge)', async () => {
+    const { riderContact, service } = build();
+    riderContact.mockResolvedValue(undefined);
+
+    const shareUrl = await service.shareUrlFor(RIDER_ID);
+    const other = 'bbbbbbbbbbbbbbbb';
+
+    expect([shareUrl(TOKEN), shareUrl(other), shareUrl(TOKEN)]).toEqual([
+      `https://sakta.lv/t/${TOKEN}`,
+      `https://sakta.lv/t/${other}`,
+      `https://sakta.lv/t/${TOKEN}`,
+    ]);
+    expect(riderContact).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives null for a legacy ride with no token, in any language (failure)', async () => {
+    const { riderContact, service } = build();
+    riderContact.mockResolvedValue({ phone: '+37120000001', language: 'ru' });
+
+    const shareUrl = await service.shareUrlFor(RIDER_ID);
+
+    expect(shareUrl(null)).toBeNull();
+    expect(shareUrl(TOKEN)).toBe(`https://sakta.lv/r/${TOKEN}`);
+  });
+
+  it('a failed users read costs the link, never the rider read: null for every token, one warn (failure)', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    const { riderContact, service } = build();
+    riderContact.mockRejectedValue(new Error('connection terminated'));
+
+    const shareUrl = await service.shareUrlFor(RIDER_ID);
+
+    expect(shareUrl(TOKEN)).toBeNull();
+    expect(shareUrl(null)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: 'ride.notifications.share_url_failed',
+        riderId: RIDER_ID,
+      }),
+    );
+    // The log carries no contact detail: no phone field, no digits of one.
+    const logged = JSON.stringify(warn.mock.calls);
+    expect(logged).not.toContain('phone');
+    expect(logged).not.toContain('+371');
+    warn.mockRestore();
   });
 });

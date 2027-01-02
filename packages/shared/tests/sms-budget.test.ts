@@ -4,9 +4,11 @@ import { LANGUAGES, type Language } from '../src/enums';
 import { formatMessage } from '../src/format-message';
 import type { MessageKey } from '../src/i18n/lv';
 import { MAX_ORDER_CARS } from '../src/order-status';
+import { CANCEL_REASONS, REASON_LABEL_KEYS } from '../src/reasons';
 import { vehicleSchema } from '../src/schemas/vehicle';
 import { smsSegments } from '../src/sms-segments';
 import {
+  SMS_DRIVER_CANCELLED_MAX_SEGMENTS,
   SMS_DRIVER_NAME_MAX_CHARS,
   SMS_ETA_MAX_DISPLAY_MINUTES,
   SMS_ORDER_LINKS_MAX_SEGMENTS,
@@ -236,6 +238,52 @@ describe('the missing-car SMS (#22)', () => {
         expect(body, body).not.toContain('{');
         expect(body).toHaveLength(MISSING_CAR_LENGTH[key][language]);
         expect(smsSegments(body), body).toBe(1);
+      });
+    }
+  }
+});
+
+/**
+ * #326: the driver-cancel texts. Two terms, the plate and the driver's reason
+ * label, so each row renders every driver reason with the plate at its bound.
+ * The longest reason of the row sets the length; LV and RU pay a second part for
+ * the reason (Linards, 2 Jan), EN stays GSM-7 in one.
+ */
+const DRIVER_CANCELLED = {
+  'sms.driver_cancelled': {
+    lv: { length: 92, segments: 2 },
+    ru: { length: 95, segments: 2 },
+    en: { length: 95, segments: 1 },
+  },
+  'sms.driver_cancelled_car': {
+    lv: { length: 85, segments: 2 },
+    ru: { length: 92, segments: 2 },
+    en: { length: 87, segments: 1 },
+  },
+} as const satisfies Partial<
+  Record<MessageKey, Record<Language, { length: number; segments: number }>>
+>;
+
+describe('the driver-cancel SMS at the maximum of every bound (#326)', () => {
+  for (const key of Object.keys(
+    DRIVER_CANCELLED,
+  ) as (keyof typeof DRIVER_CANCELLED)[]) {
+    for (const language of LANGUAGES) {
+      const { length, segments } = DRIVER_CANCELLED[key][language];
+      it(`bills ${language} ${key} as ${segments} segment(s) at most (expected)`, () => {
+        const bodies = CANCEL_REASONS.driver.map((code) =>
+          formatMessage(language, key, {
+            plate: 'A'.repeat(PLATE_MAX_CHARS),
+            reason: formatMessage(language, REASON_LABEL_KEYS[code]),
+          }),
+        );
+        for (const body of bodies) {
+          expect(body, body).not.toContain('{');
+          expect(smsSegments(body), body).toBeLessThanOrEqual(segments);
+        }
+        expect(Math.max(...bodies.map((body) => body.length))).toBe(length);
+        expect(Math.max(...bodies.map(smsSegments))).toBe(segments);
+        expect(segments).toBeLessThanOrEqual(SMS_DRIVER_CANCELLED_MAX_SEGMENTS);
       });
     }
   }

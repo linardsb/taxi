@@ -676,6 +676,27 @@ describe('pickup PIN (integration, #258)', () => {
     expect(withoutPin).not.toContain('PIN');
   });
 
+  it('texts a phone caller the plate and the reason when the driver cancels (expected, #326)', async () => {
+    const dina = await dispatcher(90);
+    const d = await onlineDriver(15);
+    const { ride } = await bookByPhone(dina.auth, p(91), {});
+    await accept(ride, d.auth);
+
+    await http
+      .post(`/rides/${ride.id}/cancel`)
+      .set('authorization', d.auth)
+      .send({ reasonCode: 'driver_vehicle_problem' })
+      .expect(201);
+
+    const text = await waitForSms(p(91), (m) => m.includes('atcēla'));
+    expect(text).toBe(
+      formatMessage('lv', 'sms.driver_cancelled', {
+        plate: d.plate,
+        reason: formatMessage('lv', 'reason.driver_vehicle_problem'),
+      }),
+    );
+  });
+
   /** Dina's PIN read (#275) — the raw response, so refusals can be asserted. */
   const readPin = (rideId: string, auth: string) =>
     http.get(`/rides/${rideId}/pickup-pin`).set('authorization', auth);

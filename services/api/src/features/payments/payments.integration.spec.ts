@@ -568,15 +568,82 @@ describe('payments + ledger (integration)', () => {
       const r = await rider(riderN);
       const ride = await completedRide(r.auth, d, 'card');
 
-      await http
+      const settled = await http
         .post(`/rides/${ride.id}/settle`)
         .set('authorization', actor.auth)
         .expect(201);
 
       expect((await rideRow(ride.id)).status).toBe('settled');
       expect(await ledger.findByRide(ride.id)).toHaveLength(6);
+      // #17 Q1: no settle response carries the tracking token, staff's included.
+      expect((settled.body as { ride: object }).ride).not.toHaveProperty(
+        'trackingToken',
+      );
     },
   );
+
+  /**
+   * #17 Q1 over HTTP: the driver's read, `complete` and `settle` carry no
+   * `trackingToken`, while the rider's read of the same ride does. On the RAW
+   * bodies: a schema parse strips unknown keys and would hide a leak.
+   */
+  it("keeps the tracking token off every driver response, and on the rider's read (expected + failure — #17)", async () => {
+    const d = await onlineDriver(11, near(CENTRE_PICKUP.location, 0.001, 0));
+    const r = await rider(59);
+    const ride = await book(r.auth, 'card');
+    const token = (await rideRow(ride.id)).trackingToken;
+    // CONTROL: the ride has a token, so its absence below is a projection.
+    expect(token).toMatch(/^[A-Za-z0-9_-]{16}$/);
+    await offerTo(ride);
+    const offer = await pendingOffer(ride.id);
+    await http
+      .post(`/dispatch/offers/${offer!.id}/accept`)
+      .set('authorization', d.auth)
+      .expect(201);
+
+    const driverRead = await http
+      .get(`/rides/${ride.id}`)
+      .set('authorization', d.auth)
+      .expect(200);
+    expect(driverRead.body).not.toHaveProperty('trackingToken');
+    expect(JSON.stringify(driverRead.body)).not.toContain(token!);
+
+    for (const step of ['arriving', 'arrived', 'start'] as const) {
+      await http
+        .post(`/rides/${ride.id}/${step}`)
+        .set('authorization', d.auth)
+        .expect(201);
+    }
+    const completed = await http
+      .post(`/rides/${ride.id}/complete`)
+      .set('authorization', d.auth)
+      .expect(201);
+    expect((completed.body as { ride: object }).ride).not.toHaveProperty(
+      'trackingToken',
+    );
+    expect(JSON.stringify(completed.body)).not.toContain(token!);
+
+    const settled = await http
+      .post(`/rides/${ride.id}/settle`)
+      .set('authorization', d.auth)
+      .expect(201);
+    expect((settled.body as { ride: { status: string } }).ride.status).toBe(
+      'settled',
+    );
+    expect((settled.body as { ride: object }).ride).not.toHaveProperty(
+      'trackingToken',
+    );
+    expect(JSON.stringify(settled.body)).not.toContain(token!);
+
+    // The rider's own read keeps it (Q1 names drivers only).
+    const riderRead = await http
+      .get(`/rides/${ride.id}`)
+      .set('authorization', r.auth)
+      .expect(200);
+    expect((riderRead.body as { trackingToken: unknown }).trackingToken).toBe(
+      token,
+    );
+  });
 
   /** Every settlement transaction in the database balances. A standing invariant. */
   it('leaves every settlement transaction summing to zero (AC #1)', async () => {

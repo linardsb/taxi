@@ -89,6 +89,18 @@ describe('CancelSheet (#326)', () => {
     });
   });
 
+  it('one tap moves the choice from another reason to "other" (expected — #16)', async () => {
+    await render(sheet());
+
+    await userEvent.press(button(WAIT));
+    await userEvent.press(button(OTHER));
+
+    expect(note()).toBeTruthy();
+    expect(button(OTHER).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+  });
+
   it.each(['', '   '])(
     '"other" with text %j is refused and asks for a note (failure)',
     async (text) => {

@@ -42,7 +42,7 @@ const STEP_KEY = {
 >;
 
 /** Pickup until the driver has arrived; the destination from `arrived` on. */
-function navTarget(ride: Ride) {
+function navTarget(ride: Pick<Ride, 'status' | 'request'>) {
   return ride.status === 'accepted' || ride.status === 'arriving'
     ? ride.request.pickup.location
     : ride.request.destination.location;

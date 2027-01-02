@@ -21,6 +21,10 @@ export const ru = {
   'sms.driver_assigned': 'Водитель {driver}, {plate}, ~{eta} мин {link}',
   'sms.driver_arrived': 'Ваше такси ({plate}) на месте.',
   'sms.driver_arrived_pin': 'Ваше такси ({plate}) на месте. PIN: {pin}',
+  'sms.driver_cancelled':
+    'Водитель отменил поездку ({plate}). Причина: {reason}. Можно заказать снова.',
+  'sms.driver_cancelled_car':
+    'Водитель отменил машину {plate}. Причина: {reason}. Можно заказать снова.',
   'sms.otp_code': 'Код Sakta Cab: {code}',
   'page.title': 'Ваша поездка',
   'page.searching': 'Ищем вам водителя…',
@@ -77,6 +81,7 @@ export const ru = {
   'console.sms_kind_booking_confirmed': 'SMS с подтверждением',
   'console.sms_kind_driver_assigned': 'SMS о назначении водителя',
   'console.sms_kind_driver_arrived': 'SMS о прибытии',
+  'console.sms_kind_driver_cancelled': 'SMS об отмене водителем',
   'console.alert_offline': 'Связь с сервером потеряна',
   'console.alert_ack': 'Подтвердить',
   'console.alerts_muted': 'Звук выключен',
@@ -433,7 +438,14 @@ export const ru = {
   'rider.status.pin': 'Ваш PIN-код: {pin}',
   'rider.status.eta_pickup': 'Водитель будет через ~{eta} мин',
   'rider.status.eta_destination': 'До места назначения ~{eta} мин',
+  'rider.status.eta_pickup_under_minute':
+    'Водитель будет меньше чем через минуту',
+  'rider.status.eta_destination_under_minute':
+    'До места назначения меньше минуты',
   'rider.status.position_at': 'Местоположение водителя обновлено {time}',
+  'rider.status.share': 'Поделиться поездкой',
+  'rider.status.share_hint': 'Позволяет другому следить за поездкой',
+  'rider.status.share_message': 'Следи за моей поездкой: {url}',
   'rider.status.request_announce': 'Попросить водителя отозваться',
   'rider.status.request_announce_hint': 'Водитель громко позовёт «Sakta».',
   'rider.status.announce_sent': 'Запрос отправлен водителю.',

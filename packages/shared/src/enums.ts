@@ -207,5 +207,7 @@ export const SMS_KINDS = [
   'driver_arrived',
   /** A phone order's car ended with no driver (#22). */
   'car_missing',
+  /** A driver cancelled a phone ride or one car of a phone order (#326). */
+  'driver_cancelled',
 ] as const;
 export type SmsKind = (typeof SMS_KINDS)[number];

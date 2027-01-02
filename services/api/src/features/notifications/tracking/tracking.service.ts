@@ -11,6 +11,7 @@ import {
   ACTIVE_DRIVER_RIDE_STATUSES,
   isInStatusSet,
   trackingTokenSchema,
+  trackingUrl,
   trackingViewSchema,
   type ApiErrorBody,
   type LatLng,
@@ -79,6 +80,40 @@ export class TrackingService {
     @Inject(KV_STORE) private readonly kv: KeyValueStore,
     @Inject(APP_ENV) private readonly env: Env,
   ) {}
+
+  /**
+   * The link a rider shares for one of their cars (#17's share-trip): the same
+   * page the SMS links to, with its scheme. Built here, from
+   * `PUBLIC_TRACKING_BASE_URL` and the rider's stored language (Linards, 2 Jan
+   * 2027), so the app never holds the base URL. An app rider's stored language
+   * is LV until the app sends its own. One users read per call, so a
+   * multi-car read pays it once for all its cars; a token of null (a legacy
+   * ride) has no page and gives null.
+   *
+   * Best-effort, like the room join on the same read: a failed users read
+   * costs the link (null), never the rider's read, which is what puts their
+   * socket in the ride room.
+   */
+  async shareUrlFor(
+    riderId: string,
+  ): Promise<(token: string | null) => string | null> {
+    let contact: Awaited<ReturnType<NotificationsRepository['riderContact']>>;
+    try {
+      contact = await this.repository.riderContact(riderId);
+    } catch (error) {
+      this.logger.warn({
+        event: 'ride.notifications.share_url_failed',
+        riderId,
+        reason: error instanceof Error ? error.name : 'unknown',
+        at: new Date().toISOString(),
+      });
+      return () => null;
+    }
+    const language = contact?.language ?? 'lv';
+    const base = this.env.PUBLIC_TRACKING_BASE_URL;
+    return (token) =>
+      token === null ? null : trackingUrl(base, token, language);
+  }
 
   async view(token: string): Promise<TrackingView> {
     // A malformed token is indistinguishable from an unknown one on purpose —

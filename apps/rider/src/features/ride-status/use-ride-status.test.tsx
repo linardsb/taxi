@@ -129,6 +129,7 @@ function Probe({
     pickupPin,
     announceArrival,
     cancelReasonCode,
+    trackingUrl,
     orderRead,
     legs,
   } = useRideStatus(rideId, orderId);
@@ -147,6 +148,7 @@ function Probe({
       <Text>{`pin:${pickupPin ?? 'none'}`}</Text>
       <Text>{`announce:${announceArrival ? 'on' : 'off'}`}</Text>
       <Text>{`why:${cancelReasonCode ?? 'none'}`}</Text>
+      <Text>{`url:${trackingUrl ?? 'none'}`}</Text>
       <Text>{`order:${orderRead ? 'read' : 'unread'}`}</Text>
       <Text>{`legs:${legs
         .map(
@@ -388,6 +390,58 @@ describe('useRideStatus', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  describe('the search minute, to the millisecond', () => {
+    beforeEach(() =>
+      jest.useFakeTimers({
+        doNotFake: ['setImmediate', 'nextTick', 'queueMicrotask'],
+      }),
+    );
+    afterEach(() => jest.useRealTimers());
+
+    // No `findBy`/`waitFor` here: under fake timers they can move the clock.
+    const advance = (ms: number) =>
+      act(async () => {
+        jest.advanceTimersByTime(ms);
+      });
+    const hear = (status: string, previousStatus: string) =>
+      act(async () =>
+        mockHandlers.get(RT.rideStatus)!(event(status, previousStatus)),
+      );
+
+    it.each(['offered', 'queued'])(
+      'runs on through %s, from the first read (edge)',
+      async (status) => {
+        await render(<Probe />);
+        await advance(0);
+        expect(screen.getByText('requested|not|down')).toBeTruthy();
+
+        await advance(30_000);
+        await hear(status, 'requested');
+        await advance(29_999);
+        expect(screen.getByText(`${status}|not|down`)).toBeTruthy();
+        await advance(1);
+        expect(screen.getByText(`${status}|still|down`)).toBeTruthy();
+      },
+    );
+
+    it('starts over when an accepted ride is released (edge — E8)', async () => {
+      await render(<Probe />);
+      await advance(0);
+      await advance(60_000);
+      expect(screen.getByText('requested|still|down')).toBeTruthy();
+
+      await hear('accepted', 'requested');
+      expect(screen.getByText('accepted|not|down')).toBeTruthy();
+      await hear('requested', 'accepted');
+      expect(screen.getByText('requested|not|down')).toBeTruthy();
+
+      await advance(59_999);
+      expect(screen.getByText('requested|not|down')).toBeTruthy();
+      await advance(1);
+      expect(screen.getByText('requested|still|down')).toBeTruthy();
+    });
   });
 
   it('ignores an event for a different ride and an unparseable payload (failure)', async () => {
@@ -695,6 +749,50 @@ describe('useRideStatus', () => {
       expect(
         screen.getByText('legs:other1=accepted/4444 other2=offered/5555'),
       ).toBeTruthy();
+    });
+  });
+
+  describe('the share link (#17)', () => {
+    const URL_1 = 'https://sakta.lv/t/aaaaaaaaaaaaaaaa';
+    const URL_2 = 'https://sakta.lv/t/bbbbbbbbbbbbbbbb';
+
+    it("exposes the read's trackingUrl, and keeps it across a ride:status event (expected)", async () => {
+      mockRequest.mockResolvedValue({
+        ...rideAt('requested'),
+        trackingUrl: URL_1,
+      });
+      await render(<Probe />);
+      await screen.findByText(`url:${URL_1}`);
+
+      // No `connect`: that would re-read and bring the link back by itself.
+      await act(async () =>
+        mockHandlers.get(RT.rideStatus)!(event('accepted', 'requested')),
+      );
+
+      await screen.findByText('accepted|not|down');
+      expect(screen.getByText(`url:${URL_1}`)).toBeTruthy();
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows each car of an order its own link (edge — #22)', async () => {
+      const read = orderAt(
+        [RIDE_ID, 'requested', '1111'],
+        [CAR_2, 'arriving', '2222'],
+      );
+      mockRequest.mockResolvedValue({
+        ...read,
+        trackingUrl: URL_1,
+        legs: [
+          { ...read.legs[0]!, trackingUrl: URL_1 },
+          { ...read.legs[1]!, trackingUrl: URL_2 },
+        ],
+      });
+      const view = await render(<Probe orderId={ORDER_ID} />);
+      await screen.findByText(`url:${URL_1}`);
+
+      await view.rerender(<Probe rideId={CAR_2} orderId={ORDER_ID} />);
+
+      expect(screen.getByText(`url:${URL_2}`)).toBeTruthy();
     });
   });
 });

@@ -56,6 +56,19 @@ describe('AlertsPanel', () => {
     );
   });
 
+  it('names the driver-cancel SMS when that text failed (expected — #326)', () => {
+    render(
+      <AlertsPanel
+        alerts={[{ ...smsAlert, smsKind: 'driver_cancelled' }]}
+        ack={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('listitem')).toHaveTextContent(
+      'Neizdevās nosūtīt SMS par šofera atcelšanu',
+    );
+  });
+
   it('announces through ONE live region wrapping a real list (expected)', () => {
     render(<AlertsPanel alerts={[smsAlert, unclaimedAlert]} ack={vi.fn()} />);
 
