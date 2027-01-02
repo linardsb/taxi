@@ -142,8 +142,8 @@ export class RideTransitionService {
    * Never throws, for the reason `RidesService.notifyRider` documents: the write
    * is already committed and a lost event costs the live update, not the ride.
    *
-   * `reasonCode` is the cancel's stored code, whoever cancelled. The ride room
-   * and the push get it only where the rider may read it (#326).
+   * `reasonCode` is the cancel's stored code, whoever cancelled. The ride room,
+   * the push and the phone text get it only where the rider may read it (#326).
    */
   emitStatus(
     ride: TransitionedRide,

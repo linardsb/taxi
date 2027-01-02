@@ -3,7 +3,9 @@ import type { Language } from './enums';
 /**
  * The rider-facing tracking URL, and the four constants that make the two
  * one-link SMS fit ONE billed segment (#136). A phone order's confirmation (#22)
- * carries a link per car and is billed more: `SMS_ORDER_LINKS_MAX_SEGMENTS`.
+ * carries a link per car and is billed more: `SMS_ORDER_LINKS_MAX_SEGMENTS`. So
+ * is the driver-cancel text (#326), which names the reason:
+ * `SMS_DRIVER_CANCELLED_MAX_SEGMENTS`.
  *
  * WHY HERE and not in the API that mints it: this is a cross-surface contract
  * (root CLAUDE.md). `services/api` builds the link; `apps/dispatch` routes it.
@@ -78,6 +80,15 @@ export const SMS_ETA_MAX_DISPLAY_MINUTES = 99;
  * a UCS-2 text of several segments holds 67 in each (194 / 67, rounded up, is 3).
  */
 export const SMS_ORDER_LINKS_MAX_SEGMENTS = 3;
+
+/**
+ * The most segments `sms.driver_cancelled` and `sms.driver_cancelled_car` (#326)
+ * are billed; two parts accepted for the reason (Linards, 2 Jan). The longest is
+ * RU for a single ride, with the longest driver reason and a plate at its bound:
+ * 61 fixed + 10 plate + 24 reason = 95, and a UCS-2 text of several segments
+ * holds 67 in each (95 / 67, rounded up, is 2).
+ */
+export const SMS_DRIVER_CANCELLED_MAX_SEGMENTS = 2;
 
 /**
  * The part of `PUBLIC_TRACKING_BASE_URL` that reaches the SMS — what
