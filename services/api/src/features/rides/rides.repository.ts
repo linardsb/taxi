@@ -21,6 +21,7 @@ import {
   isBoardStatus,
   type BoardRide,
 } from './board-ride';
+import { inLegOrder } from './ride-booking';
 import {
   findRiderCancelReason,
   insertRideEvent,
@@ -185,6 +186,7 @@ export class RidesRepository {
       return [
         {
           id: ride.id,
+          orderId: ride.orderId,
           status: ride.status,
           pickup: parsed.data.pickup,
           driverId: ride.driverId,
@@ -195,6 +197,29 @@ export class RidesRepository {
           geozoneId: ride.geozoneId,
         },
       ];
+    });
+  }
+
+  /**
+   * The multi-car orders (#22) among `orderIds`, in that order, each with every
+   * car of it: ended cars too, in the order that numbers them. An order of one
+   * car is left out. One query on `rides_order_idx`, for the board's frame.
+   */
+  async findOrderCars(
+    orderIds: readonly string[],
+  ): Promise<
+    { orderId: string; cars: { id: string; status: RideStatus }[] }[]
+  > {
+    if (orderIds.length === 0) return [];
+    const rows = await this.db
+      .select({ id: rides.id, orderId: rides.orderId, status: rides.status })
+      .from(rides)
+      .where(inArray(rides.orderId, [...orderIds]));
+    return orderIds.flatMap((orderId) => {
+      const cars = rows
+        .filter((row) => row.orderId === orderId)
+        .map(({ id, status }) => ({ id, status }));
+      return cars.length > 1 ? [{ orderId, cars: inLegOrder(cars) }] : [];
     });
   }
 

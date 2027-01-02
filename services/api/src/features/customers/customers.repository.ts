@@ -7,7 +7,8 @@ import {
   type SavedPlace,
   type UserRole,
 } from '@taxi/shared';
-import { and, desc, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, isNull, lt, notExists, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { DRIZZLE } from '../../common/db/db.module';
 
 /** How many past jobs the caller panel offers for reuse (evidence F2.2). */
@@ -20,6 +21,9 @@ export const RECENT_RIDES_LIMIT = 3;
  */
 const BLANK_NAME_PATTERN =
   '^[\\s\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]*$';
+
+/** Another car of the same order, for `findRecentRides`. */
+const otherCar = alias(rides, 'other_car');
 
 type CustomerRow = typeof customers.$inferSelect;
 type SavedPlaceRow = typeof savedPlaces.$inferSelect;
@@ -180,6 +184,7 @@ export class CustomersRepository {
 
   /**
    * The caller's last rides, newest first, projected to STABLE fields only.
+   * A multi-car order (#22) is one trip, so only its first car is listed.
    *
    * The projection happens here rather than in the service because this is
    * where the row is widest: `rides.request` is a jsonb snapshot carrying the
@@ -197,7 +202,22 @@ export class CustomersRepository {
         bookedAt: rides.createdAt,
       })
       .from(rides)
-      .where(eq(rides.riderId, riderId))
+      .where(
+        and(
+          eq(rides.riderId, riderId),
+          notExists(
+            this.db
+              .select({ id: otherCar.id })
+              .from(otherCar)
+              .where(
+                and(
+                  eq(otherCar.orderId, rides.orderId),
+                  lt(otherCar.id, rides.id),
+                ),
+              ),
+          ),
+        ),
+      )
       .orderBy(desc(rides.createdAt))
       .limit(limit);
 

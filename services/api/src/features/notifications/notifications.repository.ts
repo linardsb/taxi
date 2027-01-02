@@ -71,12 +71,7 @@ export class NotificationsRepository {
     return row ? toNotifiable(row) : undefined;
   }
 
-  /**
-   * The ride's pickup PIN (#258), for the phone rider's arrival SMS only. NOT
-   * on `NotifiableRide`: the tracking view reads that type, and the tracking
-   * page is shared with non-riders.
-   */
-  /** Every leg's status in a multi-car order (#22), for `riderCancelPush`. */
+  /** Every leg's status in a multi-car order (#22), for `missingCarsNotice`. */
   async orderLegStatuses(orderId: string): Promise<RideStatus[]> {
     const rows = await this.db
       .select({ status: rides.status })
@@ -85,6 +80,11 @@ export class NotificationsRepository {
     return rows.map((row) => row.status);
   }
 
+  /**
+   * The ride's pickup PIN (#258), for the phone rider's arrival SMS only. NOT
+   * on `NotifiableRide`: the tracking view reads that type, and the tracking
+   * page is shared with non-riders.
+   */
   async pickupPin(rideId: string): Promise<string | null> {
     const [row] = await this.db
       .select({ pin: rides.pickupPin })

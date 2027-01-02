@@ -80,7 +80,8 @@ export function joinRideRooms(
 /**
  * The one order of an order's cars: ascending id. Every leg shares one
  * `created_at` (one transaction), so time cannot decide it. The booking
- * response and the rider's read both use it, so "car 2" is the same car in both.
+ * response, the rider's read and the dispatch board all use it, so "car 2" is
+ * the same car in each.
  */
 export function inLegOrder<T extends { id: string }>(legs: readonly T[]): T[] {
   return [...legs].sort((a, b) => (a.id < b.id ? -1 : 1));

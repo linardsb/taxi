@@ -70,6 +70,8 @@ export const isBoardStatus = (status: RideStatus): status is BoardRideStatus =>
 /** One board row: the ride, its pickup, and who (if anyone) is on it. */
 export interface BoardRide {
   id: string;
+  /** The order the ride was booked in (#22); a one-car booking has one too. */
+  orderId: string;
   status: BoardRideStatus;
   pickup: AddressPoint;
   driverId: string | null;
