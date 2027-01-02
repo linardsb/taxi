@@ -292,8 +292,8 @@ export const dispatchBoardEventSchema = z.object({
    * one-car ride is in no order. The console gets an order's status and its
    * missing-car count from these cars with `orderProgressFor`, so the frame
    * sends neither. `cancelReasonCode` is the stored code of a cancelled car,
-   * null for any other, and staff-only as the frame is. A live car that `rides` lacks was cut by the row limit
-   * or had an unreadable request.
+   * null for any other, and staff-only as the frame is. A live car
+   * that `rides` lacks was cut by the row limit or had an unreadable request.
    *
    * `.default([])` for the same reason as `announceArrival` above.
    */
