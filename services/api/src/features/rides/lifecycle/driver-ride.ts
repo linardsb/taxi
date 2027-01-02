@@ -32,6 +32,9 @@ type RiderIdentity = { phone: string; displayName: string | null };
  * `announceRequestedAt` (#259) is gated the same way, on the snapshot's own
  * status: a request is replayed only while the car waits at `arrived`.
  * `dispatcherNote` (#303) is gated on the snapshot's status as well.
+ *
+ * `trackingToken` is dropped: no driver-facing response carries it (Linards,
+ * 2 Jan 2027, #17 — see its docblock in `@taxi/shared`).
  */
 export function toDriverRide(
   ride: Ride,
@@ -40,8 +43,9 @@ export function toDriverRide(
   dispatcherNote: string | null = null,
 ): DriverRide {
   const name = readDisplayName(identity?.displayName);
+  const { trackingToken, ...rest } = ride;
   return {
-    ...ride,
+    ...rest,
     announceRequestedAt: ride.status === 'arrived' ? announceRequestedAt : null,
     dispatcherNote: isInStatusSet(DISPATCHER_NOTE_VISIBLE_STATUSES, ride.status)
       ? dispatcherNote

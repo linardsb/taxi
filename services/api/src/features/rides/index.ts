@@ -29,7 +29,7 @@
  *   the stripped split in the type. For a multi-car order it joins every car's
  *   room and returns each car the same way in `legs` (#22). The DRIVER branch
  *   (`RideLifecycleService.findForDriver`) returns the same row WITH the split
- *   once settled — it is their own commission line — and 404s a ride that is
+ *   once settled and WITHOUT `trackingToken` (#17) — it is their own commission line — and 404s a ride that is
  *   not theirs with the same shape as a missing one. Since #261 it also
  *   carries a `rider` block (name, phone), each field null outside its status
  *   window — `readDriverRide` / `toDriverRide` in `lifecycle/driver-ride.ts`.

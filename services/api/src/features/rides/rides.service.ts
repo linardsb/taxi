@@ -16,7 +16,11 @@ import {
 } from '@taxi/shared';
 import { randomUUID } from 'node:crypto';
 import { KV_STORE, type KeyValueStore } from '../../common/kv/kv.store';
-import { mintTrackingToken, RideNotificationsService } from '../notifications';
+import {
+  mintTrackingToken,
+  RideNotificationsService,
+  TrackingService,
+} from '../notifications';
 import { PricingService } from '../pricing';
 import { RealtimeService } from '../realtime';
 import { mintPickupPin } from './pickup-pin';
@@ -76,6 +80,7 @@ export class RidesService {
     private readonly realtime: RealtimeService,
     @Inject(KV_STORE) private readonly kv: KeyValueStore,
     private readonly notifications: RideNotificationsService,
+    private readonly tracking: TrackingService,
   ) {}
 
   /**
@@ -274,19 +279,14 @@ export class RidesService {
    * guesswork which statuses may still move, when E8 says they can move backward.
    *
    * WHAT ACTUALLY CROSSES THE WIRE: the `rides` row as `toRide` projects it,
-   * `split` FORCED NULL, plus `pickupPin` (#258) from `findWithQuote`'s sibling
-   * field — the rider's own PIN, on this read only, never on `Ride` — so `id`,
-   * `orderId`, `status`, `riderId`, `driverId`, `geozoneId`, `paymentMethod`,
-   * `request`, `quote`, `bookingChannel`, `trackingToken`, `pickupPin`, the
-   * timestamps and `cancelReasonCode` (#326, `reasonShownToRider`).
-   * `assignment` is `null` because `toRide` hardcodes it, so a dispatcher's
-   * free-text override reason cannot reach a rider. `driverId` is
-   * a bare uuid and NOT driver identity — no name, no plate, no phone, no
-   * position, no ETA; those are #17's. `split` is stripped rather than merely
-   * absent because `toRide` populates it the moment a ride settles: it is the
-   * driver's transparency card (S2-5), and `rideQuotePreviewSchema` refuses to
-   * carry it to a rider surface, so a settled ride read back by its own rider
-   * must not be the door that does.
+   * `split` FORCED NULL, plus `pickupPin` (#258, this read only, never on
+   * `Ride`), `cancelReasonCode` (#326, `reasonShownToRider`) and `trackingUrl`
+   * (#17, the share link). `assignment` is `null` because `toRide` hardcodes
+   * it, so a dispatcher's override reason cannot reach a rider. `driverId` is a
+   * bare uuid, not driver identity; that is the trip card's. `split` is
+   * stripped rather than merely absent because `toRide` populates it once a
+   * ride settles: it is the driver's transparency card (S2-5), and
+   * `rideQuotePreviewSchema` refuses to carry it to a rider surface.
    *
    * ONE shape for both "no such ride" and "someone else's ride". A 403 on the
    * second would make this an existence oracle — a rider could walk uuids and
@@ -323,8 +323,9 @@ export class RidesService {
     const snaps = await Promise.all(
       legIds.map((id) => this.rides.findWithQuote(id)),
     );
+    const shareUrl = await this.tracking.shareUrlFor(riderId);
     const toLeg = async (snap: typeof found) =>
-      toRiderLeg(snap, await this.rides.riderCancelReason(snap.ride));
+      toRiderLeg(snap, await this.rides.riderCancelReason(snap.ride), shareUrl);
     const legs = inLegOrder(
       await Promise.all(snaps.flatMap((snap) => (snap ? [toLeg(snap)] : []))),
     );

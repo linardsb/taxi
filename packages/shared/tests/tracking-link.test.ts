@@ -4,6 +4,7 @@ import {
   TRACKING_PATH_BY_LANGUAGE,
   trackingLink,
   trackingLinkHost,
+  trackingUrl,
 } from '../src/tracking-link';
 
 const TOKEN = 't'.repeat(16); // the minted length: randomBytes(12), 12 ÷ 3 × 4
@@ -107,5 +108,25 @@ describe('trackingLinkHost', () => {
     expect(host).toHaveLength(input.length - 'https://'.length);
     expect(host.endsWith('x')).toBe(true);
     expect(elapsed, `${elapsed.toFixed(1)} ms`).toBeLessThan(250);
+  });
+});
+
+describe('trackingUrl (#17 share-trip)', () => {
+  it('keeps https and collapses a trailing slash, on the RU path (expected)', () => {
+    expect(trackingUrl('https://sakta.lv/', TOKEN, 'ru')).toBe(
+      `https://sakta.lv/r/${TOKEN}`,
+    );
+  });
+
+  it('keeps http for a local base URL, on the LV path (edge)', () => {
+    expect(trackingUrl('http://localhost:3000', TOKEN, 'lv')).toBe(
+      `http://localhost:3000/t/${TOKEN}`,
+    );
+  });
+
+  it('never upgrades http to https, and gives EN its own path (failure)', () => {
+    const url = trackingUrl('http://localhost:3000', TOKEN, 'en');
+    expect(url).toBe(`http://localhost:3000/e/${TOKEN}`);
+    expect(url.startsWith('https://')).toBe(false);
   });
 });

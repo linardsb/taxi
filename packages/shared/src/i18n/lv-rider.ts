@@ -104,6 +104,9 @@ export const lvRider = {
   'rider.status.eta_destination_under_minute':
     'Galamērķī nepilnas minūtes laikā',
   'rider.status.position_at': 'Šofera atrašanās vieta atjaunota {time}',
+  'rider.status.share': 'Dalīties ar braucienu',
+  'rider.status.share_hint': 'Nosūta saiti, kurā var sekot braucienam',
+  'rider.status.share_message': 'Seko manam braucienam: {link}',
   'rider.status.request_announce': 'Palūgt šoferi pieteikties',
   'rider.status.request_announce_hint': 'Šoferis skaļi sauks „Sakta”.',
   'rider.status.announce_sent': 'Pieprasījums nosūtīts šoferim.',

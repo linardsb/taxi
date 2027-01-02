@@ -57,7 +57,7 @@ export class SettlementController {
   settle(
     @CurrentUser() user: JwtClaims,
     @Param('rideId', ParseUUIDPipe) rideId: string,
-  ): Promise<{ ride: Ride }> {
+  ): Promise<{ ride: Omit<Ride, 'trackingToken'> }> {
     // `rider` is absent from `@Roles` entirely — a rider does not settle their
     // own ride. Driver, dispatcher and admin are exactly the settlement actors,
     // and dispatcher/admin are what make a stuck ride recoverable by hand today.
@@ -76,6 +76,13 @@ export class SettlementController {
     const actor = SETTLEMENT_ACTORS[user.role];
     if (!actor) throw new ForbiddenException('role_cannot_settle');
 
-    return this.settlement.settle({ rideId, actor, actorId: user.sub });
+    // No `trackingToken` for any of the three roles: the ruling names the
+    // settle response outright (Linards, 2 Jan 2027, #17).
+    return this.settlement
+      .settle({ rideId, actor, actorId: user.sub })
+      .then(({ ride }) => {
+        const { trackingToken, ...rest } = ride;
+        return { ride: rest };
+      });
   }
 }

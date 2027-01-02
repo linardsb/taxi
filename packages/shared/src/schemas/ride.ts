@@ -307,6 +307,10 @@ export const rideSchema = z.object({
    * Unguessable handle for the no-login tracking page, minted at creation
    * (#63; #17's share-trip reuses it). Nullable because legacy rows never got
    * one — those rides are simply untrackable, by design.
+   *
+   * Driver-facing responses omit it: `driverRideSchema`, `toDriverRide` and the
+   * settle response (Linards, 2 Jan 2027, #17). The rider's own read and the
+   * dispatcher's booking response keep it.
    */
   trackingToken: trackingTokenSchema.nullable().default(null),
   createdAt: z.coerce.date(),
@@ -332,28 +336,30 @@ export const driverRideRiderSchema = z.object({
  */
 export const DISPATCHER_NOTE_MAX = 280;
 
-export const driverRideSchema = rideSchema.extend({
-  rider: driverRideRiderSchema,
-  /**
-   * When the rider last asked the driver to call out (#259), from KV (600 s
-   * TTL); null off `arrived`. The replay leg: the app re-reads on every
-   * foreground and reconnect (`active-ride-state.ts`), so a request missed
-   * while backgrounded shows on return. `.default(null)`: a new app reading an
-   * api from before this change still parses.
-   */
-  announceRequestedAt: z.string().datetime().nullable().default(null),
-  /**
-   * Dina's free-text booking note (#303), phone bookings only. Null outside
-   * `DISPATCHER_NOTE_VISIBLE_STATUSES` and when there is none. `.default(null)`:
-   * a new app reading an api from before this change still parses.
-   */
-  dispatcherNote: z
-    .string()
-    .min(1)
-    .max(DISPATCHER_NOTE_MAX)
-    .nullable()
-    .default(null),
-});
+export const driverRideSchema = rideSchema
+  .omit({ trackingToken: true })
+  .extend({
+    rider: driverRideRiderSchema,
+    /**
+     * When the rider last asked the driver to call out (#259), from KV (600 s
+     * TTL); null off `arrived`. The replay leg: the app re-reads on every
+     * foreground and reconnect (`active-ride-state.ts`), so a request missed
+     * while backgrounded shows on return. `.default(null)`: a new app reading an
+     * api from before this change still parses.
+     */
+    announceRequestedAt: z.string().datetime().nullable().default(null),
+    /**
+     * Dina's free-text booking note (#303), phone bookings only. Null outside
+     * `DISPATCHER_NOTE_VISIBLE_STATUSES` and when there is none. `.default(null)`:
+     * a new app reading an api from before this change still parses.
+     */
+    dispatcherNote: z
+      .string()
+      .min(1)
+      .max(DISPATCHER_NOTE_MAX)
+      .nullable()
+      .default(null),
+  });
 export type DriverRide = z.infer<typeof driverRideSchema>;
 
 /**

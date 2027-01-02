@@ -351,3 +351,23 @@ cars.
   - the cancel sheet says «Tiks atcelts tikai auto 2.», and afterwards the rider
     is still on the order.
 - **Record the answer here.**
+
+### 19 — Share trip (#17)
+
+**Not yet run.** Proven only by RNTL (`status-screen.test.tsx`); no screen
+reader has heard the button or the share sheet.
+
+- **Setup:** a booked ride with a driver assigned; a messaging app on the phone.
+- **Gesture:** on `/book/status`, swipe to «Dalīties ar braucienu» and activate
+  it. Close the share sheet without sending. Activate it again and send the link
+  to yourself; open the link. Let the driver complete the ride.
+- **Pass (TalkBack and VoiceOver):**
+  - the button is one stop, a button that says «Dalīties ar braucienu» and the
+    hint «Nosūta saiti, kurā var sekot braucienam»;
+  - the system share sheet opens and its own controls are read;
+  - after closing it the cursor is back on `/book/status`, and the screen works
+    as before;
+  - the sent message reads «Seko manam braucienam:» and a link that opens this
+    car's tracking page;
+  - once the ride has ended the button is gone.
+- **Record the answer here.**

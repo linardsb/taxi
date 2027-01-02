@@ -129,6 +129,7 @@ function Probe({
     pickupPin,
     announceArrival,
     cancelReasonCode,
+    trackingUrl,
     orderRead,
     legs,
   } = useRideStatus(rideId, orderId);
@@ -147,6 +148,7 @@ function Probe({
       <Text>{`pin:${pickupPin ?? 'none'}`}</Text>
       <Text>{`announce:${announceArrival ? 'on' : 'off'}`}</Text>
       <Text>{`why:${cancelReasonCode ?? 'none'}`}</Text>
+      <Text>{`url:${trackingUrl ?? 'none'}`}</Text>
       <Text>{`order:${orderRead ? 'read' : 'unread'}`}</Text>
       <Text>{`legs:${legs
         .map(
@@ -747,6 +749,68 @@ describe('useRideStatus', () => {
       expect(
         screen.getByText('legs:other1=accepted/4444 other2=offered/5555'),
       ).toBeTruthy();
+    });
+  });
+
+  describe('the share link (#17)', () => {
+    const URL_1 = 'https://sakta.lv/t/aaaaaaaaaaaaaaaa';
+    const URL_2 = 'https://sakta.lv/t/bbbbbbbbbbbbbbbb';
+
+    it("exposes the read's trackingUrl, and keeps it across a ride:status event (expected)", async () => {
+      mockRequest.mockResolvedValue({
+        ...rideAt('requested'),
+        trackingUrl: URL_1,
+      });
+      await render(<Probe />);
+      await screen.findByText(`url:${URL_1}`);
+
+      // No `connect`: that would re-read and bring the link back by itself.
+      await act(async () =>
+        mockHandlers.get(RT.rideStatus)!(event('accepted', 'requested')),
+      );
+
+      await screen.findByText('accepted|not|down');
+      expect(screen.getByText(`url:${URL_1}`)).toBeTruthy();
+      expect(mockRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no link before the read, and none for a ride read with a null one (failure — a legacy ride)', async () => {
+      let answer!: (ride: unknown) => void;
+      mockRequest.mockReturnValueOnce(
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      );
+      await render(<Probe />);
+      expect(screen.getByText('url:none')).toBeTruthy();
+
+      await act(async () =>
+        answer({ ...rideAt('requested'), trackingUrl: null }),
+      );
+
+      await screen.findByText('requested|not|down');
+      expect(screen.getByText('url:none')).toBeTruthy();
+    });
+
+    it('shows each car of an order its own link (edge — #22)', async () => {
+      const read = orderAt(
+        [RIDE_ID, 'requested', '1111'],
+        [CAR_2, 'arriving', '2222'],
+      );
+      mockRequest.mockResolvedValue({
+        ...read,
+        trackingUrl: URL_1,
+        legs: [
+          { ...read.legs[0]!, trackingUrl: URL_1 },
+          { ...read.legs[1]!, trackingUrl: URL_2 },
+        ],
+      });
+      const view = await render(<Probe orderId={ORDER_ID} />);
+      await screen.findByText(`url:${URL_1}`);
+
+      await view.rerender(<Probe rideId={CAR_2} orderId={ORDER_ID} />);
+
+      expect(screen.getByText(`url:${URL_2}`)).toBeTruthy();
     });
   });
 });

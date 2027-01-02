@@ -443,6 +443,10 @@ export const ru = {
   'rider.status.eta_destination_under_minute':
     'До места назначения меньше минуты',
   'rider.status.position_at': 'Местоположение водителя обновлено {time}',
+  'rider.status.share': 'Поделиться поездкой',
+  'rider.status.share_hint':
+    'Отправляет ссылку, по которой можно следить за поездкой',
+  'rider.status.share_message': 'Следи за моей поездкой: {link}',
   'rider.status.request_announce': 'Попросить водителя отозваться',
   'rider.status.request_announce_hint': 'Водитель громко позовёт «Sakta».',
   'rider.status.announce_sent': 'Запрос отправлен водителю.',

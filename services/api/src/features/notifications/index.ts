@@ -15,6 +15,9 @@
  *   rather than in @taxi/shared because shared is isomorphic and must not
  *   touch `node:crypto`; it is a pure function rather than a service method
  *   so minting a token cannot require this module's providers.
+ * - `TrackingService` — injected by the rides slice for `shareUrlFor` only
+ *   (#17's share-trip link on the rider's ride read). The page's `view` stays
+ *   this slice's own, behind `TrackingController`.
  *
  * KNOWN GAPS — seen and accepted for the pilot, not overlooked:
  *
@@ -29,4 +32,7 @@
  */
 export { NotificationsModule } from './notifications.module';
 export { RideNotificationsService } from './ride-notifications.service';
-export { mintTrackingToken } from './tracking/tracking.service';
+export {
+  mintTrackingToken,
+  TrackingService,
+} from './tracking/tracking.service';
