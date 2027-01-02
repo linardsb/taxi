@@ -209,7 +209,7 @@ function OrderCarRow({
   Readonly<{
     number: number;
     status: RideStatus;
-    /** The car's ride in the frame's `rides`; undefined once it ended. */
+    /** Its ride in the frame's `rides`; undefined when it ended or was cut. */
     ride: BoardRide | undefined;
     flash: boolean;
   }>) {

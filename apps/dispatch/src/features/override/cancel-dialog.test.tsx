@@ -10,6 +10,7 @@ function renderDialog(
   const onClose = vi.fn();
   render(
     <CancelDialog
+      carNumber={null}
       submitting={false}
       errorKey={null}
       disabledReasonKey={null}

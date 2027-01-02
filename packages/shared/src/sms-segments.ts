@@ -29,11 +29,12 @@
  * hence two septets — is in all three `driver_assigned` templates, where a
  * non-BMP name is hypothetical.
  *
- * Neither is reachable today, because nothing here reaches a CONCATENATED
- * GSM-7 body in the first place. EN is the only GSM-7 template that carries a
- * link, and `observed` with every term at its bound it renders 69 septets at
- * the enforced production host and 73 at the 14-character dev default —
- * against the 160-septet single-segment limit either way.
+ * Neither is reachable today. The only bodies of several segments are a phone
+ * order's confirmations (#22), and they hold no non-BMP and no extension-table
+ * character: the text has none, a token is base64url. The EN `driver_assigned`,
+ * which does have `~`, fits one segment: `observed` with every term at its
+ * bound it renders 69 septets at the enforced production host and 73 at the
+ * 14-character dev default, against the 160-septet single-segment limit.
  */
 
 /**

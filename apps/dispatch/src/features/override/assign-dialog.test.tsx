@@ -30,6 +30,7 @@ function renderDialog(
   render(
     <AssignDialog
       verb="assign"
+      carNumber={null}
       pickupZoneName={null}
       drivers={[driver({}), OFFLINE]}
       loadingRoster={false}
@@ -145,6 +146,7 @@ describe('AssignDialog', () => {
     const { unmount } = render(
       <AssignDialog
         verb="assign"
+        carNumber={null}
         pickupZoneName={null}
         drivers={[driver({})]}
         loadingRoster={false}
@@ -176,6 +178,7 @@ describe('AssignDialog', () => {
     const { unmount } = render(
       <AssignDialog
         verb="assign"
+        carNumber={null}
         pickupZoneName={null}
         drivers={[driver({})]}
         loadingRoster={false}

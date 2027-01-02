@@ -67,7 +67,7 @@ describe('useBookingForm', () => {
     window.localStorage.clear();
     api.lookupCaller.mockResolvedValue(null);
     api.listVenues.mockResolvedValue([]);
-    api.book.mockResolvedValue({ rideId: 'ride-1' });
+    api.book.mockResolvedValue({ rideId: 'ride-1', cars: 1 });
   });
 
   afterEach(() => vi.clearAllMocks());
@@ -248,6 +248,21 @@ describe('useBookingForm', () => {
     act(() => result.current.prefillFrom('recent', PICKUP, DESTINATION));
     expect(result.current.draft.pickupPin).toBe(false);
     expect(result.current.draft.announceArrival).toBe(false);
+  });
+
+  it('keeps the key and the car count through a prefill, and starts the next order at one car (edge — #22)', () => {
+    const { result } = renderHook(() => useBookingForm(false));
+    const key = result.current.draft.idempotencyKey;
+
+    act(() => result.current.setVehicleCount(3));
+    act(() => result.current.prefillFrom('recent', PICKUP, DESTINATION));
+    expect(result.current.draft.vehicleCount).toBe(3);
+    // A new key here would make a retry after a timeout a second order.
+    expect(result.current.draft.idempotencyKey).toBe(key);
+
+    act(() => result.current.reset());
+    expect(result.current.draft.vehicleCount).toBe(1);
+    expect(result.current.draft.idempotencyKey).not.toBe(key);
   });
 
   it('keeps a tick across close-and-reopen before booking (edge — #275)', async () => {

@@ -211,6 +211,7 @@ describe('pickupZoneOf', () => {
     cityId: '00000000-0000-4000-8000-000000000001',
     at: '2026-08-17T12:00:00.000Z',
     rides: [],
+    orders: [],
     zones: [],
     drivers: [],
     ...over,

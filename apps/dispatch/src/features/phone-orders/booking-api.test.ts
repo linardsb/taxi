@@ -1,9 +1,10 @@
-import type { AuthSession } from '@taxi/shared';
+import type { AuthSession, DispatcherBookingBody } from '@taxi/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveSession } from '@/features/auth';
 import {
   ApiError,
   AuthExpiredError,
+  book,
   listVenues,
   lookupCaller,
   resolvePlace,
@@ -131,6 +132,47 @@ describe('booking-api transport', () => {
       code: undefined,
       retryAfterSeconds: null,
     });
+  });
+
+  it('counts the cars the api booked: its order, or the one ride with no order (expected, #22)', async () => {
+    const body: DispatcherBookingBody = {
+      callerPhone: '+37129999000',
+      dispatcherNote: null,
+      pickup: {
+        location: { lat: 56.9496, lng: 24.1052 },
+        address: 'Kaļķu iela 28, Rīga',
+      },
+      destination: {
+        location: { lat: 56.9236, lng: 23.9711 },
+        address: 'Lidosta Rīga',
+      },
+      stops: [],
+      category: 'standard',
+      options: {
+        childSeat: false,
+        femaleDriver: false,
+        pickupPin: false,
+        announceArrival: false,
+      },
+      paymentMethod: 'card',
+      vehicleCount: 3,
+    };
+    const ride = { id: 'ride-1', status: 'requested' };
+    const order = {
+      progress: { status: 'pending', missingCars: 0 },
+      legs: [ride, { ...ride, id: 'ride-2' }, { ...ride, id: 'ride-3' }],
+    };
+
+    vi.stubGlobal('fetch', respond(JSON.stringify({ ride, order })));
+    await expect(book(body, 'idem-1')).resolves.toEqual({
+      rideId: 'ride-1',
+      cars: 3,
+    });
+
+    vi.stubGlobal('fetch', respond(JSON.stringify({ ride })));
+    await expect(book({ ...body, vehicleCount: 1 }, 'idem-2')).resolves.toEqual(
+      { rideId: 'ride-1', cars: 1 },
+    );
   });
 
   it('rejects a resolve whose address is empty (failure — H3)', async () => {

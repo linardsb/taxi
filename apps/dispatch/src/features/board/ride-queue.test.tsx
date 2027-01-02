@@ -4,7 +4,7 @@ import {
   formatMessage,
   type DispatchBoardEvent,
 } from '@taxi/shared';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { RideQueue } from './ride-queue';
 
@@ -58,6 +58,7 @@ describe('RideQueue', () => {
             unclaimedSeconds: 0,
           }),
         ]}
+        orders={[]}
         serverNowMs={NOW}
         flashRideIds={none}
         onAssign={noop}
@@ -81,12 +82,17 @@ describe('RideQueue', () => {
     expect(screen.getByText('Jānis Ozols')).toBeInTheDocument();
     // All three fixture rides were requested 2 min before NOW.
     expect(screen.getAllByText('02:00')).toHaveLength(3);
+    // No order on the board (#22): the three queues are all there is.
+    expect(
+      screen.getAllByRole('heading').map((heading) => heading.textContent),
+    ).toEqual(['Gaida šoferi (1)', 'Piedāvāti (1)', 'Aktīvie braucieni (1)']);
   });
 
   it('shows catalog empty-copy per empty bucket (edge)', () => {
     render(
       <RideQueue
         rides={[]}
+        orders={[]}
         serverNowMs={NOW}
         flashRideIds={none}
         onAssign={noop}
@@ -112,6 +118,7 @@ describe('RideQueue', () => {
             },
           }),
         ]}
+        orders={[]}
         serverNowMs={NOW}
         flashRideIds={new Set(['3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c'])}
         onAssign={noop}
@@ -145,6 +152,7 @@ describe('RideQueue', () => {
             unclaimedSeconds: 0,
           }),
         ]}
+        orders={[]}
         serverNowMs={NOW}
         flashRideIds={none}
         onAssign={onAssign}
@@ -200,6 +208,7 @@ describe('RideQueue', () => {
             unclaimedSeconds: 0,
           }),
         ]}
+        orders={[]}
         serverNowMs={NOW}
         flashRideIds={none}
         onAssign={noop}
@@ -235,6 +244,7 @@ describe('RideQueue', () => {
             },
           }),
         ]}
+        orders={[]}
         serverNowMs={NOW}
         flashRideIds={none}
         onAssign={noop}
@@ -273,6 +283,7 @@ describe('RideQueue', () => {
             },
           }),
         ]}
+        orders={[]}
         serverNowMs={NOW}
         flashRideIds={none}
         onAssign={noop}
@@ -319,6 +330,7 @@ describe('RideQueue', () => {
             },
           }),
         )}
+        orders={[]}
         serverNowMs={NOW}
         flashRideIds={none}
         onAssign={noop}
@@ -342,6 +354,7 @@ describe('RideQueue', () => {
     render(
       <RideQueue
         rides={rides}
+        orders={[]}
         serverNowMs={NOW}
         flashRideIds={none}
         onAssign={noop}
@@ -426,5 +439,159 @@ describe('RideQueue', () => {
       }),
     );
     expect(onShowPin).toHaveBeenCalledWith(target);
+  });
+});
+
+describe('RideQueue — a multi-car order (#22)', () => {
+  type Car = DispatchBoardEvent['orders'][number]['cars'][number];
+
+  const CAR_1 = '11111111-1111-4111-8111-111111111111';
+  const CAR_2 = '22222222-2222-4222-8222-222222222222';
+  const CAR_3 = '33333333-3333-4333-8333-333333333333';
+
+  const car1 = ride({
+    rideId: CAR_1,
+    status: 'accepted',
+    driverId: 'd0000000-0000-4000-8000-000000000001',
+    driverName: 'Jānis Ozols',
+    unclaimedSeconds: 0,
+  });
+  const car2 = ride({ rideId: CAR_2 });
+  const single = ride({
+    rideId: '44444444-4444-4444-8444-444444444444',
+    pickup: { location: { lat: 56.96, lng: 24.12 }, address: 'Hanzas 3' },
+  });
+
+  const statuses = (...three: [Car['status'], Car['status'], Car['status']]) =>
+    [CAR_1, CAR_2, CAR_3].map((rideId, i) => ({ rideId, status: three[i]! }));
+
+  /** Car 1 has a driver, car 2 waits for one, car 3 found none. */
+  const mixed = statuses('accepted', 'requested', 'cancelled_by_system');
+
+  const board = (
+    rides: BoardRide[],
+    cars: Car[],
+    over: Partial<React.ComponentProps<typeof RideQueue>> = {},
+  ) => (
+    <RideQueue
+      rides={rides}
+      orders={[{ orderId: '55555555-5555-4555-8555-555555555555', cars }]}
+      serverNowMs={NOW}
+      flashRideIds={none}
+      onAssign={noop}
+      onCancel={noop}
+      onShowPin={noop}
+      {...over}
+    />
+  );
+
+  /** A car's own row: the order's card is an `li` too, around all of them. */
+  const row = (number: number) =>
+    screen.getByText(`Auto ${number}`).closest('li')!;
+  const button = (name: string) => screen.getByRole('button', { name });
+
+  const ASSIGN_2 = 'Piešķirt braucienu — Brīvības 1, auto 2';
+
+  it('shows one card with every car and its missing count, and keeps its cars out of the queues (expected)', () => {
+    render(board([car1, car2, single], mixed));
+
+    const orders = screen
+      .getByRole('heading', { name: 'Pasūtījumi ar vairākiem auto (1)' })
+      .closest('section')!;
+    expect(
+      within(orders).getByRole('heading', { name: 'Brīvības 1' }),
+    ).toBeInTheDocument();
+    expect(
+      within(orders).getByText('Auto skaits: 3. Pasūtījums tiek izpildīts.'),
+    ).toBeInTheDocument();
+    expect(within(orders).getByText('Trūkst auto: 1')).toBeInTheDocument();
+    expect(
+      within(orders)
+        .getAllByText(/^Auto \d$/)
+        .map((title) => title.textContent),
+    ).toEqual(['Auto 1', 'Auto 2', 'Auto 3']);
+    expect(row(1)).toHaveTextContent('Šoferis pieņēmis');
+    expect(row(1)).toHaveTextContent('Jānis Ozols');
+    expect(row(2)).toHaveTextContent('Meklē šoferi');
+    expect(row(3)).toHaveTextContent('Atcelts');
+
+    const requested = screen
+      .getByRole('heading', { name: 'Gaida šoferi (1)' })
+      .closest('section')!;
+    const [only, ...rest] = within(requested).getAllByRole('listitem');
+    expect(only).toHaveTextContent('Hanzas 3');
+    expect(rest).toEqual([]);
+    expect(
+      screen.getByRole('heading', { name: 'Aktīvie braucieni (0)' }),
+    ).toBeInTheDocument();
+  });
+
+  it('assigns the car whose button was pressed, and offers nothing on an ended one (expected)', () => {
+    const onAssign = vi.fn();
+    render(board([car1, car2], mixed, { onAssign }));
+
+    fireEvent.click(button(ASSIGN_2));
+
+    expect(onAssign).toHaveBeenCalledTimes(1);
+    expect(onAssign).toHaveBeenCalledWith(car2);
+    expect(within(row(3)).queryByRole('button')).toBeNull();
+  });
+
+  it('says what a live car missing from `rides` is doing, and flashes only the car with the alert (edge)', () => {
+    render(board([car2], mixed, { flashRideIds: new Set([CAR_2]) }));
+
+    expect(row(1)).toHaveTextContent('Šoferis pieņēmis');
+    expect(within(row(1)).queryByRole('button')).toBeNull();
+    expect([...document.querySelectorAll('.console-flash')]).toEqual([row(2)]);
+  });
+
+  it("keeps a keyboard user on the car's button, then on its row when the car ends (edge, WCAG 2.4.3)", () => {
+    const { rerender } = render(board([car1, car2], mixed));
+    button(ASSIGN_2).focus();
+
+    const accepted: BoardRide = {
+      ...car2,
+      status: 'accepted',
+      driverId: 'd0000000-0000-4000-8000-000000000002',
+      driverName: 'Māra Liepa',
+      unclaimedSeconds: 0,
+    };
+    rerender(
+      board(
+        [car1, accepted],
+        statuses('accepted', 'accepted', 'cancelled_by_system'),
+      ),
+    );
+    expect(
+      button('Piešķirt atkārtoti braucienu — Brīvības 1, auto 2'),
+    ).toHaveFocus();
+
+    rerender(
+      board(
+        [car1],
+        statuses('accepted', 'cancelled_by_dispatcher', 'cancelled_by_system'),
+      ),
+    );
+    expect(row(2)).toHaveFocus();
+  });
+
+  it('takes no focus for a car that ends while the user is elsewhere (edge)', () => {
+    const ended = board(
+      [car1],
+      statuses('accepted', 'cancelled_by_dispatcher', 'cancelled_by_system'),
+    );
+    const { rerender } = render(board([car1, car2], mixed));
+    button(ASSIGN_2).focus();
+    const cancel1 = button('Atcelt braucienu — Brīvības 1, auto 1');
+    cancel1.focus();
+    rerender(ended);
+    expect(cancel1).toHaveFocus();
+
+    // And on nothing: the user left car 2's button for the page itself.
+    rerender(board([car1, car2], mixed));
+    button(ASSIGN_2).focus();
+    button(ASSIGN_2).blur();
+    rerender(ended);
+    expect(document.body).toHaveFocus();
   });
 });

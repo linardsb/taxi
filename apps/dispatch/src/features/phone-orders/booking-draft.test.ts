@@ -124,6 +124,18 @@ describe('booking draft', () => {
     expect(restored).not.toHaveProperty('paymentMethod');
   });
 
+  it('restores a draft persisted before #22, with one car (edge)', () => {
+    const old: Partial<BookingDraft> = bookableDraft();
+    delete old.vehicleCount;
+    const restored = deserializeDraft(JSON.stringify(old), NOW);
+    expect(restored).toEqual({ ...bookableDraft(), vehicleCount: 1 });
+  });
+
+  it('rejects a draft with more cars than an order can have (failure, #22)', () => {
+    const raw = JSON.stringify({ ...bookableDraft(), vehicleCount: 6 });
+    expect(deserializeDraft(raw, NOW)).toBeNull();
+  });
+
   it('round-trips a ticked pickup option through storage (expected)', () => {
     const draft = { ...bookableDraft(), pickupPin: true };
     const restored = deserializeDraft(serializeDraft(draft), NOW);
