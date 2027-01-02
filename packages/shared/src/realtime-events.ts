@@ -287,6 +287,29 @@ export const dispatchBoardEventSchema = z.object({
     }),
   ),
   /**
+   * The multi-car orders (#22) with a car in `rides`, and every car of each:
+   * ended cars too, in the order that numbers them ("car 2" is the second). A
+   * one-car ride is in no order. The console gets an order's status and its
+   * missing-car count from these statuses with `orderProgressFor`, so the
+   * frame sends neither. A live car that `rides` lacks was cut by the row limit
+   * or had an unreadable request.
+   *
+   * `.default([])` for the same reason as `announceArrival` above.
+   */
+  orders: z
+    .array(
+      z.object({
+        orderId: z.string().uuid(),
+        cars: z.array(
+          z.object({
+            rideId: z.string().uuid(),
+            status: z.enum(RIDE_STATUSES),
+          }),
+        ),
+      }),
+    )
+    .default([]),
+  /**
    * EVERY configured zone in the city, including ones with nobody in them —
    * sourced from the `geozones` catalog, not from the drivers present. An
    * empty rank is information: it is where Dina sends the next free car.
