@@ -142,14 +142,17 @@ Each step names the gesture, what should be spoken, and the pass condition.
 - **Setup:** with the driver app online nearby and the pickup-PIN switch off,
   book and accept the ride in the driver app.
 - **Expect:** "Auto ir atrasts" announced, with `/book/status` left open.
-- **Pass:** you learn the car was found **without touching the screen**.
+  While the offer is still on the driver's screen, nothing new is spoken and the
+  line stays «Meklējam auto…» (after a minute, «Vēl meklējam auto.»).
+- **Pass:** you learn the car was found **without touching the screen**, and only
+  once the driver has accepted.
 
 Then the driver's steps (#17):
 
 - **Gesture, in the driver app:** «Braucu pie pasažiera», then «Esmu klāt», then
   «Sākt braucienu».
 - **Expect, in the rider app:** «Šoferis ir ceļā», then «Auto ir klāt», then
-  «Brauciens ir sācies».
+  «Brauciens ir sācies». After that line there is no «Atcelt braucienu».
 - **Pass:** each line is spoken once, without touching the screen.
 
 Then the minutes and the position's time (#17), still not yet run:
@@ -161,6 +164,9 @@ Then the minutes and the position's time (#17), still not yet run:
   spoken on its own, however often it changes. At «Auto ir klāt» both are gone.
 - **Pass:** you hear the minutes only when you move to them, and the status
   lines are never talked over.
+- **Then:** at «Šoferis ir ceļā», open another app for a minute and come back.
+  Both lines come back within a few seconds, unspoken. That nothing is read
+  meanwhile is proven only by `use-live-tracking.test.tsx`.
 
 ### 9 — Reconnect
 

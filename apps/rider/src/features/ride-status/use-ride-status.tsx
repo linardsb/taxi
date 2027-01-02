@@ -1,6 +1,7 @@
 import {
   DRIVER_IDENTITY_VISIBLE_STATUSES,
   isInStatusSet,
+  isWaitingForDriver,
   RT,
   riderRideSchema,
   rideStatusEventSchema,
@@ -16,12 +17,11 @@ import { createRiderSocket } from './socket';
  *
  * `derived`, at HEAD: the cascade is `MAX_OFFER_ATTEMPTS = 5`
  * (`dispatch.policy.ts:35`) × `offerTimeoutSeconds`, whose configured default is
- * 20 s (`platformConfigSchema`) — so a ride can sit in `requested` for up to
- * 5 × 20 = **100 s** before every driver has been asked. 60 s is three whole
- * offer windows (3 × 20), so by the time this fires at least three drivers have
- * already been asked and passed or timed out.
+ * 20 s (`platformConfigSchema`) — so a ride can move between `requested` and
+ * `offered` for up to 5 × 20 = **100 s** of offers, the sweeper's 1 s ticks not
+ * counted. 60 s is three whole offer windows (3 × 20).
  *
- * Deliberately BELOW the 100 s worst case rather than above it. The plan's
+ * Deliberately BELOW those 100 s rather than above them. The plan's
  * first reading was to clear the whole cascade so the message could not fire
  * "while a driver is deciding" — but this message does not claim failure, and
  * 100 s of silence is the worse outcome for a rider with no visual spinner to
@@ -440,14 +440,15 @@ export function useRideStatus(
   const car = (rideId === null ? undefined : state.cars[rideId]) ?? UNKNOWN_CAR;
 
   // Elapsed time, not a dispatch event: the app has no `dispatch:unclaimed`, so
-  // "still looking" is derived from how long `requested` has lasted.
+  // "still looking" is derived from how long the shown car has had no driver. An
+  // offer that comes and goes does not restart the minute.
   //
   // The reset lives in the CLEANUP rather than the effect body — partly because
   // `react-hooks/set-state-in-effect` forbids the body, and partly because the
-  // cleanup is where it belongs: leaving `requested` is what makes the flag
+  // cleanup is where it belongs: a driver accepting is what makes the flag
   // stale, and status CAN move backward (E8), so a ride released back to
   // `requested` has to start its minute over rather than inherit the old one.
-  const searching = car.status === 'requested';
+  const searching = car.status !== null && isWaitingForDriver(car.status);
   useEffect(() => {
     if (!searching) return;
     const timer = setTimeout(() => setElapsed(true), STILL_SEARCHING_MS);

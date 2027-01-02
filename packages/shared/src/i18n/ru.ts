@@ -433,6 +433,10 @@ export const ru = {
   'rider.status.pin': 'Ваш PIN-код: {pin}',
   'rider.status.eta_pickup': 'Водитель будет через ~{eta} мин',
   'rider.status.eta_destination': 'До места назначения ~{eta} мин',
+  'rider.status.eta_pickup_under_minute':
+    'Водитель будет меньше чем через минуту',
+  'rider.status.eta_destination_under_minute':
+    'До места назначения меньше минуты',
   'rider.status.position_at': 'Местоположение водителя обновлено {time}',
   'rider.status.request_announce': 'Попросить водителя отозваться',
   'rider.status.request_announce_hint': 'Водитель громко позовёт «Sakta».',

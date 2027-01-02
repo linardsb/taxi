@@ -99,6 +99,10 @@ export const lvRider = {
   'rider.status.pin': 'Jūsu PIN kods: {pin}',
   'rider.status.eta_pickup': 'Šoferis būs klāt pēc ~{eta} min',
   'rider.status.eta_destination': 'Galamērķī pēc ~{eta} min',
+  'rider.status.eta_pickup_under_minute':
+    'Šoferis būs klāt nepilnas minūtes laikā',
+  'rider.status.eta_destination_under_minute':
+    'Galamērķī nepilnas minūtes laikā',
   'rider.status.position_at': 'Šofera atrašanās vieta atjaunota {time}',
   'rider.status.request_announce': 'Palūgt šoferi pieteikties',
   'rider.status.request_announce_hint': 'Šoferis skaļi sauks „Sakta”.',

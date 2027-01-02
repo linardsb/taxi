@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react-native';
 import type { RideStatus, TrackingView } from '@taxi/shared';
+import { AppState, type AppStateStatus } from 'react-native';
 import { ApiError } from '@/features/auth';
 import { TRACKING_POLL_MS, useLiveTracking } from './use-live-tracking';
 
@@ -281,4 +282,110 @@ describe('useLiveTracking (#17)', () => {
       expect(result.current).toBeNull();
     },
   );
+
+  describe('while the app is in the background', () => {
+    const initial = AppState.currentState;
+    let addListener: jest.SpyInstance;
+    beforeEach(() => {
+      AppState.currentState = 'active';
+      // Not restored: the preset's listener is a mock already, and restoring it
+      // would take away the `remove` it returns.
+      addListener = jest
+        .spyOn(AppState, 'addEventListener')
+        .mockReturnValue({ remove: jest.fn() } as never);
+    });
+    afterEach(() => {
+      AppState.currentState = initial;
+    });
+
+    const appGoes = (next: AppStateStatus) => {
+      const handler = (
+        addListener.mock.calls as [string, (next: AppStateStatus) => void][]
+      )
+        .filter(([type]) => type === 'change')
+        .at(-1)![1];
+      // React Native's own order: the state is set, then the listeners run.
+      return act(async () => {
+        AppState.currentState = next;
+        handler(next);
+      });
+    };
+
+    it('drops the view and reads nothing, a revision change included (expected)', async () => {
+      const { result, rerender } = await open();
+      await advance(0);
+      expect(result.current?.etaMinutes).toBe(4);
+
+      await appGoes('background');
+      // Before the revision moves, which would drop the view on its own.
+      expect(result.current).toBeNull();
+      await advance(10_000);
+      await rerender({ ...BASE, revision: 2 });
+      await advance(10_000);
+
+      expect(result.current).toBeNull();
+      expect(reads()).toBe(1);
+    });
+
+    it('reads at once on return, without the old view, then every 5 s (expected)', async () => {
+      const { result } = await open();
+      // Away at 1 s, back at 21 s: off the first timer's 5 s ticks.
+      await advance(1_000);
+      expect(result.current?.etaMinutes).toBe(4);
+      await appGoes('background');
+      await advance(20_000);
+      const next = held<TrackingView>();
+      mockRequest.mockImplementation(() => next.promise);
+
+      await appGoes('active');
+      expect(reads()).toBe(2);
+      expect(result.current).toBeNull();
+      await act(async () => next.resolve(view({ etaMinutes: 3 })));
+      expect(result.current?.etaMinutes).toBe(3);
+
+      await advance(4_999);
+      expect(reads()).toBe(2);
+      await advance(1);
+      expect(reads()).toBe(3);
+    });
+
+    it('goes on through `inactive`, with the view kept (edge)', async () => {
+      const { result } = await open();
+      await advance(1_000);
+
+      await appGoes('inactive');
+      expect(result.current?.etaMinutes).toBe(4);
+      await advance(3_999);
+      expect(reads()).toBe(1);
+      await advance(1);
+      expect(reads()).toBe(2);
+      expect(result.current?.etaMinutes).toBe(4);
+    });
+
+    it("keeps a 429's wait over the background (failure)", async () => {
+      mockRequest.mockImplementationOnce(() =>
+        Promise.reject(new ApiError(429, 'rate_limited', 30)),
+      );
+      await open();
+      await advance(1_000);
+      await appGoes('background');
+      await advance(9_000);
+      await appGoes('active');
+
+      await advance(19_999);
+      expect(reads()).toBe(1);
+      await advance(1);
+      expect(reads()).toBe(2);
+    });
+
+    it('mounted there, reads nothing until the app is in front (edge)', async () => {
+      AppState.currentState = 'background';
+      await open();
+      await advance(20_000);
+      expect(reads()).toBe(0);
+
+      await appGoes('active');
+      expect(reads()).toBe(1);
+    });
+  });
 });
