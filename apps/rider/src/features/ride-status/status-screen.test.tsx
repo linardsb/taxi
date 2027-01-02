@@ -148,6 +148,22 @@ describe('StatusScreen', () => {
     expect(announce).toHaveBeenCalledWith(t('rider.status.still_searching'));
   });
 
+  it.each([
+    ['offered', false, 'Meklējam auto…'],
+    ['offered', true, 'Vēl meklējam auto.'],
+    ['queued', false, 'Meklējam auto…'],
+    ['queued', true, 'Vēl meklējam auto.'],
+  ])(
+    'opened at %s with stillSearching %s, it says and speaks «%s» (expected)',
+    async (status, stillSearching, text) => {
+      Object.assign(mockStatus, { status, stillSearching });
+      await render(<StatusScreen />);
+
+      expect(screen.getByTestId('status-line')).toHaveTextContent(text);
+      expect(announce.mock.calls).toEqual([[text]]);
+    },
+  );
+
   it('reads an accepted ride as matched (edge)', async () => {
     Object.assign(mockStatus, { status: 'accepted' });
     await render(<StatusScreen />);
@@ -270,6 +286,24 @@ describe('StatusScreen', () => {
     expect(screen.queryByTestId('live-eta')).toBeNull();
     expect(screen.queryByTestId('live-position')).toBeNull();
   });
+
+  it.each([
+    ['arriving', 'pickup', 'Šoferis būs klāt nepilnas minūtes laikā'],
+    ['in_progress', 'destination', 'Galamērķī nepilnas minūtes laikā'],
+  ] as const)(
+    'an ETA of 0 at %s to the %s reads «%s» (edge)',
+    async (status, leg, text) => {
+      Object.assign(mockStatus, { status });
+      mockLive.value = {
+        etaMinutes: 0,
+        positionAt: '2026-12-31T10:15:00.000Z',
+        leg,
+      };
+      await render(<StatusScreen />);
+
+      expect(screen.getByTestId('live-eta')).toHaveTextContent(text);
+    },
+  );
 
   it('shows a reconnecting line while the socket is down (edge)', async () => {
     Object.assign(mockStatus, { connected: false, joined: false });
@@ -607,7 +641,7 @@ describe('StatusScreen', () => {
     it('speaks a status that returns to the one it opened on (edge — N1)', async () => {
       const { rerender } = await render(<StatusScreen />);
       await open();
-      for (const status of ['offered', 'requested']) {
+      for (const status of ['accepted', 'requested']) {
         Object.assign(mockStatus, { status });
         await rerender(<StatusScreen />);
       }
@@ -658,7 +692,45 @@ describe('StatusScreen', () => {
         screen.getByRole('button', { name: t('rider.status.book_again') }),
       ).toBeTruthy();
     });
+
+    it('closes when the ride starts while it is open, and sends nothing (failure)', async () => {
+      Object.assign(mockStatus, { status: 'arrived' });
+      const { rerender } = await render(<StatusScreen />);
+      await open();
+      await choose('rider_changed_plans');
+      expect(screen.getByText('Kāpēc atceļat braucienu?')).toBeTruthy();
+      focusSpy.mockClear();
+      announce.mockClear();
+
+      Object.assign(mockStatus, { status: 'in_progress' });
+      await rerender(<StatusScreen />);
+
+      expect(screen.queryByText('Kāpēc atceļat braucienu?')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Atcelt braucienu' }),
+      ).toBeNull();
+      expect(screen.getByRole('header')).toHaveTextContent('Jūsu brauciens');
+      expect(focusSpy).toHaveBeenCalledTimes(1);
+      expect(announce.mock.calls).toEqual([['Brauciens ir sācies']]);
+      expect(mockRequest).not.toHaveBeenCalled();
+    });
   });
+
+  it.each([
+    ['arrived', 'Auto ir klāt', 1],
+    ['in_progress', 'Brauciens ir sācies', 0],
+  ])(
+    'opened at %s («%s»), it has %i cancel button(s) (expected)',
+    async (status, text, count) => {
+      Object.assign(mockStatus, { status });
+      await render(<StatusScreen />);
+
+      expect(screen.getByTestId('status-line')).toHaveTextContent(text);
+      expect(
+        screen.queryAllByRole('button', { name: 'Atcelt braucienu' }),
+      ).toHaveLength(count);
+    },
+  );
 
   it.each([
     'cancelled_by_driver',
@@ -949,6 +1021,20 @@ describe('StatusScreen', () => {
       expect(screen.getByTestId('pickup-pin')).toHaveTextContent(
         'Auto 1: Jūsu PIN kods: 0 0 4 2',
       );
+    });
+
+    it('an offer for another car still reads as searching, and speaks nothing (edge)', async () => {
+      order(1, { status: 'accepted' }, { status: 'requested' });
+      const { rerender } = await render(<StatusScreen />);
+      announce.mockClear();
+
+      order(1, { status: 'accepted' }, { status: 'offered' });
+      await rerender(<StatusScreen />);
+
+      expect(screen.getByTestId('order-car-2').props.accessibilityLabel).toBe(
+        'Auto 2: Meklējam auto…',
+      );
+      expect(announce).not.toHaveBeenCalled();
     });
 
     it.each([

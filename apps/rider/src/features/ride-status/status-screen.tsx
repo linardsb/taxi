@@ -1,4 +1,5 @@
 import {
+  canTransition,
   colors,
   fontSize,
   orderProgressFor,
@@ -146,25 +147,27 @@ export function StatusScreen() {
     statusText(t, { status, stillSearching, pickupPin, cancelReasonCode }),
   );
 
-  // A ride that has ended, one way or the other. The only control that makes
-  // sense is a way back: `/book/status` is reached by `router.replace`, so there
-  // is no back entry to `/book`, and «Atcelt braucienu» on a cancelled or completed ride
-  // is a button whose only possible outcome is a 409.
+  // A ride that has ended, one way or the other.
   const over =
     status !== null && (status.startsWith('cancelled') || isOver(status));
+  // The api's own rule. Once the ride has started, or ended, «Atcelt braucienu»
+  // is a button whose only possible outcome is a 409.
+  const canCancel =
+    status === null || canTransition(status, 'cancelled_by_rider');
   const progress =
     status === null
       ? null
       : orderProgressFor(
           legs.length > 0 ? legs : [{ status, cancelReasonCode }],
         );
-  // The way back to booking waits for the ORDER to end: with other cars still
-  // coming, it would take the rider away from them.
+  // `/book/status` is reached by `router.replace`, so there is no back entry to
+  // `/book`: an ended order needs a button for it. It waits for the ORDER to
+  // end: with other cars still coming, it would take the rider away from them.
   const orderOver =
     progress?.status === 'completed' || progress?.status === 'cancelled';
-  // A ride that ends while the cancel sheet is open closes it: [Book again]
-  // shows. The rules sheet stays: a rider may complain about an ended ride.
-  const cancelOpen = sheet?.kind === 'cancel' && !over;
+  // A ride that starts or ends while the cancel sheet is open closes it. The
+  // rules sheet stays: a rider may complain about an ended ride.
+  const cancelOpen = sheet?.kind === 'cancel' && canCancel;
   const sheetOpen = cancelOpen || sheet?.kind === 'rules';
   // Shown from booking until the driver starts the ride — the one moment it is
   // for. No announcement of its own: the arrival line above already speaks it.
@@ -174,15 +177,16 @@ export function StatusScreen() {
       : null;
   // Two plain lines, read when the rider moves to them and never announced.
   // Same locale map as the tracking page.
+  const etaKey =
+    live?.leg === 'destination'
+      ? 'rider.status.eta_destination'
+      : 'rider.status.eta_pickup';
   const liveEta =
     live === null
       ? null
-      : t(
-          live.leg === 'destination'
-            ? 'rider.status.eta_destination'
-            : 'rider.status.eta_pickup',
-          { eta: String(live.etaMinutes) },
-        );
+      : live.etaMinutes === 0
+        ? t(`${etaKey}_under_minute`)
+        : t(etaKey, { eta: String(live.etaMinutes) });
   const livePositionAt =
     live === null
       ? null
@@ -370,7 +374,7 @@ export function StatusScreen() {
               label={t('rider.status.book_again')}
               onPress={() => router.replace('/book')}
             />
-          ) : over ? null : (
+          ) : canCancel ? (
             <Button
               label={
                 carNumber === null
@@ -381,7 +385,7 @@ export function StatusScreen() {
               variant="danger"
               disabled={rideId === null}
             />
-          )}
+          ) : null}
         </>
       )}
     </Screen>

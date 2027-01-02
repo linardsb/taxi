@@ -100,7 +100,7 @@ const READABLE_BY_RIDER: Partial<Record<RideStatus, 'any' | CancelReasonCode>> =
 /**
  * The reason code a ride that ended this way tells the rider (K2, MK 541
  * p. 7.3), or null. The one place that decides it, for the read, the
- * `ride:status` event and the push.
+ * `ride:status` event, the push and the phone caller's text.
  */
 export function reasonShownToRider(
   status: RideStatus,

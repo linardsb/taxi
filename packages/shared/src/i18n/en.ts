@@ -18,6 +18,10 @@ export const en = {
   'sms.driver_assigned': 'Driver {driver}, {plate}, ~{eta} min {link}',
   'sms.driver_arrived': 'Your taxi ({plate}) has arrived.',
   'sms.driver_arrived_pin': 'Your taxi ({plate}) has arrived. PIN: {pin}',
+  'sms.driver_cancelled':
+    'The driver cancelled your ride ({plate}). Reason: {reason}. You can book again.',
+  'sms.driver_cancelled_car':
+    'The driver cancelled car {plate}. Reason: {reason}. You can book again.',
   'sms.otp_code': 'Sakta Cab code: {code}',
   'page.title': 'Your ride',
   'page.searching': 'Looking for your driver…',
@@ -74,6 +78,7 @@ export const en = {
   'console.sms_kind_booking_confirmed': 'the confirmation SMS',
   'console.sms_kind_driver_assigned': 'the driver-assigned SMS',
   'console.sms_kind_driver_arrived': 'the arrival SMS',
+  'console.sms_kind_driver_cancelled': 'the driver-cancel SMS',
   'console.alert_offline': 'Connection to the server lost',
   'console.alert_ack': 'Acknowledge',
   'console.alerts_muted': 'Sound off',
@@ -424,6 +429,10 @@ export const en = {
   'rider.status.pin': 'Your PIN: {pin}',
   'rider.status.eta_pickup': 'Driver arrives in ~{eta} min',
   'rider.status.eta_destination': 'At your destination in ~{eta} min',
+  'rider.status.eta_pickup_under_minute':
+    'Driver arrives in less than a minute',
+  'rider.status.eta_destination_under_minute':
+    'At your destination in less than a minute',
   'rider.status.position_at': 'Driver location updated {time}',
   'rider.status.request_announce': 'Ask the driver to call out',
   'rider.status.request_announce_hint': 'The driver calls "Sakta" aloud.',

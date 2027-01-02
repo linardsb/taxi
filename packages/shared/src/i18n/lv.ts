@@ -30,6 +30,12 @@ export const lv = {
   'sms.driver_assigned': 'Šoferis {driver}, {plate}, ~{eta} min {link}',
   'sms.driver_arrived': 'Jūsu taksometrs ({plate}) ir klāt.',
   'sms.driver_arrived_pin': 'Jūsu taksometrs ({plate}) ir klāt. PIN: {pin}',
+  // Working copy; the reason in the text goes to the lawyer with G6 (K2, MK 541
+  // p. 7.3). Billed up to `SMS_DRIVER_CANCELLED_MAX_SEGMENTS`.
+  'sms.driver_cancelled':
+    'Šoferis atcēla braucienu ({plate}). Iemesls: {reason}. Varat pasūtīt vēlreiz.',
+  'sms.driver_cancelled_car':
+    'Šoferis atcēla auto {plate}. Iemesls: {reason}. Varat pasūtīt vēlreiz.',
   // Deliberately diacritic-free: GSM-7 keeps the OTP at 1 billed segment.
   'sms.otp_code': 'Sakta Cab kods: {code}',
   'page.title': 'Jūsu brauciens',
@@ -103,6 +109,7 @@ export const lv = {
   'console.sms_kind_booking_confirmed': 'apstiprinājuma SMS',
   'console.sms_kind_driver_assigned': 'šofera piešķiršanas SMS',
   'console.sms_kind_driver_arrived': 'ierašanās SMS',
+  'console.sms_kind_driver_cancelled': 'SMS par šofera atcelšanu',
   'console.alert_offline': 'Savienojums ar serveri zudis',
   'console.alert_ack': 'Apstiprināt',
   'console.alerts_muted': 'Skaņa izslēgta',
