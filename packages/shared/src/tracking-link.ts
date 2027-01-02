@@ -2,7 +2,8 @@ import type { Language } from './enums';
 
 /**
  * The rider-facing tracking URL, and the four constants that make the two
- * linked SMS fit ONE billed segment (#136).
+ * one-link SMS fit ONE billed segment (#136). A phone order's confirmation (#22)
+ * carries a link per car and is billed more: `SMS_ORDER_LINKS_MAX_SEGMENTS`.
  *
  * WHY HERE and not in the API that mints it: this is a cross-surface contract
  * (root CLAUDE.md). `services/api` builds the link; `apps/dispatch` routes it.
@@ -70,6 +71,13 @@ export const SMS_DRIVER_NAME_MAX_CHARS = 10;
 
 /** The send path clamps the DISPLAYED ETA here; the value is an estimate. */
 export const SMS_ETA_MAX_DISPLAY_MINUTES = 99;
+
+/**
+ * The most segments `sms.booking_confirmed_order_phone` (#22) is billed: with
+ * `MAX_ORDER_CARS` links and every term at its bound, LV is 194 characters, and
+ * a UCS-2 text of several segments holds 67 in each (194 / 67, rounded up, is 3).
+ */
+export const SMS_ORDER_LINKS_MAX_SEGMENTS = 3;
 
 /**
  * The part of `PUBLIC_TRACKING_BASE_URL` that reaches the SMS — what

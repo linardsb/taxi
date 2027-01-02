@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { RideReasonCode } from './reasons';
 import type { RideStatus } from './ride-state-machine';
 
 /**
@@ -25,9 +26,9 @@ export const MAX_ORDER_CARS = 5;
 export const orderProgressSchema = z.object({
   status: z.enum(ORDER_STATUSES),
   /**
-   * Legs that will not come and that the rider did not cancel: no driver was
-   * found, or a driver or dispatcher cancelled (Q1, Q2). The rider may book
-   * these cars again; nothing re-dispatches them.
+   * Legs the rider still wanted and will not get (`isMissingLeg`): no driver
+   * was found, or a driver cancelled (Q1, Q2). The rider may book these cars
+   * again; nothing re-dispatches them.
    */
   missingCars: z.number().int().nonnegative(),
 });
@@ -35,7 +36,19 @@ export type OrderProgress = z.infer<typeof orderProgressSchema>;
 
 type LegPhase = 'waiting' | 'driving' | 'done' | 'withdrawn' | 'missing';
 
-/** What each ride status means for its order. A new status is a compile error here. */
+/**
+ * One car of an order: its status and, once cancelled, why. Null while it is
+ * not, and where the reader may not see the reason (`reasonShownToRider`).
+ */
+export interface OrderLegState {
+  status: RideStatus;
+  cancelReasonCode: RideReasonCode | null;
+}
+
+/**
+ * What each ride status means for its order. A new status is a compile error
+ * here. A dispatcher's cancel is the one that depends on its reason: `phaseOf`.
+ */
 const LEG_PHASE: Record<RideStatus, LegPhase> = {
   scheduled: 'waiting',
   requested: 'waiting',
@@ -49,15 +62,35 @@ const LEG_PHASE: Record<RideStatus, LegPhase> = {
   settled: 'done',
   cancelled_by_rider: 'withdrawn',
   cancelled_by_driver: 'missing',
-  cancelled_by_dispatcher: 'missing',
+  cancelled_by_dispatcher: 'withdrawn',
   cancelled_by_system: 'missing',
 };
 
-/** The order's status and missing-car count, from its legs' statuses. */
+/**
+ * A dispatcher's cancel is a missing car only for «No driver available». With
+ * the others the car was not wanted (the rider's request, a duplicate), or it
+ * came (no-show), or nothing says no driver was found («Other»), so it is
+ * withdrawn, as a rider's own cancel is. «No driver available» is also the one
+ * dispatcher reason the rider app is sent, and it gets null for the rest, so
+ * the app counts what the board and the texts count.
+ */
+function phaseOf({ status, cancelReasonCode }: OrderLegState): LegPhase {
+  return status === 'cancelled_by_dispatcher' &&
+    cancelReasonCode === 'dispatcher_no_driver_available'
+    ? 'missing'
+    : LEG_PHASE[status];
+}
+
+/** Whether `orderProgressFor` counts this car as missing. */
+export function isMissingLeg(leg: OrderLegState): boolean {
+  return phaseOf(leg) === 'missing';
+}
+
+/** The order's status and missing-car count, from its legs. */
 export function orderProgressFor(
-  legStatuses: readonly RideStatus[],
+  legs: readonly OrderLegState[],
 ): OrderProgress {
-  const phases = legStatuses.map((s) => LEG_PHASE[s]);
+  const phases = legs.map(phaseOf);
   const count = (p: LegPhase): number => phases.filter((x) => x === p).length;
   const missingCars = count('missing');
   const waiting = count('waiting');

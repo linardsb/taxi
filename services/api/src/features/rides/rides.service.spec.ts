@@ -156,6 +156,8 @@ function build(
       // Descending, never the answer's order: the query has no ORDER BY.
       return Promise.resolve(ids.sort().reverse());
     },
+    // A one-car order is in no answer; every replay here is of one.
+    findOrderCars: () => Promise.resolve([]),
     riderCancelReason: () => Promise.resolve(null),
   } as unknown as RidesRepository;
 
@@ -203,12 +205,12 @@ function build(
   // The post-commit SMS hook — fire-and-forget in the service, so a marker in
   // `calls` is all the unit layer needs; the policy itself is specced in
   // features/notifications.
-  /** The ride each `onRideCreated` was called with. */
-  const notified: Ride[] = [];
+  /** The cars each `onRideCreated` was called with. */
+  const notified: (readonly Ride[])[] = [];
   const notifications = {
-    onRideCreated: (ride: Ride) => {
+    onRideCreated: (cars: readonly Ride[]) => {
       calls.push('notifications.onRideCreated');
-      notified.push(ride);
+      notified.push(cars);
       return Promise.resolve();
     },
   } as unknown as RideNotificationsService;
@@ -307,15 +309,17 @@ describe('RidesService', () => {
         status: 'pending',
         missingCars: 0,
       });
-      // The lowest id the FAKE minted, not read back off `order.legs`: that
-      // would check the production sort against itself.
-      const lowest = madeRides.map((r) => r.id).sort()[0];
-      expect(result.ride.id).toBe(lowest);
+      // The ids the FAKE minted, not read back off `order.legs`: that would
+      // check the production sort against itself.
+      const ascending = madeRides.map((r) => r.id).sort();
+      expect(result.ride.id).toBe(ascending[0]);
 
       expect(countOf('emitToRide')).toBe(3);
       expect(new Set(emitted.map((e) => e.payload.rideId)).size).toBe(3);
-      // One text per order (#22), sent with the ride the booking returns.
-      expect(notified.map((r) => r.id)).toEqual([result.ride.id]);
+      // One call per order (#22), with every car in the order that numbers them.
+      expect(notified.map((cars) => cars.map((r) => r.id))).toEqual([
+        ascending,
+      ]);
     });
 
     it('counts bookings, not cars, against the rider cap (failure)', async () => {

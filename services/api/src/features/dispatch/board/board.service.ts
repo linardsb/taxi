@@ -85,12 +85,13 @@ export class BoardService implements OnModuleInit, OnModuleDestroy {
    * POSTGRES QUERIES PER FRAME (`derived`, and the number that matters because
    * this runs 30 times a minute forever):
    *   1 rides · 1 zone catalog · 1 platform config · 1 driver contacts ·
-   *   1 offers · N `ST_Contains`
-   * = **5 + N**, where N is the number of ONLINE drivers with a position.
-   * #19 added 2 of those 5 and #124 the config read (uncached on purpose —
-   * `PlatformConfigService`'s docblock), and none of the three scales with
-   * rides or drivers: the catalog and the config are one row set each, and
-   * every offer for every live ride comes back in one `findOffersForRides`.
+   *   1 offers · 1 order cars · N `ST_Contains`
+   * = **6 + N**, where N is the number of ONLINE drivers with a position.
+   * #19 added 2 of those 6, #124 the config read (uncached on purpose —
+   * `PlatformConfigService`'s docblock) and #22 the order cars, and none of the
+   * four scales with rides or drivers: the catalog and the config are one row
+   * set each, every offer for every live ride comes back in one
+   * `findOffersForRides`, and every car of their orders in one `findOrderCars`.
    * Before #19 the same frame cost 2 + N.
    *
    * REDIS PER FRAME: 1 `listOnline` + one `snapshot()` per catalog zone (each
@@ -108,6 +109,11 @@ export class BoardService implements OnModuleInit, OnModuleDestroy {
       this.locations.listOnline(cityId),
       this.geozones.listForCity(cityId),
       this.config.forCity(cityId),
+    ]);
+    // Read a moment after `rides`, so a car can already have moved on here. The
+    // next frame corrects it.
+    const orders = await this.rides.findOrderCars([
+      ...new Set(rides.map((r) => r.orderId)),
     ]);
 
     // Per ZONE, never per driver: ≤6 pairs of Redis calls at pilot scale, and
@@ -199,6 +205,10 @@ export class BoardService implements OnModuleInit, OnModuleDestroy {
             ? Math.max(0, Math.round((nowMs - r.createdAt.getTime()) / 1000))
             : 0,
         cascade: cascades.get(r.id) ?? null,
+      })),
+      orders: orders.map(({ orderId, cars }) => ({
+        orderId,
+        cars: cars.map(({ id, ...car }) => ({ rideId: id, ...car })),
       })),
       zones: zoneRows,
       drivers: online.flatMap((d, i) => {

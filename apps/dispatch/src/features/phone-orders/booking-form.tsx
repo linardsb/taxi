@@ -1,6 +1,11 @@
 'use client';
 
-import { formatMessage, type AddressPoint, type Language } from '@taxi/shared';
+import {
+  formatMessage,
+  MAX_ORDER_CARS,
+  type AddressPoint,
+  type Language,
+} from '@taxi/shared';
 import { useEffect, useRef } from 'react';
 import { DialogShell, dialogButtonStyle } from '@/features/override';
 import { AddressField } from './address-field';
@@ -13,9 +18,9 @@ const LANG: Language = 'lv';
 /**
  * The keyboard-first booking form (#19).
  *
- * TAB ORDER IS THE SPEC: phone → caller name → pickup → destination → payment
- * → options (#275) → note → book, which is the order a caller speaks in
- * (evidence F2.4). No
+ * TAB ORDER IS THE SPEC: phone → caller name → pickup → destination → number of
+ * cars (#22) → payment → options (#275) → note → book, which is the order a
+ * caller speaks in (evidence F2.4). No
  * scheduled-time field — #21 owns the promoting timer, and a control that can
  * only ever mean "now" is a tab stop that costs a keystroke and buys nothing.
  *
@@ -41,6 +46,15 @@ export function BookingForm({
   }, [prefilledFrom]);
 
   if (form.bookedRideId !== null) {
+    // The number the API booked, whenever more than one was asked for or booked:
+    // it can differ from the number on the form (see `bookedCars`).
+    const booked = form.bookedCars;
+    const title =
+      booked !== null && Math.max(booked.cars, booked.asked) > 1
+        ? formatMessage(LANG, 'console.booking_created_cars', {
+            count: booked.cars,
+          })
+        : formatMessage(LANG, 'console.booking_created');
     return (
       // A DISTINCT KEY, so React remounts the shell rather than reconciling it.
       // Both branches return `DialogShell` at the same position, so without
@@ -49,11 +63,7 @@ export function BookingForm({
       // `document.body`, the dialog's new `aria-label` is never announced, and
       // the next Tab restarts from the top of the document — on the screen
       // whose acceptance criterion is that it works without a mouse.
-      <DialogShell
-        key="booked"
-        title={formatMessage(LANG, 'console.booking_created')}
-        onClose={onClose}
-      >
+      <DialogShell key="booked" title={title} onClose={onClose}>
         {/* No paragraph repeating the title: `DialogShell` renders it as the
             dialog's heading AND its `aria-label`, so a second copy is read
             twice by a screen reader and adds nothing to the eye. */}
@@ -130,6 +140,46 @@ export function BookingForm({
             search={searchAddress}
             resolve={resolvePlace}
           />
+        </div>
+
+        <div style={{ display: 'grid', gap: 'var(--spacing-xs)' }}>
+          <label
+            htmlFor="booking-cars"
+            style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600 }}
+          >
+            {formatMessage(LANG, 'rider.book.cars_label')}
+          </label>
+          <select
+            id="booking-cars"
+            value={form.draft.vehicleCount}
+            onChange={(event) =>
+              form.setVehicleCount(Number(event.target.value))
+            }
+            // Enter must not book here, as on the checkboxes below: the count
+            // is mid-form, and a dispatcher may press it to confirm a choice.
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.preventDefault();
+            }}
+            style={{
+              minHeight: 44,
+              padding: 'var(--spacing-xs) var(--spacing-sm)',
+              borderRadius: 'var(--radius-md)',
+              border: '1px solid var(--color-border)',
+              background: 'var(--color-bg)',
+              color: 'var(--color-fg)',
+              fontSize: 'var(--font-size-md)',
+              fontFamily: 'inherit',
+              justifySelf: 'start',
+            }}
+          >
+            {Array.from({ length: MAX_ORDER_CARS }, (_, i) => i + 1).map(
+              (count) => (
+                <option key={count} value={count}>
+                  {count}
+                </option>
+              ),
+            )}
+          </select>
         </div>
 
         <div>

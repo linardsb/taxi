@@ -73,7 +73,7 @@ describe('BookingForm', () => {
     api.resolvePlace.mockResolvedValue(PICKUP);
     api.lookupCaller.mockResolvedValue(null);
     api.listVenues.mockResolvedValue([]);
-    api.book.mockResolvedValue({ rideId: 'ride-1' });
+    api.book.mockResolvedValue({ rideId: 'ride-1', cars: 1 });
   });
 
   afterEach(() => {
@@ -128,19 +128,20 @@ describe('BookingForm', () => {
     // comboboxes, not textboxes, and `getAllByRole` would not interleave them.
     const fields = [
       ...container.querySelectorAll<HTMLElement>(
-        'input:not([type="radio"]), textarea',
+        'input:not([type="radio"]), select, textarea',
       ),
     ];
     const order = fields.map((field) =>
       field.getAttribute('role') === 'combobox' ? 'combobox' : field.id,
     );
-    // phone → caller name → pickup → destination →
+    // phone → caller name → pickup → destination → number of cars (#22) →
     // options (#275) → note, which is the order a caller speaks in (F2.4).
     expect(order).toEqual([
       'booking-phone',
       'booking-caller-name',
       'combobox',
       'combobox',
+      'booking-cars',
       'booking-pickup-pin',
       'booking-announce-arrival',
       'booking-note',
@@ -185,6 +186,54 @@ describe('BookingForm', () => {
     expect(pin).toBeChecked();
     fireEvent.keyDown(pin, { key: 'Enter' });
     expect(pin).not.toBeChecked();
+    expect(api.book).not.toHaveBeenCalled();
+  });
+
+  const carCount = () => screen.getByRole('combobox', { name: 'Auto skaits' });
+
+  /** Fills the form, picks 3 cars and books. */
+  async function bookThreeCars() {
+    await fillBookable();
+    fireEvent.change(carCount(), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Pasūtīt' }));
+  }
+
+  it('sends the chosen number of cars and says how many the api booked (expected — #22)', async () => {
+    api.book.mockResolvedValueOnce({ rideId: 'ride-1', cars: 3 });
+    render(<BookingForm offline={false} onClose={vi.fn()} />);
+
+    await bookThreeCars();
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'Pasūtījums izveidots. Auto skaits: 3',
+      }),
+    ).toBeInTheDocument();
+    expect(api.book).toHaveBeenLastCalledWith(
+      expect.objectContaining({ vehicleCount: 3 }),
+      expect.any(String),
+    );
+
+    // A replayed key answers with the first booking, here of one car: the title
+    // must not repeat the 3 that were asked for, nor drop the number.
+    api.book.mockResolvedValueOnce({ rideId: 'ride-2', cars: 1 });
+    fireEvent.click(screen.getByRole('button', { name: 'Jauns pasūtījums' }));
+    await bookThreeCars();
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'Pasūtījums izveidots. Auto skaits: 1',
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it('does not book on Enter in the number of cars (edge — #22)', async () => {
+    render(<BookingForm offline={false} onClose={vi.fn()} />);
+    await fillBookable();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Pasūtīt' })).toBeEnabled(),
+    );
+
+    // `false` = the default was prevented, as on the checkboxes above.
+    expect(fireEvent.keyDown(carCount(), { key: 'Enter' })).toBe(false);
     expect(api.book).not.toHaveBeenCalled();
   });
 

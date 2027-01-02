@@ -19,6 +19,8 @@ import {
   rideCreatedSchema,
   rideOfferEventSchema,
   RT,
+  type CancelReasonCode,
+  type DispatchBoardEvent,
   type DriverQueueEvent,
   type LatLng,
   type RideOfferEvent,
@@ -46,6 +48,7 @@ import {
 import { APP_ENV, type Env } from '../../common/config/env.schema';
 import { AuthTokenService } from '../auth';
 import { DriversService } from '../drivers';
+import { BoardService } from './board/board.service';
 import { DispatchRepository } from './dispatch.repository';
 import { MAX_OFFER_ATTEMPTS } from './dispatch.policy';
 import { DispatchSweeper } from './dispatch.sweeper';
@@ -2075,7 +2078,11 @@ describe('dispatch (integration)', () => {
     const progressOf = async (legs: readonly { id: string }[]) =>
       orderProgressFor(
         await Promise.all(
-          legs.map(async (leg) => (await rideRow(leg.id)).status),
+          legs.map(async (leg) => ({
+            status: (await rideRow(leg.id)).status,
+            // Only a dispatcher's cancel is judged by its reason; none is here.
+            cancelReasonCode: null,
+          })),
         ),
       );
 
@@ -2222,6 +2229,221 @@ describe('dispatch (integration)', () => {
         orderId: order.orderId,
         cancelReasonCode: 'system_no_driver_found',
       });
+    });
+
+    const dispatcherToken = async (n: number) => {
+      const user = await insertUser(ctx.db, {
+        phone: p(n),
+        role: 'dispatcher',
+      });
+      return (await tokens.issue({ id: user.id, role: 'dispatcher' }))
+        .accessToken;
+    };
+
+    it('puts every car of the order on the board, over HTTP and the socket (expected)', async () => {
+      const { order, unoffered, accepted } = await partlyServedOrder(450);
+      const single = await bookRide(453, CENTRE_PICKUP);
+      const token = await dispatcherToken(454);
+      const socket = await connectClient(port, token);
+      const nextFrame = new Promise<DispatchBoardEvent>((resolve) =>
+        socket.once(RT.dispatchBoard, resolve),
+      );
+
+      const res = await http
+        .get('/dispatch/board')
+        .set('authorization', `Bearer ${token}`)
+        .expect(200);
+      await ctx.app.get(BoardService).emitFrame();
+
+      const ids = order.legs.map((leg) => leg.id);
+      const live = accepted.map((a) => a.legId);
+      for (const frame of [
+        dispatchBoardEventSchema.parse(res.body),
+        dispatchBoardEventSchema.parse(await nextFrame),
+      ]) {
+        expect(frame.orders.filter((o) => o.orderId === order.orderId)).toEqual(
+          [
+            {
+              orderId: order.orderId,
+              cars: [...ids].sort().map((rideId) => ({
+                rideId,
+                status:
+                  rideId === unoffered.id ? 'cancelled_by_system' : 'accepted',
+                cancelReasonCode:
+                  rideId === unoffered.id ? 'system_no_driver_found' : null,
+              })),
+            },
+          ],
+        );
+        expect(frame.orders.map((o) => o.orderId)).not.toContain(
+          single.orderId,
+        );
+        // The ended car is in the order only.
+        expect(
+          frame.rides
+            .map((r) => r.rideId)
+            .filter((id) => [...ids, single.id].includes(id))
+            .sort(),
+        ).toEqual([...live, single.id].sort());
+      }
+    });
+
+    /** A phone order booked by a dispatcher, its cars in the order that numbers them. */
+    async function phoneOrder(base: number, vehicleCount: number) {
+      const caller = p(base);
+      const auth = `Bearer ${await dispatcherToken(base + 1)}`;
+      const key = randomUUID();
+      /** Books the order; called again, it replays the booking. */
+      const book = async () => {
+        const res = await http
+          .post('/dispatch/bookings')
+          .set('authorization', auth)
+          .set(IDEMPOTENCY_KEY_HEADER, key)
+          .send({
+            callerPhone: caller,
+            pickup: CENTRE_PICKUP,
+            destination: DESTINATION,
+            paymentMethod: 'card',
+            vehicleCount,
+          })
+          .expect(201);
+        return rideCreatedSchema.parse(res.body).order!;
+      };
+      const ids = (await book()).legs.map((leg) => leg.id).sort();
+      createdRides.push(...ids);
+
+      const cancel = (rideId: string, reasonCode: CancelReasonCode) =>
+        http
+          .post(`/rides/${rideId}/cancel`)
+          .set('authorization', auth)
+          .send({ reasonCode })
+          .expect(201);
+      const cancelNoDriver = (rideId: string) =>
+        cancel(rideId, 'dispatcher_no_driver_available');
+      /** The caller's missing-car texts, once there are `count` of them. */
+      const missingCarTexts = async (count: number) => {
+        const texts = () =>
+          ctx.sms
+            .messagesFor(caller)
+            .filter((text) => /trūkst auto|neviens auto/.test(text));
+        const deadline = Date.now() + 3_000;
+        while (texts().length < count && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        return texts();
+      };
+      return { ids, auth, book, cancel, cancelNoDriver, missingCarTexts };
+    }
+
+    /** A phone order of three whose car 2 a dispatcher gave to an offline driver. */
+    async function phoneOrderWithCar2Assigned(base: number) {
+      const offline = await onlineDriver(
+        base,
+        near(CENTRE_PICKUP.location, 0.001, 0),
+      );
+      await http
+        .put('/drivers/me/status')
+        .set('authorization', offline.auth)
+        .send({ status: 'offline' })
+        .expect(200);
+      await ctx.locations.markOffline(cityId, offline.id);
+
+      const order = await phoneOrder(base + 1, 3);
+      await http
+        .post(`/dispatch/rides/${order.ids[1]}/assign`)
+        .set('authorization', order.auth)
+        .send({ driverId: offline.id })
+        .expect(201);
+      return { ...order, driverId: offline.id };
+    }
+
+    it('force-assigns car 2 of a phone order to an offline driver and leaves the others waiting (expected)', async () => {
+      const { ids, driverId } = await phoneOrderWithCar2Assigned(455);
+
+      const cars = await Promise.all(ids.map(rideRow));
+
+      expect(cars.map((c) => [c.status, c.driverId])).toEqual([
+        ['requested', null],
+        ['accepted', driverId],
+        ['requested', null],
+      ]);
+    });
+
+    it('texts the caller how many cars are missing while car 2 still comes (expected)', async () => {
+      const { ids, cancelNoDriver, missingCarTexts } =
+        await phoneOrderWithCar2Assigned(458);
+      const oneMissing =
+        'Jūsu pasūtījumā trūkst auto: 1. Pārējie auto joprojām ir ceļā.';
+
+      await cancelNoDriver(ids[0]!);
+      expect(await missingCarTexts(1)).toEqual([oneMissing]);
+      await cancelNoDriver(ids[2]!);
+
+      expect(await missingCarTexts(2)).toEqual([
+        oneMissing,
+        'Jūsu pasūtījumā trūkst auto: 2. Pārējie auto joprojām ir ceļā.',
+      ]);
+      expect((await rideRow(ids[1]!)).status).toBe('accepted');
+    });
+
+    it("counts no car cancelled at the rider's request, in the text or on the board (edge)", async () => {
+      const { ids, auth, cancel, cancelNoDriver, missingCarTexts } =
+        await phoneOrderWithCar2Assigned(463);
+
+      // First, so a text it wrongly sent would be there before car 3's.
+      await cancel(ids[0]!, 'dispatcher_rider_request');
+      await cancelNoDriver(ids[2]!);
+
+      expect(await missingCarTexts(1)).toEqual([
+        'Jūsu pasūtījumā trūkst auto: 1. Pārējie auto joprojām ir ceļā.',
+      ]);
+      const res = await http
+        .get('/dispatch/board')
+        .set('authorization', auth)
+        .expect(200);
+      const { cars } = dispatchBoardEventSchema
+        .parse(res.body)
+        .orders.find((o) => o.cars.some((car) => car.rideId === ids[0]))!;
+      expect(cars).toEqual([
+        {
+          rideId: ids[0],
+          status: 'cancelled_by_dispatcher',
+          cancelReasonCode: 'dispatcher_rider_request',
+        },
+        { rideId: ids[1], status: 'accepted', cancelReasonCode: null },
+        {
+          rideId: ids[2],
+          status: 'cancelled_by_dispatcher',
+          cancelReasonCode: 'dispatcher_no_driver_available',
+        },
+      ]);
+      expect(orderProgressFor(cars).missingCars).toBe(1);
+    });
+
+    it('replays a booking with the car that went missing since (edge)', async () => {
+      const { ids, book, cancelNoDriver } = await phoneOrder(466, 2);
+
+      await cancelNoDriver(ids[0]!);
+
+      expect((await book()).progress).toEqual({
+        status: 'pending',
+        missingCars: 1,
+      });
+    });
+
+    it('texts the caller to book again when no car of the order is found (failure)', async () => {
+      const { ids, cancelNoDriver, missingCarTexts } = await phoneOrder(461, 2);
+      const oneMissing =
+        'Jūsu pasūtījumā trūkst auto: 1. Varat pasūtīt atsevišķi.';
+
+      await cancelNoDriver(ids[0]!);
+      expect(await missingCarTexts(1)).toEqual([oneMissing]);
+      await cancelNoDriver(ids[1]!);
+
+      expect(await missingCarTexts(2)).toEqual([
+        oneMissing,
+        'Jūsu pasūtījumam neviens auto nav atrasts. Varat pasūtīt vēlreiz.',
+      ]);
     });
   });
 });

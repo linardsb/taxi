@@ -127,7 +127,7 @@ export const lvRider = {
   'rider.order.completed': 'Auto skaits: {count}. Pasūtījums ir pabeigts.',
   'rider.order.cancelled': 'Auto skaits: {count}. Pasūtījums ir atcelts.',
   // #22. `missing` states what the rider can do and blames no driver: a car may
-  // also be missing because a driver or the dispatcher cancelled it.
+  // also be missing because a driver cancelled it.
   'rider.order.missing':
     'Trūkst auto: {count}. Jaunu auto automātiski nemeklēsim; varat to pasūtīt atsevišķi.',
   'rider.order.book_another': 'Pasūtīt citu auto',

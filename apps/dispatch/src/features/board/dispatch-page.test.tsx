@@ -1,6 +1,16 @@
-import { DRIVER_LOCATION_TTL_SECONDS, formatMessage } from '@taxi/shared';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import {
+  DRIVER_LOCATION_TTL_SECONDS,
+  formatMessage,
+  type DispatchBoardEvent,
+} from '@taxi/shared';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardState, PillState } from './board-state';
 
 /**
@@ -44,6 +54,7 @@ const frame = () => ({
   cityId: CITY,
   at: new Date(NOW).toISOString(),
   rides: [],
+  orders: [],
   zones: [],
   drivers: [],
 });
@@ -362,26 +373,30 @@ describe('DispatchPage — the browser clock and the api clock are not swapped',
   });
 });
 
+/** A signed-in dispatcher, for the cases that reach the api. */
+function signIn() {
+  window.localStorage.setItem(
+    // The literal, as `use-assign.test.tsx` uses it: not on the auth barrel.
+    'taxi.console.session',
+    JSON.stringify({
+      accessToken: 'token-abc',
+      expiresAt: '2099-01-01T00:00:00.000Z',
+      user: {
+        id: '99999999-8888-4777-8666-555555555555',
+        phone: '+37129999000',
+        role: 'dispatcher',
+        language: 'lv',
+        createdAt: '2026-08-01T00:00:00.000Z',
+      },
+    }),
+  );
+}
+
 describe('DispatchPage — the PIN read (#275)', () => {
-  // The literal, as `use-assign.test.tsx` uses it: not on the auth barrel.
-  const SESSION_KEY = 'taxi.console.session';
   const RIDE_ID = '3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c';
 
   it('shows the PIN from «Rādīt PIN» and leaves none behind after Escape (expected)', async () => {
-    window.localStorage.setItem(
-      SESSION_KEY,
-      JSON.stringify({
-        accessToken: 'token-abc',
-        expiresAt: '2099-01-01T00:00:00.000Z',
-        user: {
-          id: '99999999-8888-4777-8666-555555555555',
-          phone: '+37129999000',
-          role: 'dispatcher',
-          language: 'lv',
-          createdAt: '2026-08-01T00:00:00.000Z',
-        },
-      }),
-    );
+    signIn();
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({
@@ -436,5 +451,132 @@ describe('DispatchPage — the PIN read (#275)', () => {
       vi.unstubAllGlobals();
       window.localStorage.clear();
     }
+  });
+});
+
+describe('DispatchPage — a dialog opened from a car of an order (#22)', () => {
+  const CAR_1 = '11111111-1111-4111-8111-111111111111';
+  const CAR_2 = '22222222-2222-4222-8222-222222222222';
+  const CAR_3 = '33333333-3333-4333-8333-333333333333';
+  const DRIVER_ID = 'd0000000-0000-4000-8000-000000000003';
+
+  const fetchMock = vi.fn(async (input: string, init?: RequestInit) => ({
+    ok: true,
+    status: 200,
+    json: async () =>
+      input.endsWith('/dispatch/drivers')
+        ? {
+            at: new Date(NOW).toISOString(),
+            drivers: [
+              {
+                driverId: DRIVER_ID,
+                name: 'Māra Liepa',
+                phone: '+37129999003',
+                status: 'online',
+                vehiclePlate: 'CD-5678',
+                zoneName: 'Centrs',
+                activeRideId: null,
+              },
+            ],
+          }
+        : init?.method === 'POST'
+          ? {}
+          : { pin: '4207' },
+  }));
+
+  beforeEach(() => {
+    signIn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    fetchMock.mockClear();
+    window.localStorage.clear();
+  });
+
+  type BoardRide = DispatchBoardEvent['rides'][number];
+
+  /** Three cars to one address; car 2 is the one under test. */
+  function mountOrder(second: Partial<BoardRide> = {}) {
+    const car = (rideId: string, over: Partial<BoardRide>): BoardRide => ({
+      rideId,
+      status: 'requested',
+      pickup: { location: { lat: 56.95, lng: 24.11 }, address: 'Brīvības 1' },
+      driverId: null,
+      driverName: null,
+      bookingChannel: 'phone',
+      announceArrival: false,
+      pickupPinRequired: true,
+      requestedAt: new Date(NOW - 120_000).toISOString(),
+      unclaimedSeconds: 120,
+      cascade: null,
+      ...over,
+    });
+    const rides = [car(CAR_1, {}), car(CAR_2, second), car(CAR_3, {})];
+    mount(
+      'live',
+      boardWith({
+        frame: {
+          ...frame(),
+          rides,
+          orders: [
+            {
+              orderId: '55555555-5555-4555-8555-555555555555',
+              cars: rides.map((r) => ({
+                rideId: r.rideId,
+                status: r.status,
+                cancelReasonCode: null,
+              })),
+            },
+          ],
+        },
+      }),
+    );
+  }
+
+  const press = (name: string) =>
+    fireEvent.click(screen.getByRole('button', { name }));
+
+  it('names car 2 on the assign dialog and assigns car 2 (expected)', async () => {
+    mountOrder();
+    press('Piešķirt braucienu — Brīvības 1, auto 2');
+
+    const dialog = within(
+      screen.getByRole('dialog', { name: 'Piešķirt šoferi — auto 2' }),
+    );
+    fireEvent.click(await dialog.findByText('Māra Liepa'));
+    fireEvent.click(dialog.getByRole('button', { name: 'Apstiprināt' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const posts = fetchMock.mock.calls.filter(
+      ([, init]) => init?.method === 'POST',
+    );
+    expect(posts.map(([url]) => url)).toEqual([
+      expect.stringMatching(new RegExp(`/dispatch/rides/${CAR_2}/assign$`)),
+    ]);
+  });
+
+  it('names car 2 on the cancel dialog (expected)', () => {
+    mountOrder();
+    press('Atcelt braucienu — Brīvības 1, auto 2');
+
+    expect(
+      screen.getByRole('dialog', { name: 'Atcelt braucienu — auto 2' }),
+    ).toBeInTheDocument();
+  });
+
+  it('names car 2 on the PIN dialog (expected)', async () => {
+    mountOrder({
+      status: 'arrived',
+      driverId: DRIVER_ID,
+      driverName: 'Māra Liepa',
+      unclaimedSeconds: 0,
+    });
+    press('Rādīt PIN — Brīvības 1, auto 2');
+
+    expect(
+      screen.getByRole('dialog', { name: 'PIN kods iekāpšanai — auto 2' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/4207/)).toBeInTheDocument();
   });
 });

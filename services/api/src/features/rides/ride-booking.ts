@@ -3,6 +3,7 @@ import {
   orderProgressFor,
   RT,
   type FareSplit,
+  type OrderLegState,
   type Ride,
   type RideCreated,
 } from '@taxi/shared';
@@ -80,7 +81,8 @@ export function joinRideRooms(
 /**
  * The one order of an order's cars: ascending id. Every leg shares one
  * `created_at` (one transaction), so time cannot decide it. The booking
- * response and the rider's read both use it, so "car 2" is the same car in both.
+ * response, the rider's read and the dispatch board all use it, so "car 2" is
+ * the same car in each.
  */
 export function inLegOrder<T extends { id: string }>(legs: readonly T[]): T[] {
   return [...legs].sort((a, b) => (a.id < b.id ? -1 : 1));
@@ -88,11 +90,16 @@ export function inLegOrder<T extends { id: string }>(legs: readonly T[]): T[] {
 
 /**
  * The booking response, for a create and its replay alike (#22). One leg is
- * the one-car response, with no `order` key.
+ * the one-car response, with no `order` key. `cars` is for a replay, whose cars
+ * may have been cancelled since; a car just booked has no reason to give.
  */
 export function toRideCreated(
   legs: readonly Ride[],
   split: FareSplit,
+  cars: readonly OrderLegState[] = legs.map(({ status }) => ({
+    status,
+    cancelReasonCode: null,
+  })),
 ): RideCreated {
   const sorted = inLegOrder(legs);
   const [ride] = sorted;
@@ -102,7 +109,7 @@ export function toRideCreated(
     ride,
     split,
     order: {
-      progress: orderProgressFor(sorted.map((leg) => leg.status)),
+      progress: orderProgressFor(cars),
       legs: sorted,
     },
   };

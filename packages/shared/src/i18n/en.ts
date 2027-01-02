@@ -1,5 +1,6 @@
 import type { MessageKey } from './lv';
 import { enAdmin } from './en-admin';
+import { enOrders } from './en-orders';
 import { enReasons } from './en-reasons';
 import { enTripCard } from './en-trip-card';
 import { enTrips } from './en-trips';
@@ -473,4 +474,5 @@ export const en = {
   ...enReasons,
   ...enTrips,
   ...enTripCard,
+  ...enOrders,
 } as const satisfies Record<MessageKey, string>;

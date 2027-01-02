@@ -1,6 +1,9 @@
 'use client';
 
+import { formatMessage, type Language } from '@taxi/shared';
 import { useEffect, useRef } from 'react';
+
+const LANG: Language = 'lv';
 
 /**
  * The modal shell both override dialogs sit in: labelled, Escape-closable, and
@@ -155,6 +158,20 @@ export function DialogShell({
       </div>
     </div>
   );
+}
+
+/**
+ * A ride dialog's title, with the car it acts on when the ride is one of a
+ * multi-car order (#22): the cars share an address, so only the number says
+ * which one is about to be assigned or cancelled.
+ */
+export function dialogTitle(title: string, carNumber: number | null): string {
+  return carNumber === null
+    ? title
+    : formatMessage(LANG, 'console.dialog_for_car', {
+        title,
+        number: carNumber,
+      });
 }
 
 /** The one button shape both dialogs use — 44px minimum, per the launch rule. */

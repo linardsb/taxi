@@ -5,7 +5,13 @@ import { PinDialog } from './pin-dialog';
 
 describe('PinDialog (#275)', () => {
   it('speaks the PIN and the hint from a status region (expected)', () => {
-    render(<PinDialog state={{ kind: 'shown', pin: '0042' }} onClose={vi.fn()} />);
+    render(
+      <PinDialog
+        carNumber={null}
+        state={{ kind: 'shown', pin: '0042' }}
+        onClose={vi.fn()}
+      />,
+    );
 
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('0042');
@@ -13,7 +19,13 @@ describe('PinDialog (#275)', () => {
   });
 
   it('shows loading inside the same status region before the PIN lands (edge)', () => {
-    render(<PinDialog state={{ kind: 'loading' }} onClose={vi.fn()} />);
+    render(
+      <PinDialog
+        carNumber={null}
+        state={{ kind: 'loading' }}
+        onClose={vi.fn()}
+      />,
+    );
 
     expect(screen.getByRole('status')).toHaveTextContent(
       formatMessage('lv', 'console.loading'),
@@ -23,6 +35,7 @@ describe('PinDialog (#275)', () => {
   it('renders a failed read as an alert, with no PIN (failure)', () => {
     render(
       <PinDialog
+        carNumber={null}
         state={{ kind: 'error', key: 'console.pin_failed' }}
         onClose={vi.fn()}
       />,
@@ -36,7 +49,13 @@ describe('PinDialog (#275)', () => {
 
   it('closes from «Aizvērt» (expected)', () => {
     const onClose = vi.fn();
-    render(<PinDialog state={{ kind: 'shown', pin: '0042' }} onClose={onClose} />);
+    render(
+      <PinDialog
+        carNumber={null}
+        state={{ kind: 'shown', pin: '0042' }}
+        onClose={onClose}
+      />,
+    );
 
     fireEvent.click(
       screen.getByRole('button', {

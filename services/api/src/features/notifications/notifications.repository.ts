@@ -1,14 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { drivers, rides, users, vehicles, type Db } from '@taxi/db';
+import { drivers, rideEvents, rides, users, vehicles, type Db } from '@taxi/db';
 import {
+  CANCELLED_STATUSES,
   LANGUAGES,
   rideRequestSchema,
   type BookingChannel,
   type Language,
+  type OrderLegState,
   type RideRequest,
   type RideStatus,
 } from '@taxi/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import { DRIZZLE } from '../../common/db/db.module';
 import { assertRequestNotErased } from '../privacy';
@@ -72,19 +74,32 @@ export class NotificationsRepository {
   }
 
   /**
+   * Every leg of a multi-car order (#22), for `missingCarsNotice`. At most one
+   * event joins each: a cancelled status is terminal.
+   */
+  async orderLegs(orderId: string): Promise<OrderLegState[]> {
+    return this.db
+      .select({
+        status: rides.status,
+        cancelReasonCode: rideEvents.reasonCode,
+      })
+      .from(rides)
+      .leftJoin(
+        rideEvents,
+        and(
+          eq(rideEvents.rideId, rides.id),
+          eq(rideEvents.kind, 'status'),
+          inArray(rideEvents.toStatus, [...CANCELLED_STATUSES]),
+        ),
+      )
+      .where(eq(rides.orderId, orderId));
+  }
+
+  /**
    * The ride's pickup PIN (#258), for the phone rider's arrival SMS only. NOT
    * on `NotifiableRide`: the tracking view reads that type, and the tracking
    * page is shared with non-riders.
    */
-  /** Every leg's status in a multi-car order (#22), for `riderCancelPush`. */
-  async orderLegStatuses(orderId: string): Promise<RideStatus[]> {
-    const rows = await this.db
-      .select({ status: rides.status })
-      .from(rides)
-      .where(eq(rides.orderId, orderId));
-    return rows.map((row) => row.status);
-  }
-
   async pickupPin(rideId: string): Promise<string | null> {
     const [row] = await this.db
       .select({ pin: rides.pickupPin })

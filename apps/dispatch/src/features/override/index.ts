@@ -4,7 +4,7 @@
  * gets.
  */
 export { AssignDialog } from './assign-dialog';
-export { assignVerb, pickupZoneOf } from './assign-state';
+export { assignVerb, carNumberOf, pickupZoneOf } from './assign-state';
 export type { AssignVerb } from './assign-state';
 export { CancelDialog } from './cancel-dialog';
 /**

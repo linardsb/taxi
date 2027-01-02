@@ -21,11 +21,12 @@ export default function DispatchLayout({
           `textarea` was missing: the reason fields on both override dialogs
           (#19 Phase A) and the booking form's note (Phase B) are textareas, so
           three focusable controls fell back to the browser default. `select`
-          joined with #316's cancel-reason picker, matching /admin's layout. */}
+          joined with #316's cancel-reason picker, matching /admin's layout.
+          `li`: an order's car row (#22) takes the focus when its buttons go. */}
       <style>{`
         .console a:focus-visible, .console button:focus-visible,
         .console input:focus-visible, .console textarea:focus-visible,
-        .console select:focus-visible {
+        .console select:focus-visible, .console li:focus-visible {
           outline: 3px solid var(--color-accent);
           outline-offset: 2px;
         }

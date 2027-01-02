@@ -272,6 +272,10 @@ describe('dispatchBoardEventSchema', () => {
     expect(parsed.rides[0]!.pickupPinRequired).toBe(true);
   });
 
+  it('reads a frame with no `orders`, as the previous build cached it, as none (edge, #22)', () => {
+    expect(dispatchBoardEventSchema.parse(base).orders).toEqual([]);
+  });
+
   it('parses an empty board before any orders land (edge)', () => {
     const parsed = dispatchBoardEventSchema.parse({
       ...base,

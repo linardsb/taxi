@@ -2,17 +2,20 @@ import type { z } from 'zod';
 import { describe, expect, it } from 'vitest';
 import { LANGUAGES, type Language } from '../src/enums';
 import { formatMessage } from '../src/format-message';
+import type { MessageKey } from '../src/i18n/lv';
+import { MAX_ORDER_CARS } from '../src/order-status';
 import { vehicleSchema } from '../src/schemas/vehicle';
 import { smsSegments } from '../src/sms-segments';
 import {
   SMS_DRIVER_NAME_MAX_CHARS,
   SMS_ETA_MAX_DISPLAY_MINUTES,
+  SMS_ORDER_LINKS_MAX_SEGMENTS,
   TRACKING_LINK_HOST_MAX_CHARS,
   trackingLink,
 } from '../src/tracking-link';
 
 /**
- * THE #136 BUDGET PROOF: both linked rider SMS render one billed segment in
+ * THE #136 BUDGET PROOF: both one-link rider SMS render one billed segment in
  * all three languages, at the maximum of every bound.
  *
  * WHY ONE CASE PER ROW IS A PROOF AND NOT A SAMPLE. The rendered length is
@@ -71,7 +74,7 @@ const HOST_AT_CEILING = 'x'.repeat(TRACKING_LINK_HOST_MAX_CHARS);
 
 const TOKEN = 't'.repeat(16); // randomBytes(12).toString('base64url')
 
-/** The two templates that carry a tracking link — the only two in budget. */
+/** The two templates that carry one tracking link — the only two in budget. */
 const LINKED_KEYS = [
   'sms.driver_assigned',
   'sms.booking_confirmed_phone',
@@ -162,5 +165,78 @@ describe('the PIN arrival SMS at the maximum of every bound', () => {
       expect(body).toHaveLength(PIN_ARRIVAL_LENGTH[language]);
       expect(smsSegments(body), body).toBe(1);
     });
+  }
+});
+
+/**
+ * #22: a phone order's confirmation, one link per car. Same additive argument:
+ * `fixed + |count| + n links + (n - 1) line breaks`, a link 29 as above and the
+ * count one digit. Fixed parts (placeholders removed): lv 44, ru 33, en 31, so
+ * `derived` for 2 cars fixed + 1 + 58 + 1 and for 5 cars fixed + 1 + 145 + 4.
+ */
+const ORDER_CONFIRMATION: Record<
+  Language,
+  { cars: number; length: number; segments: number }[]
+> = {
+  lv: [
+    { cars: 2, length: 104, segments: 2 },
+    { cars: MAX_ORDER_CARS, length: 194, segments: 3 },
+  ],
+  ru: [
+    { cars: 2, length: 93, segments: 2 },
+    { cars: MAX_ORDER_CARS, length: 183, segments: 3 },
+  ],
+  en: [
+    { cars: 2, length: 91, segments: 1 },
+    { cars: MAX_ORDER_CARS, length: 181, segments: 2 },
+  ],
+};
+
+describe('the order confirmation SMS at the maximum of every bound (#22)', () => {
+  for (const language of LANGUAGES) {
+    for (const { cars, length, segments } of ORDER_CONFIRMATION[language]) {
+      it(`bills ${language} with ${cars} links as ${segments} segment(s) (expected)`, () => {
+        const link = trackingLink(
+          `https://${HOST_AT_CEILING}`,
+          TOKEN,
+          language,
+        );
+        const body = formatMessage(
+          language,
+          'sms.booking_confirmed_order_phone',
+          { count: cars, links: Array<string>(cars).fill(link).join('\n') },
+        );
+        expect(body, body).not.toContain('{');
+        expect(body).toHaveLength(length);
+        expect(smsSegments(body), body).toBe(segments);
+        expect(segments).toBeLessThanOrEqual(SMS_ORDER_LINKS_MAX_SEGMENTS);
+      });
+    }
+  }
+});
+
+/**
+ * #22: the missing-car texts. Their only term is the count, one digit, so each
+ * has one length; `sms.order_no_car` has no term at all. The longest UCS-2 ones
+ * are 65 of the 70 characters in a segment.
+ */
+const MISSING_CAR_LENGTH = {
+  'sms.order_cars_missing': { lv: 62, ru: 65, en: 65 },
+  'sms.order_cars_missing_rebook': { lv: 56, ru: 64, en: 57 },
+  'sms.order_no_car': { lv: 65, ru: 62, en: 52 },
+} as const satisfies Partial<Record<MessageKey, Record<Language, number>>>;
+
+describe('the missing-car SMS (#22)', () => {
+  for (const key of Object.keys(
+    MISSING_CAR_LENGTH,
+  ) as (keyof typeof MISSING_CAR_LENGTH)[]) {
+    for (const language of LANGUAGES) {
+      it(`bills ${language} ${key} as one segment (expected)`, () => {
+        const body = formatMessage(language, key, { count: 4 });
+        expect(body, body).not.toContain('{');
+        expect(body).toHaveLength(MISSING_CAR_LENGTH[key][language]);
+        expect(smsSegments(body), body).toBe(1);
+      });
+    }
   }
 });

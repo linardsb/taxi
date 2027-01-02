@@ -16,6 +16,7 @@ const SMS_KIND_KEY: Record<SmsKind, MessageKey> = {
   booking_confirmed: 'console.sms_kind_booking_confirmed',
   driver_assigned: 'console.sms_kind_driver_assigned',
   driver_arrived: 'console.sms_kind_driver_arrived',
+  car_missing: 'console.sms_kind_car_missing',
 };
 
 function alertText(alert: BoardAlert): string {

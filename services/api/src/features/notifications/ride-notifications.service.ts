@@ -8,6 +8,7 @@ import {
   type RiderPushData,
   type RideStatus,
   SMS_ETA_MAX_DISPLAY_MINUTES,
+  SMS_ORDER_LINKS_MAX_SEGMENTS,
   type SmsKind,
   type PushMessage,
   type PushProvider,
@@ -21,6 +22,8 @@ import { DRIVER_LOCATION_STORE, type DriverLocationStore } from '../drivers';
 import { PUSH_PROVIDER } from '../push';
 import { RealtimeService } from '../realtime';
 import type { TransitionedRide } from '../rides';
+import { bookingConfirmation } from './booking-confirmation';
+import { missingCarsSms } from './missing-cars';
 import { estimateEtaMinutes } from './notifications.policy';
 import {
   NotificationsRepository,
@@ -43,13 +46,13 @@ type RiderPushKind = 'driver_arrived' | 'ride_cancelled';
  * moments on the ride-status screen WHILE IT IS IN FRONT. A push tells them the
  * car arrived (#17), or that the ride was cancelled and why, when the rider may
  * read the reason (#326); the app hides it only on that ride's own status
- * screen. A phone booking gets no message for a cancel. Budget: 1 SMS/ride app channel, 3 phone channel.
- * A multi-car order (#22) has one confirmation for all its cars, so N cars cost
- * 1 SMS app channel and 1 + 2N phone channel (`derived`: the confirmation, plus
- * each car's assigned and arrival texts). A phone
- * ride booked with a pickup PIN (#258) gets `sms.driver_arrived_pin` in place of
- * the plain arrival text — same moment, same budget line, and still one segment
- * (`sms-budget.test.ts`).
+ * screen. A phone booking gets a message for one cancel only: a car of a
+ * multi-car order that ended with no driver (#22). Budget: 1 SMS/ride app
+ * channel, 3 phone channel. An order has one confirmation for all its cars, so
+ * N cars cost 1 SMS app channel and 1 + 2N phone channel (`derived`: the
+ * confirmation, plus each car's assigned and arrival texts; a car that ends
+ * with no driver costs its one missing-car text). A pickup PIN (#258) goes in
+ * the arrival text, still one segment (`sms-budget.test.ts`).
  *
  * NEVER THROWS, structurally: both entry points wrap their whole body — an
  * SMS failure never fails a booking. The `sms_send_failed` ERROR log is the
@@ -57,7 +60,7 @@ type RiderPushKind = 'driver_arrived' | 'ride_cancelled';
  * so she can phone the rider the moment the platform fails them.
  *
  * Every body leaves through `sendSms`, which counts its billed segments. The
- * two LINKED templates are budgeted to fit ONE UCS-2 segment at the maximum
+ * two ONE-LINK templates are budgeted to fit ONE UCS-2 segment at the maximum
  * of every bound (#136) — the derivation lives in `@taxi/shared`'s
  * `tracking-link.ts`, the proof in `packages/shared/tests/sms-budget.test.ts`.
  */
@@ -76,42 +79,28 @@ export class RideNotificationsService {
   ) {}
 
   /**
-   * Post-commit hook #1: the ride row is committed, `trackingToken` is set.
-   * Called once per booking: for a multi-car order (#22) with one of its legs,
-   * and the text names the number of cars. That text carries no link, because
-   * one link cannot track N cars; a phone rider gets each car's link in its
-   * `driver_assigned` text.
+   * Post-commit hook #1: the ride rows are committed, `trackingToken` is set.
+   * Called once per booking with every car of it, in the order that numbers
+   * them (#22): one text for them all, logged under the first car.
    */
-  async onRideCreated(ride: Ride): Promise<void> {
+  async onRideCreated(cars: readonly Ride[]): Promise<void> {
+    const [ride] = cars;
+    if (!ride) return; // a booking has at least one ride
     try {
       const rider = await this.repository.riderContact(ride.riderId);
       if (!rider) return; // FK makes this unreachable; a missing row must not throw here
-
-      const link = ride.trackingToken
-        ? trackingLink(
-            this.env.PUBLIC_TRACKING_BASE_URL,
-            ride.trackingToken,
-            rider.language,
-          )
-        : null;
-      const cars = ride.request.vehicleCount;
-      const body =
-        cars > 1
-          ? formatMessage(rider.language, 'sms.booking_confirmed_order', {
-              count: cars,
-            })
-          : ride.bookingChannel === 'phone' && link !== null
-            ? formatMessage(rider.language, 'sms.booking_confirmed_phone', {
-                link,
-              })
-            : formatMessage(rider.language, 'sms.booking_confirmed');
 
       await this.sendSms(
         ride.id,
         'booking_confirmed',
         ride.bookingChannel,
         rider.phone,
-        body,
+        bookingConfirmation(
+          rider.language,
+          cars,
+          this.env.PUBLIC_TRACKING_BASE_URL,
+        ),
+        cars.length > 1 ? SMS_ORDER_LINKS_MAX_SEGMENTS : 1,
       );
     } catch (error) {
       this.logSendFailed(ride.id, 'booking_confirmed', error);
@@ -171,7 +160,7 @@ export class RideNotificationsService {
       // `=== 'app'` rather than `!== 'phone'`: a channel we cannot vouch for
       // gets the SMS (fail open), which is also the AC's "channel unknown →
       // send". Note this slice is NOT uniform on that question —
-      // `onRideCreated` (:72) fails the opposite way, withholding the
+      // `bookingConfirmation` fails the opposite way, withholding the
       // tracking link from any channel that is not `phone`. Whoever adds a
       // third channel has to settle both, and a `web` rider would otherwise
       // be denied the link at booking and handed it at assignment.
@@ -234,7 +223,8 @@ export class RideNotificationsService {
    * A cancel whose reason the rider may read (#326): the driver's, or no
    * driver found. The app rider is told, with the reason in their language.
    * No driver for a car of a multi-car order says how many cars are missing
-   * instead (#22, Linards's Q1); `riderCancelPush` picks the wording.
+   * instead (#22, Linards's Q1), and that is the one cancel a phone rider is
+   * told about, by text. `missingCarsNotice` picks the wording for both.
    * Its own `try`, because a failure here is a lost push: in `onStatus`'s it
    * would raise the dispatcher's SMS alarm.
    */
@@ -244,15 +234,20 @@ export class RideNotificationsService {
   ): Promise<void> {
     try {
       const details = await this.repository.rideById(ride.id);
-      if (details?.bookingChannel !== 'app') return;
+      if (!details) return;
       // Linards's Q1 (#22) is about a car no driver was found for; a driver's
       // cancel keeps the single-ride push, as Q2 says.
-      const legStatuses =
-        NO_DRIVER_CODES.includes(code) && details.request.vehicleCount > 1
-          ? await this.repository.orderLegStatuses(ride.orderId)
-          : null;
+      const carMissing =
+        NO_DRIVER_CODES.includes(code) && details.request.vehicleCount > 1;
+      if (details.bookingChannel !== 'app') {
+        if (carMissing) await this.smsCarMissing(details);
+        return;
+      }
+      const legs = carMissing
+        ? await this.repository.orderLegs(ride.orderId)
+        : null;
       await this.pushToRider(details, 'ride_cancelled', (language) =>
-        riderCancelPush(language, ride, code, legStatuses),
+        riderCancelPush(language, ride, code, legs),
       );
     } catch (error) {
       this.logPushFailed(
@@ -260,6 +255,27 @@ export class RideNotificationsService {
         'ride_cancelled',
         error instanceof Error ? error.message : 'unknown',
       );
+    }
+  }
+
+  /**
+   * The phone rider's missing-car text (#22). Its own `try`, reads included: a
+   * failure here is a lost text, which the dispatcher's SMS alarm is for.
+   */
+  private async smsCarMissing(details: NotifiableRide): Promise<void> {
+    try {
+      const rider = await this.repository.riderContact(details.riderId);
+      if (!rider) return;
+      const legs = await this.repository.orderLegs(details.orderId);
+      await this.sendSms(
+        details.id,
+        'car_missing',
+        details.bookingChannel,
+        rider.phone,
+        missingCarsSms(rider.language, legs),
+      );
+    } catch (error) {
+      this.logSendFailed(details.id, 'car_missing', error);
     }
   }
 
@@ -385,28 +401,21 @@ export class RideNotificationsService {
    *
    * The `sms_multi_segment` warn is an ASSERTION, not a budget backstop. With
    * `smsDriverName`, the ETA clamp, `vehicleSchema.plate`'s `.max(10)` and the
-   * `PUBLIC_TRACKING_BASE_URL` host gate at boot, no input can push a linked
-   * template past one segment — so this firing in production means the
-   * derivation in `tracking-link.ts` is wrong, which is what makes it worth an
-   * alarm. It never gates the send: the rider gets their message either way.
+   * `PUBLIC_TRACKING_BASE_URL` host gate at boot, no input can push a one-link
+   * template past one segment, nor an order's confirmation past `maxSegments` —
+   * so this firing in production means the derivation in `tracking-link.ts` is
+   * wrong, which is what makes it worth an alarm. It never gates the send: the
+   * rider gets their message either way.
    *
-   * THAT GUARANTEE IS PRODUCTION-ONLY, and the condition is not a technicality
-   * (PR #245 F5). Three of the four bounds hold everywhere, but the host gate
-   * is enforced only under `NODE_ENV === 'production'`; dev and CI default to
-   * `http://localhost:3000`, a 14-character host — four OVER the ceiling the
-   * derivation solves for.
-   *
-   * `observed` at that host, rendered through the built `dist`, every other
-   * term at its bound: LV `driver_assigned` 73 characters / 2 segments, RU 74
-   * / 2, EN 72 / 1 (GSM-7, so it has 160 septets, not 70 code units). And it
-   * needs no pathology to get there — a driver called *Aleksandrs* (10) in
-   * plate `LV-12345` (8) at a 5-minute ETA already renders RU at 71 / 2.
-   *
-   * So LOCALLY this warn is a backstop and reaching it says nothing about the
-   * derivation; only in production is it the alarm described above.
+   * THAT GUARANTEE IS PRODUCTION-ONLY (PR #245 F5). Three of the four bounds
+   * hold everywhere, but the host gate is enforced only under
+   * `NODE_ENV === 'production'`; dev and CI default to `http://localhost:3000`,
+   * a 14-character host — four OVER the ceiling the derivation solves for. At
+   * that host a driver called *Aleksandrs* (10) in plate `LV-12345` (8) at a
+   * 5-minute ETA renders RU `driver_assigned` at 71 characters / 2 segments
+   * (`observed`), so LOCALLY this warn says nothing about the derivation.
    * `ride-notifications.service.spec.ts` pins the production case by
-   * overriding the host to the enforced ceiling, because this file's default
-   * cannot.
+   * overriding the host to the enforced ceiling.
    */
   private async sendSms(
     rideId: string,
@@ -414,9 +423,10 @@ export class RideNotificationsService {
     channel: string,
     phone: string,
     body: string,
+    maxSegments = 1,
   ): Promise<void> {
     const segments = smsSegments(body);
-    if (segments > 1) {
+    if (segments > maxSegments) {
       // NEVER the body: it carries the rider's tracking link and the driver's
       // name (logging-standard.md).
       this.logger.warn({

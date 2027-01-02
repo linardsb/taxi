@@ -23,6 +23,7 @@ import { BoardService } from './board.service';
 
 const CITY = '00000000-0000-4000-8000-000000000001';
 const RIDE_ID = '3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0c';
+const ORDER_ID = 'a0000000-0000-4000-8000-000000000001';
 const DRIVER_A = 'd0000000-0000-4000-8000-000000000001';
 const DRIVER_B = 'd0000000-0000-4000-8000-000000000002';
 const ZONE_ID = 'e0000000-0000-4000-8000-000000000001';
@@ -51,6 +52,7 @@ const offer = (over: Partial<CascadeOfferRow> = {}): CascadeOfferRow => ({
 
 const boardRide = (over: Partial<BoardRide> = {}): BoardRide => ({
   id: RIDE_ID,
+  orderId: ORDER_ID,
   status: 'requested',
   pickup: { location: { lat: 56.95, lng: 24.11 }, address: 'Brīvības 1' },
   driverId: null,
@@ -90,6 +92,8 @@ function build(
     /** The city's zone CATALOG — what the grid draws, empty ranks included. */
     catalog?: ResolvedGeozone[];
     offers?: CascadeOfferRow[];
+    /** The multi-car orders `findOrderCars` answers with (#22). */
+    orders?: Awaited<ReturnType<RidesRepository['findOrderCars']>>;
     /** `platform_config.default_dispatch_mode` — the DB and zod defaults are `auto_match`. */
     defaultDispatchMode?: DispatchMode;
   } = {},
@@ -100,7 +104,11 @@ function build(
   const findBoardRides = over.buildThrows
     ? jest.fn(() => Promise.reject(new Error('postgres blinked')))
     : jest.fn(() => Promise.resolve(over.rides ?? []));
-  const rides = { findBoardRides } as unknown as RidesRepository;
+  const findOrderCars = jest.fn(() => Promise.resolve(over.orders ?? []));
+  const rides = {
+    findBoardRides,
+    findOrderCars,
+  } as unknown as RidesRepository;
 
   const drivers = {
     findBoardContacts: jest.fn(() => Promise.resolve(over.contacts ?? [])),
@@ -166,6 +174,7 @@ function build(
     queue,
     emitToDispatch,
     findBoardRides,
+    findOrderCars,
     findOffersForRides,
     forCity,
     geozones,
@@ -606,6 +615,59 @@ describe('BoardService.buildBoardState', () => {
 
     const frame = await service.buildBoardState(CITY);
     expect(frame.rides[0]!.cascade).toBeNull();
+  });
+
+  it('reads the cars of every order in ONE query and keeps a live car `rides` lacks (edge — #22)', async () => {
+    const ORDER_B = 'a0000000-0000-4000-8000-000000000002';
+    const [a1, a2, b1, b2] = [1, 2, 3, 4].map(
+      (n) => `c0000000-0000-4000-8000-00000000000${n}`,
+    ) as [string, string, string, string];
+    const { service, findOrderCars } = build({
+      rides: [
+        boardRide({ id: a1 }),
+        boardRide({ id: a2 }),
+        // Its sibling `b2` is live but not here: cut by the row limit.
+        boardRide({ id: b1, orderId: ORDER_B }),
+      ],
+      orders: [
+        {
+          orderId: ORDER_ID,
+          cars: [
+            { id: a1, status: 'requested', cancelReasonCode: null },
+            { id: a2, status: 'requested', cancelReasonCode: null },
+          ],
+        },
+        {
+          orderId: ORDER_B,
+          cars: [
+            { id: b1, status: 'requested', cancelReasonCode: null },
+            { id: b2, status: 'accepted', cancelReasonCode: null },
+          ],
+        },
+      ],
+    });
+
+    const frame = dispatchBoardEventSchema.parse(
+      await service.buildBoardState(CITY),
+    );
+
+    expect(findOrderCars.mock.calls).toEqual([[[ORDER_ID, ORDER_B]]]);
+    expect(frame.orders).toEqual([
+      {
+        orderId: ORDER_ID,
+        cars: [
+          { rideId: a1, status: 'requested', cancelReasonCode: null },
+          { rideId: a2, status: 'requested', cancelReasonCode: null },
+        ],
+      },
+      {
+        orderId: ORDER_B,
+        cars: [
+          { rideId: b1, status: 'requested', cancelReasonCode: null },
+          { rideId: b2, status: 'accepted', cancelReasonCode: null },
+        ],
+      },
+    ]);
   });
 });
 

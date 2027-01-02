@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import {
   formatMessage,
+  MAX_ORDER_CARS,
   SMS_DRIVER_NAME_MAX_CHARS,
   SMS_ETA_MAX_DISPLAY_MINUTES,
   TRACKING_LINK_HOST_MAX_CHARS,
@@ -45,6 +46,17 @@ function ride(overrides: Partial<Ride> = {}): Ride {
     request: { vehicleCount: 1 } as Ride['request'],
     ...overrides,
   } as Ride;
+}
+
+/** A phone order's cars (#22), in leg order, each with its own 16-character token. */
+function phoneOrder(count: number): Ride[] {
+  return Array.from({ length: count }, (_, i) =>
+    ride({
+      id: `3f2a1b0c-9d8e-4f7a-8b6c-5d4e3f2a1b0${i}`,
+      trackingToken: `Order22carToken${i}`,
+      request: { vehicleCount: count } as Ride['request'],
+    }),
+  );
 }
 
 function transitioned(status: RideStatus): TransitionedRide {
@@ -108,8 +120,9 @@ function build(
     /** The ride's pickup PIN (#258); null = booked without one. */
     pickupPin?: string | null;
     rideByIdThrows?: boolean;
-    /** Every leg's status in the ride's order (#22). */
+    /** Every leg's status in the ride's order (#22); a dispatcher's cancel is for no driver. */
     legStatuses?: RideStatus[];
+    legStatusesThrow?: boolean;
   } = {},
 ) {
   const calls: string[] = [];
@@ -143,9 +156,18 @@ function build(
         'details' in options ? options.details : notifiable(),
       );
     },
-    orderLegStatuses: (orderId: string) => {
-      calls.push(`repo.orderLegStatuses(${orderId})`);
-      return Promise.resolve(options.legStatuses ?? []);
+    orderLegs: (orderId: string) => {
+      calls.push(`repo.orderLegs(${orderId})`);
+      if (options.legStatusesThrow) return Promise.reject(new Error('db down'));
+      return Promise.resolve(
+        (options.legStatuses ?? []).map((status) => ({
+          status,
+          cancelReasonCode:
+            status === 'cancelled_by_dispatcher'
+              ? 'dispatcher_no_driver_available'
+              : null,
+        })),
+      );
     },
     pickupPin: () => {
       calls.push('repo.pickupPin');
@@ -233,7 +255,7 @@ describe('RideNotificationsService.onRideCreated', () => {
   it('phone booking → confirmation carries the /t/<token> link (expected — AC #1)', async () => {
     const { service, sent } = build();
 
-    await service.onRideCreated(ride());
+    await service.onRideCreated([ride()]);
 
     expect(sent).toHaveLength(1);
     expect(sent[0]!.phone).toBe('+37127000001');
@@ -247,7 +269,7 @@ describe('RideNotificationsService.onRideCreated', () => {
   it('non-LV rider gets the one-character language path, not a query (edge)', async () => {
     const { service, sent } = build({ language: 'ru' });
 
-    await service.onRideCreated(ride());
+    await service.onRideCreated([ride()]);
 
     // `/r/` is a dispatch rewrite onto `/t/[token]?lang=ru`. It costs 0 extra
     // characters where `?lang=ru` cost 8, which is what puts RU inside the
@@ -257,11 +279,11 @@ describe('RideNotificationsService.onRideCreated', () => {
     expect(sent[0]!.body).toContain('забронировано');
   });
 
-  it('a three-car phone order → one order text naming 3 cars, no link (expected — #22)', async () => {
+  it('a three-car app order → one order text naming 3 cars, no link (expected — #22)', async () => {
     const { service, sent } = build();
 
     await service.onRideCreated(
-      ride({ request: { vehicleCount: 3 } as Ride['request'] }),
+      phoneOrder(3).map((car) => ({ ...car, bookingChannel: 'app' })),
     );
 
     expect(sent).toHaveLength(1);
@@ -270,10 +292,40 @@ describe('RideNotificationsService.onRideCreated', () => {
     );
   });
 
+  it("a three-car phone order → one text with each car's link on its own line (expected — #22)", async () => {
+    const { service, sent } = build();
+
+    await service.onRideCreated(phoneOrder(3));
+
+    expect(sent.map((m) => m.body)).toEqual([
+      [
+        'Jūsu pasūtījums ir rezervēts. Taksometri: 3.',
+        'localhost:3000/t/Order22carToken0',
+        'localhost:3000/t/Order22carToken1',
+        'localhost:3000/t/Order22carToken2',
+      ].join('\n'),
+    ]);
+  });
+
+  it('the largest phone order at the enforced host ceiling raises no multi-segment warn (edge — #22)', async () => {
+    const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
+    const { service, sent } = build({
+      baseUrl: `https://${'x'.repeat(TRACKING_LINK_HOST_MAX_CHARS)}`,
+    });
+
+    await service.onRideCreated(phoneOrder(MAX_ORDER_CARS));
+
+    expect(sent).toHaveLength(1);
+    // The length `SMS_ORDER_LINKS_MAX_SEGMENTS` is derived from.
+    expect(sent[0]!.body).toHaveLength(194);
+    expect(warned).not.toHaveBeenCalled();
+    warned.mockRestore();
+  });
+
   it('app booking → plain confirmation, NO link (edge — SMS budget row)', async () => {
     const { service, sent } = build();
 
-    await service.onRideCreated(ride({ bookingChannel: 'app' }));
+    await service.onRideCreated([ride({ bookingChannel: 'app' })]);
 
     expect(sent).toHaveLength(1);
     expect(sent[0]!.body).not.toContain('/t/');
@@ -283,7 +335,7 @@ describe('RideNotificationsService.onRideCreated', () => {
     const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     const { service } = build({ smsThrows: true });
 
-    await expect(service.onRideCreated(ride())).resolves.toBeUndefined();
+    await expect(service.onRideCreated([ride()])).resolves.toBeUndefined();
 
     expect(logged).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -299,7 +351,7 @@ describe('RideNotificationsService.onRideCreated', () => {
     const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation();
     const { service, emitted } = build({ smsThrows: true });
 
-    await service.onRideCreated(ride());
+    await service.onRideCreated([ride()]);
 
     expect(emitted).toEqual([
       {
@@ -317,7 +369,7 @@ describe('RideNotificationsService.onRideCreated', () => {
   it('a delivered SMS emits no console alert (edge)', async () => {
     const { service, emitted } = build();
 
-    await service.onRideCreated(ride());
+    await service.onRideCreated([ride()]);
 
     expect(emitted).toEqual([]);
   });
@@ -327,7 +379,7 @@ describe('RideNotificationsService.onRideCreated', () => {
     const warned = jest.spyOn(Logger.prototype, 'warn').mockImplementation();
     const { service } = build({ smsThrows: true, emitThrows: true });
 
-    await expect(service.onRideCreated(ride())).resolves.toBeUndefined();
+    await expect(service.onRideCreated([ride()])).resolves.toBeUndefined();
 
     expect(warned).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -742,7 +794,7 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
         'system_no_driver_found',
       );
 
-      expect(calls).toContain(`repo.orderLegStatuses(${cancelledLeg.orderId})`);
+      expect(calls).toContain(`repo.orderLegs(${cancelledLeg.orderId})`);
       expect(pushed.map((p) => p.message)).toEqual([
         {
           title: formatMessage('lv', 'push.rider_order_cars_missing_title'),
@@ -862,6 +914,105 @@ describe("RideNotificationsService.onStatus — a driver's cancel (#326)", () =>
       // `dispatch:sms_failed` would tell the dispatcher an SMS was lost.
       expect(emitted).toEqual([]);
       warned.mockRestore();
+    },
+  );
+});
+
+describe('RideNotificationsService.onStatus — a phone order short of a car (#22)', () => {
+  const noDriver = transitioned('cancelled_by_dispatcher');
+  const phoneLeg = notifiable({
+    status: 'cancelled_by_dispatcher',
+    driverId: null,
+    vehicleId: null,
+    request: { ...notifiable().request, vehicleCount: 3 },
+  });
+  const legStatuses: RideStatus[] = [
+    'completed',
+    'cancelled_by_dispatcher',
+    'requested',
+  ];
+
+  it('texts the caller to rebook when no other car has a driver, and pushes nothing (expected)', async () => {
+    const { service, sent, pushed, calls } = build({
+      details: phoneLeg,
+      legStatuses,
+    });
+
+    await service.onStatus(
+      noDriver,
+      'requested',
+      'dispatcher_no_driver_available',
+    );
+
+    expect(calls).toContain(`repo.orderLegs(${ORDER_ID})`);
+    expect(sent).toEqual([
+      {
+        phone: '+37127000001',
+        body: 'Jūsu pasūtījumā trūkst auto: 1. Varat pasūtīt atsevišķi.',
+      },
+    ]);
+    expect(pushed).toEqual([]);
+  });
+
+  it('a one-car phone ride with no driver gets no text and no push (edge)', async () => {
+    const { service, sent, pushed, calls } = build({
+      details: {
+        ...phoneLeg,
+        request: { ...phoneLeg.request, vehicleCount: 1 },
+      },
+      legStatuses: ['cancelled_by_dispatcher'],
+    });
+
+    await service.onStatus(
+      noDriver,
+      'requested',
+      'dispatcher_no_driver_available',
+    );
+
+    expect(sent).toEqual([]);
+    expect(pushed).toEqual([]);
+    expect(calls).toEqual(['repo.rideById']);
+  });
+
+  it.each([
+    ['the SMS provider throws', { smsThrows: true }, 'gateway down'],
+    ["the order's read fails", { legStatusesThrow: true }, 'db down'],
+  ])(
+    'when %s it resolves and alerts the dispatcher to the lost text (failure)',
+    async (_case, failure, reason) => {
+      const logged = jest.spyOn(Logger.prototype, 'error').mockImplementation();
+      const { service, emitted } = build({
+        details: phoneLeg,
+        legStatuses,
+        ...failure,
+      });
+
+      await expect(
+        service.onStatus(
+          noDriver,
+          'requested',
+          'dispatcher_no_driver_available',
+        ),
+      ).resolves.toBeUndefined();
+
+      expect(emitted).toEqual([
+        {
+          event: 'dispatch:sms_failed',
+          payload: {
+            rideId: RIDE_ID,
+            kind: 'car_missing',
+            at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown,
+          },
+        },
+      ]);
+      expect(logged).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event: 'ride.notifications.sms_send_failed',
+          kind: 'car_missing',
+          reason,
+        }),
+      );
+      logged.mockRestore();
     },
   );
 });
